@@ -24,18 +24,22 @@ import {
   type ButtonColorId,
 } from '@/lib/actionButtons';
 import {
+  AlignLeft,
   ArrowDown,
   ArrowUp,
   Bell,
   Check,
+  ChevronRight,
   Copy,
   Database,
   FilePlus,
   FileText,
   FolderPlus,
+  Layers,
+  MessageSquarePlus,
   PencilLine,
-  Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
   Zap,
@@ -68,15 +72,16 @@ const OPERATOR_OPTIONS: {
   { value: 'is_false', labelTr: 'İşaretsiz (false)', labelEn: 'Unchecked (false)', needsValue: false },
 ];
 
+type CatalogCategory = 'all' | 'bases' | 'templates' | 'scripting';
+
 interface ActionCatalogItem {
   type: ButtonAction['type'];
-  category: 'bases' | 'templates' | 'flow';
+  category: Exclude<CatalogCategory, 'all'>;
   titleTr: string;
   titleEn: string;
   descTr: string;
   descEn: string;
-  accentBg: string;
-  accentText: string;
+  badgeBg: string;
   icon: React.ReactNode;
 }
 
@@ -88,9 +93,8 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     titleEn: 'Delete Base Files',
     descTr: "Seçili Base'lerdeki eşleşen dosyaları sil",
     descEn: 'Delete matching files in selected Bases',
-    accentBg: 'bg-rose-500/15',
-    accentText: 'text-rose-400',
-    icon: <Trash2 size={14} />,
+    badgeBg: '#E11D48',
+    icon: <Trash2 size={14} className="text-white" />,
   },
   {
     type: 'update-base-property',
@@ -99,9 +103,8 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     titleEn: 'Update Base Property',
     descTr: 'Eşleşen kayıtların özelliğini değiştir',
     descEn: 'Batch update a property on matching files',
-    accentBg: 'bg-amber-500/15',
-    accentText: 'text-amber-400',
-    icon: <PencilLine size={14} />,
+    badgeBg: '#D97706',
+    icon: <PencilLine size={14} className="text-white" />,
   },
   {
     type: 'open-base',
@@ -110,20 +113,18 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     titleEn: 'Open Base',
     descTr: 'Seçili Base görünümünü sekmede aç',
     descEn: 'Open a selected Base in a tab',
-    accentBg: 'bg-orange-500/15',
-    accentText: 'text-orange-400',
-    icon: <Database size={14} />,
+    badgeBg: '#EA580C',
+    icon: <Database size={14} className="text-white" />,
   },
   {
     type: 'create-folder-with-templates',
     category: 'templates',
     titleTr: 'Yeni Klasör + Template Aç',
     titleEn: 'New Folder + Templates',
-    descTr: 'Klasör oluştur ve içine Markdown şablonları aç',
+    descTr: 'Klasör oluştur ve içine şablonları aç',
     descEn: 'Create folder and Markdown templates inside',
-    accentBg: 'bg-emerald-500/15',
-    accentText: 'text-emerald-400',
-    icon: <FolderPlus size={14} />,
+    badgeBg: '#059669',
+    icon: <FolderPlus size={14} className="text-white" />,
   },
   {
     type: 'create-note-from-template',
@@ -132,31 +133,48 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     titleEn: 'Create Note from Template',
     descTr: 'Seçili şablondan yeni Markdown notu aç',
     descEn: 'Create a Markdown note from a template',
-    accentBg: 'bg-blue-500/15',
-    accentText: 'text-blue-400',
-    icon: <FilePlus size={14} />,
+    badgeBg: '#2563EB',
+    icon: <FilePlus size={14} className="text-white" />,
   },
   {
     type: 'open-note',
-    category: 'flow',
+    category: 'templates',
     titleTr: 'Not Aç',
     titleEn: 'Open Note',
     descTr: 'Belirli bir notu sekmede aç',
     descEn: 'Open a specific note in a tab',
-    accentBg: 'bg-indigo-500/15',
-    accentText: 'text-indigo-400',
-    icon: <FileText size={14} />,
+    badgeBg: '#4F46E5',
+    icon: <FileText size={14} className="text-white" />,
+  },
+  {
+    type: 'ask-input',
+    category: 'scripting',
+    titleTr: 'Kullanıcıdan Değer Sor',
+    titleEn: 'Ask for Input',
+    descTr: 'Çalışırken değer sor ve sonraki adımlara aktar',
+    descEn: 'Prompt for input and pass to next steps',
+    badgeBg: '#0284C7',
+    icon: <MessageSquarePlus size={14} className="text-white" />,
   },
   {
     type: 'show-toast',
-    category: 'flow',
+    category: 'scripting',
     titleTr: 'Bildirim Göster',
     titleEn: 'Show Notification',
-    descTr: 'Akış sonunda veya ortasında özel mesaj göster',
+    descTr: 'Özel toast bildirimi göster',
     descEn: 'Show a custom toast notification',
-    accentBg: 'bg-purple-500/15',
-    accentText: 'text-purple-400',
-    icon: <Bell size={14} />,
+    badgeBg: '#9333EA',
+    icon: <Bell size={14} className="text-white" />,
+  },
+  {
+    type: 'comment',
+    category: 'scripting',
+    titleTr: 'Açıklama (Comment)',
+    titleEn: 'Comment',
+    descTr: 'Akış içine not / açıklama bloğu ekle',
+    descEn: 'Add a note explaining this workflow',
+    badgeBg: '#CA8A04',
+    icon: <AlignLeft size={14} className="text-white" />,
   },
 ];
 
@@ -198,7 +216,17 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     if (presetActionType) return [createDefaultAction(presetActionType)];
     return [];
   });
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
+    const map: Record<string, boolean> = {};
+    if (!initialButton && presetActionType) {
+      // Newly created preset starts expanded
+      return map;
+    }
+    return map;
+  });
+
   const [actionSearch, setActionSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState<CatalogCategory>('all');
 
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement>(null);
@@ -216,15 +244,23 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const filteredCatalog = useMemo(() => {
     const q = actionSearch.trim().toLowerCase();
-    if (!q) return ACTION_CATALOG;
-    return ACTION_CATALOG.filter(
-      (item) =>
+    return ACTION_CATALOG.filter((item) => {
+      if (activeCategory !== 'all' && item.category !== activeCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         item.titleTr.toLowerCase().includes(q) ||
         item.titleEn.toLowerCase().includes(q) ||
         item.descTr.toLowerCase().includes(q) ||
         item.descEn.toLowerCase().includes(q)
-    );
-  }, [actionSearch]);
+      );
+    });
+  }, [actionSearch, activeCategory]);
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const updateAction = (index: number, patch: Partial<ButtonAction>) => {
     setActions((prev) =>
@@ -245,6 +281,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
       const copy = { ...target, id: createActionId('act') } as ButtonAction;
       const next = [...prev];
       next.splice(index + 1, 0, copy);
+      setExpandedIds((e) => ({ ...e, [copy.id]: true }));
       return next;
     });
   };
@@ -279,6 +316,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         sortedNotes[0].id;
     }
     setActions((prev) => [...prev, next]);
+    setExpandedIds((prev) => ({ ...prev, [next.id]: true }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -301,62 +339,36 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const colorHex = getButtonColorHex(color);
 
+  const categories: { id: CatalogCategory; labelTr: string; labelEn: string }[] = [
+    { id: 'all', labelTr: 'Tümü', labelEn: 'All Actions' },
+    { id: 'bases', labelTr: 'Bases', labelEn: 'Bases' },
+    { id: 'templates', labelTr: 'Klasör & Not', labelEn: 'Folders & Notes' },
+    { id: 'scripting', labelTr: 'Scripting', labelEn: 'Scripting' },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] shadow-2xl overflow-hidden"
+        className="w-full max-w-5xl h-[86vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] shadow-2xl overflow-hidden"
       >
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between bg-[var(--vsc-editor-bg)]/60">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="w-7 h-7 rounded-md flex items-center justify-center"
-              style={{ backgroundColor: `${colorHex}22`, color: colorHex }}
-            >
-              <Zap size={15} />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                {initialButton
-                  ? isEn
-                    ? 'Edit Shortcut Button'
-                    : 'Buton Akışını Düzenle'
-                  : isEn
-                    ? 'Create Shortcut Button'
-                    : 'Yeni Buton Akışı Oluştur'}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Identity Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-3 items-start">
+        {/* Apple Shortcuts Top Bar */}
+        <div className="px-4 py-2.5 border-b border-[var(--vsc-border)] flex flex-wrap items-center justify-between gap-3 bg-[var(--vsc-sidebar-bg)]">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="relative" ref={iconPickerRef}>
-              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                {isEn ? 'Icon' : 'İkon'}
-              </label>
               <button
                 type="button"
                 onClick={() => setIconPickerOpen((v) => !v)}
-                className="w-11 h-10 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:border-[var(--accent)] flex items-center justify-center cursor-pointer transition"
-                style={{ color: colorHex }}
+                title={isEn ? 'Change Icon' : 'İkonu Değiştir'}
+                className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition shadow-sm"
+                style={{ backgroundColor: colorHex, color: '#ffffff' }}
               >
-                <AppIcon icon={icon} size={18} />
+                <AppIcon icon={icon} size={16} />
               </button>
               {iconPickerOpen && (
                 <div className="absolute left-0 top-full mt-1.5 z-50">
@@ -371,247 +383,232 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
               )}
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Button Name' : 'Buton Adı'}
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={
-                    isEn ? 'e.g. Weekly Cleanup' : 'örn. Haftalık Sprint Akışı'
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-                  autoFocus
-                />
-              </div>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={isEn ? 'Shortcut Name' : 'Buton Adı'}
+              className="min-w-[140px] max-w-[260px] px-2 py-1 rounded-md border border-transparent hover:border-[var(--vsc-border)] focus:border-[var(--accent)] bg-transparent focus:bg-[var(--vsc-editor-bg)] text-sm font-semibold text-[var(--text-primary)] focus:outline-none"
+              autoFocus
+            />
 
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Description (optional)' : 'Açıklama (isteğe bağlı)'}
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? 'Short note about what this shortcut does'
-                      : 'Bu akışın ne yaptığını kısaca yaz'
-                  }
-                  className="w-full px-3 py-1.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-            </div>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={isEn ? 'Description...' : 'Kısa açıklama...'}
+              className="hidden md:block flex-1 max-w-[220px] px-2 py-1 rounded-md border border-transparent hover:border-[var(--vsc-border)] focus:border-[var(--accent)] bg-transparent focus:bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-muted)] focus:text-[var(--text-primary)] focus:outline-none"
+            />
           </div>
 
-          {/* Color & Confirmation */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                {isEn ? 'Color:' : 'Renk:'}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {BUTTON_COLOR_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setColor(opt.id)}
-                    title={isEn ? opt.labelEn : opt.labelTr}
-                    className={`w-5 h-5 rounded-full flex items-center justify-center cursor-pointer transition ${
-                      color === opt.id
-                        ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-elevated)] ring-[var(--text-primary)] scale-110'
-                        : 'opacity-75 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: opt.hex }}
-                  >
-                    {color === opt.id && (
-                      <Check size={11} className="text-white" strokeWidth={3} />
-                    )}
-                  </button>
-                ))}
-              </div>
+          <div className="flex items-center gap-3">
+            {/* Color dots */}
+            <div className="hidden sm:flex items-center gap-1">
+              {BUTTON_COLOR_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setColor(opt.id)}
+                  title={isEn ? opt.labelEn : opt.labelTr}
+                  className={`w-4 h-4 rounded-full flex items-center justify-center cursor-pointer transition ${
+                    color === opt.id
+                      ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-sidebar-bg)] ring-[var(--text-primary)] scale-110'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: opt.hex }}
+                />
+              ))}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
+            <label className="hidden lg:flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={confirmBeforeRun}
                 onChange={(e) => setConfirmBeforeRun(e.target.checked)}
                 className="accent-[var(--accent)]"
               />
-              <span>
-                {isEn
-                  ? 'Ask confirmation before running'
-                  : 'Çalıştırmadan önce onay iste'}
-              </span>
+              <span>{isEn ? 'Confirm on run' : 'Onay sor'}</span>
             </label>
-          </div>
 
-          {/* Sequential Shortcuts Pipeline */}
-          <div className="space-y-3 pt-2 border-t border-[var(--vsc-border)]">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {isEn ? 'Shortcut Flow' : 'Akış Adımları'} ({actions.length})
-              </h3>
-              {actions.length > 1 && (
-                <span className="text-[10.5px] text-[var(--text-muted)]">
-                  {isEn
-                    ? 'Runs top to bottom'
-                    : 'Yukarıdan aşağıya sırayla çalışır'}
-                </span>
-              )}
-            </div>
-
-            {actions.length === 0 && (
-              <div className="rounded-xl border border-dashed border-[var(--vsc-border-strong)] p-5 text-center text-xs text-[var(--text-muted)]">
-                {isEn
-                  ? 'Build your flow by adding steps below — first do this, then do that.'
-                  : 'Aşağıdan adımlar ekleyerek akışını kur — önce bu olsun, sonra şu olsun.'}
-              </div>
-            )}
-
-            <div className="space-y-0">
-              {actions.map((action, idx) => (
-                <React.Fragment key={action.id}>
-                  <ActionCardEditor
-                    index={idx}
-                    total={actions.length}
-                    action={action}
-                    previousActions={actions.slice(0, idx)}
-                    bases={bases}
-                    notes={sortedNotes}
-                    folders={sortedFolders}
-                    templates={templates}
-                    locale={locale}
-                    onChange={(patch) => updateAction(idx, patch)}
-                    onMove={(delta) => moveAction(idx, delta)}
-                    onDuplicate={() => duplicateAction(idx)}
-                    onRemove={() => removeAction(idx)}
-                  />
-                  {idx < actions.length - 1 && (
-                    <div className="flex items-center justify-center py-1.5">
-                      <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10px] font-medium text-[var(--text-muted)]">
-                        <ArrowDown size={10} className="text-[var(--accent)]" />
-                        <span>{isEn ? 'Then' : 'Sonra'}</span>
-                      </div>
-                    </div>
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
-
-            {/* Apple Shortcuts-style Action Library */}
-            <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/45 p-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                  <Plus size={13} className="text-[var(--accent)]" />
-                  {actions.length === 0
-                    ? isEn
-                      ? 'Add First Step'
-                      : 'İlk Adımı Ekle'
-                    : isEn
-                      ? 'Add Next Step'
-                      : 'Sonraki Adımı Ekle'}
-                </div>
-                <div className="relative w-44">
-                  <Search
-                    size={11}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                  />
-                  <input
-                    type="text"
-                    value={actionSearch}
-                    onChange={(e) => setActionSearch(e.target.value)}
-                    placeholder={isEn ? 'Search actions...' : 'Aksiyon ara...'}
-                    className="w-full pl-7 pr-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {filteredCatalog.map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    onClick={() => addAction(item.type)}
-                    className="text-left px-2.5 py-2 rounded-lg border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2.5"
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${item.accentBg} ${item.accentText}`}
-                    >
-                      {item.icon}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                        {isEn ? item.titleEn : item.titleTr}
-                      </div>
-                      <div className="text-[10px] text-[var(--text-muted)] truncate">
-                        {isEn ? item.descEn : item.descTr}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+              >
+                {isEn ? 'Cancel' : 'İptal'}
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer transition"
+              >
+                {initialButton
+                  ? isEn
+                    ? 'Save'
+                    : 'Kaydet'
+                  : isEn
+                    ? 'Create'
+                    : 'Oluştur'}
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/50 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-          >
-            {isEn ? 'Cancel' : 'İptal'}
-          </button>
-          <button
-            type="submit"
-            className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer transition"
-          >
-            {initialButton
-              ? isEn
-                ? 'Save Changes'
-                : 'Değişiklikleri Kaydet'
-              : isEn
-                ? 'Create Button'
-                : 'Butonu Oluştur'}
-          </button>
+        {/* 2-Pane Body: Left Pipeline Canvas + Right Action Library */}
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* LEFT: Sequential Shortcut Canvas */}
+          <div className="flex-1 overflow-y-auto p-6 bg-[var(--vsc-editor-bg)]/35">
+            {actions.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto space-y-3">
+                <div
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-md"
+                  style={{ backgroundColor: `${colorHex}25`, color: colorHex }}
+                >
+                  <Sparkles size={22} />
+                </div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {isEn
+                    ? 'Build Your Shortcut Flow'
+                    : 'Buton Akışını Oluştur'}
+                </div>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                  {isEn
+                    ? 'Click any action from the right panel to add it here. Actions run top to bottom and pass parameters to the next step.'
+                    : 'Sağdaki panelden istediğin aksiyona tıklayarak buraya ekle. Adımlar yukarıdan aşağıya sırayla çalışır ve birbirine parametre aktarır.'}
+                </p>
+              </div>
+            ) : (
+              <div className="max-w-2xl mx-auto">
+                {actions.map((action, idx) => (
+                  <React.Fragment key={action.id}>
+                    <ShortcutStepRow
+                      index={idx}
+                      total={actions.length}
+                      action={action}
+                      isExpanded={Boolean(expandedIds[action.id])}
+                      previousActions={actions.slice(0, idx)}
+                      bases={bases}
+                      notes={sortedNotes}
+                      folders={sortedFolders}
+                      templates={templates}
+                      locale={locale}
+                      onToggleExpand={() => toggleExpand(action.id)}
+                      onChange={(patch) => updateAction(idx, patch)}
+                      onMove={(delta) => moveAction(idx, delta)}
+                      onDuplicate={() => duplicateAction(idx)}
+                      onRemove={() => removeAction(idx)}
+                    />
+                    {idx < actions.length - 1 && (
+                      <div className="flex justify-center">
+                        <div className="w-[1.5px] h-3.5 bg-[var(--vsc-border-strong)]" />
+                      </div>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT: Apple Shortcuts-style Action Library Sidebar */}
+          <aside className="w-72 sm:w-80 shrink-0 border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] flex flex-col min-h-0">
+            <div className="p-3 border-b border-[var(--vsc-border)] space-y-2.5">
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                />
+                <input
+                  type="text"
+                  value={actionSearch}
+                  onChange={(e) => setActionSearch(e.target.value)}
+                  placeholder={isEn ? 'Search Actions' : 'Aksiyon Ara'}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-1">
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-medium text-left flex items-center gap-1.5 cursor-pointer transition ${
+                      activeCategory === cat.id
+                        ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Layers size={11} className="shrink-0 opacity-75" />
+                    <span className="truncate">
+                      {isEn ? cat.labelEn : cat.labelTr}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+              {filteredCatalog.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => addAction(item.type)}
+                  className="w-full text-left px-2.5 py-2 rounded-lg border border-transparent hover:border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2.5"
+                >
+                  <span
+                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-sm"
+                    style={{ backgroundColor: item.badgeBg }}
+                  >
+                    {item.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                      {isEn ? item.titleEn : item.titleTr}
+                    </div>
+                    <div className="text-[10px] text-[var(--text-muted)] truncate">
+                      {isEn ? item.descEn : item.descTr}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </aside>
         </div>
       </form>
     </div>
   );
 };
 
-interface ActionCardEditorProps {
+interface ShortcutStepRowProps {
   index: number;
   total: number;
   action: ButtonAction;
+  isExpanded: boolean;
   previousActions: ButtonAction[];
   bases: BaseConfig[];
   notes: NoteSummary[];
   folders: string[];
   templates: NoteTemplate[];
   locale: ResolvedLocale;
+  onToggleExpand: () => void;
   onChange: (patch: Partial<ButtonAction>) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
   onRemove: () => void;
 }
 
-const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
+const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   index,
   total,
   action,
+  isExpanded,
   previousActions,
   bases,
   notes,
   folders,
   templates,
   locale,
+  onToggleExpand,
   onChange,
   onMove,
   onDuplicate,
@@ -644,15 +641,17 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
       focusedField ??
       (action.type === 'show-toast'
         ? 'message'
-        : action.type === 'create-folder-with-templates'
-          ? 'folderName'
-          : action.type === 'create-note-from-template'
-            ? 'titleOverride'
-            : action.type === 'update-base-property'
-              ? 'targetValue'
-              : action.type === 'delete-base-records'
-                ? 'value'
-                : null);
+        : action.type === 'ask-input'
+          ? 'prompt'
+          : action.type === 'create-folder-with-templates'
+            ? 'folderName'
+            : action.type === 'create-note-from-template'
+              ? 'titleOverride'
+              : action.type === 'update-base-property'
+                ? 'targetValue'
+                : action.type === 'delete-base-records'
+                  ? 'value'
+                  : null);
     if (!field) return;
     const current = String(
       (action as unknown as Record<string, unknown>)[field] ?? ''
@@ -691,35 +690,204 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
     ? OPERATOR_OPTIONS.find((o) => o.value === action.operator)
     : undefined;
 
-  return (
-    <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/55 overflow-hidden">
-      {/* Card Header */}
-      <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/85 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-          <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
-            {isEn ? `STEP ${index + 1}` : `${index + 1}. ADIM`}
-          </span>
-          {catalogMeta && (
-            <span
-              className={`w-5 h-5 rounded flex items-center justify-center ${catalogMeta.accentBg} ${catalogMeta.accentText}`}
+  // Special Apple Shortcuts Comment Card
+  if (action.type === 'comment') {
+    return (
+      <div className="group rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
+            <AlignLeft size={13} />
+            <span>{isEn ? 'Comment' : 'Açıklama'}</span>
+          </div>
+          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+            <button
+              type="button"
+              disabled={index === 0}
+              onClick={() => onMove(-1)}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
             >
-              {catalogMeta.icon}
-            </span>
-          )}
-          <span>
-            {catalogMeta
-              ? isEn
-                ? catalogMeta.titleEn
-                : catalogMeta.titleTr
-              : action.type}
-          </span>
+              <ArrowUp size={12} />
+            </button>
+            <button
+              type="button"
+              disabled={index === total - 1}
+              onClick={() => onMove(1)}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowDown size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
+        <textarea
+          value={action.text}
+          onChange={(e) => onChange({ text: e.target.value })}
+          rows={2}
+          placeholder={
+            isEn
+              ? 'Write a note explaining what the steps below do...'
+              : 'Bu akışın ne yaptığını açıklayan bir not yaz...'
+          }
+          className="w-full px-2.5 py-1.5 rounded-lg border border-amber-500/25 bg-black/15 text-xs text-[var(--text-primary)] focus:outline-none focus:border-amber-400/60 resize-y"
+        />
+      </div>
+    );
+  }
+
+  const pillClass =
+    'inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-medium text-[11.5px] mx-0.5 max-w-[180px] truncate align-middle';
+
+  const renderSentenceSummary = () => {
+    switch (action.type) {
+      case 'delete-base-records':
+        return (
+          <span>
+            {isEn ? 'Delete files in' : 'Şurada dosya sil:'}
+            <span className={pillClass}>
+              {action.baseIds.length
+                ? `${action.baseIds.length} Base`
+                : isEn
+                  ? 'Select Bases'
+                  : 'Base seç'}
+            </span>
+            {isEn ? 'where' : 'koşul:'}
+            <span className={pillClass}>{action.propertyKey || 'status'}</span>
+            {operatorMeta?.needsValue && (
+              <span className={pillClass}>
+                {action.value || (isEn ? 'Value' : 'Değer')}
+              </span>
+            )}
+          </span>
+        );
+      case 'update-base-property':
+        return (
+          <span>
+            {isEn ? 'Update' : 'Güncelle:'}
+            <span className={pillClass}>
+              {action.baseIds.length ? `${action.baseIds.length} Base` : 'Base'}
+            </span>
+            {isEn ? 'set' : '→'}
+            <span className={pillClass}>{action.targetPropertyKey || 'status'}</span>
+            <span className={pillClass}>
+              {action.targetValue || (isEn ? 'Value' : 'Değer')}
+            </span>
+          </span>
+        );
+      case 'create-folder-with-templates':
+        return (
+          <span>
+            {isEn ? 'Create folder' : 'Klasör aç:'}
+            <span className={pillClass}>{action.folderName || 'Folder'}</span>
+            {isEn ? 'with' : 'içine:'}
+            <span className={pillClass}>
+              {action.templateIds.length}{' '}
+              {isEn ? 'template(s)' : 'şablon'}
+            </span>
+          </span>
+        );
+      case 'create-note-from-template': {
+        const tpl = templates.find((t) => t.id === action.templateId);
+        return (
+          <span>
+            {isEn ? 'Create note from' : "Şablondan not aç:"}
+            <span className={pillClass}>
+              {tpl ? `${tpl.icon} ${tpl.name}` : isEn ? 'Template' : 'Şablon'}
+            </span>
+            {action.folderOverride && (
+              <>
+                {isEn ? 'in' : 'konum:'}
+                <span className={pillClass}>
+                  {action.folderOverride === PREV_FOLDER_TOKEN
+                    ? isEn
+                      ? 'Previous Folder'
+                      : 'Önceki Klasör'
+                    : action.folderOverride}
+                </span>
+              </>
+            )}
+          </span>
+        );
+      }
+      case 'open-base': {
+        const b = bases.find((item) => item.id === action.baseId);
+        return (
+          <span>
+            {isEn ? 'Open Base' : 'Base aç:'}
+            <span className={pillClass}>{b?.name || 'Base'}</span>
+          </span>
+        );
+      }
+      case 'open-note': {
+        const n = notes.find((item) => item.id === action.noteId);
+        return (
+          <span>
+            {isEn ? 'Open Note' : 'Not aç:'}
+            <span className={pillClass}>
+              {action.noteId === PREV_NOTE_TOKEN
+                ? isEn
+                  ? 'Previous Note'
+                  : 'Önceki Not'
+                : n?.title || (isEn ? 'Note' : 'Not')}
+            </span>
+          </span>
+        );
+      }
+      case 'ask-input':
+        return (
+          <span>
+            {isEn ? 'Ask for Input with' : 'Değer sor:'}
+            <span className={pillClass}>
+              {action.prompt || (isEn ? 'Prompt' : 'Soru')}
+            </span>
+          </span>
+        );
+      case 'show-toast':
+        return (
+          <span>
+            {isEn ? 'Show notification' : 'Bildirim göster:'}
+            <span className={pillClass}>
+              {action.message || (isEn ? 'Message' : 'Mesaj')}
+            </span>
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="group rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] shadow-sm overflow-hidden transition">
+      {/* Compact Apple Shortcuts Action Row */}
+      <div
+        onClick={onToggleExpand}
+        className="px-3 py-2.5 flex items-center gap-2.5 cursor-pointer hover:bg-[var(--vsc-hover)]/50 transition select-none"
+      >
+        {catalogMeta && (
+          <span
+            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-sm"
+            style={{ backgroundColor: catalogMeta.badgeBg }}
+          >
+            {catalogMeta.icon}
+          </span>
+        )}
+
+        <div className="flex-1 min-w-0 text-xs text-[var(--text-primary)] leading-relaxed">
+          {renderSentenceSummary()}
+        </div>
+
+        <div
+          className="flex items-center gap-0.5 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             disabled={index === 0}
             onClick={() => onMove(-1)}
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-25 opacity-0 group-hover:opacity-100 cursor-pointer transition"
             title={isEn ? 'Move up' : 'Yukarı taşı'}
           >
             <ArrowUp size={12} />
@@ -728,7 +896,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
             type="button"
             disabled={index === total - 1}
             onClick={() => onMove(1)}
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-25 opacity-0 group-hover:opacity-100 cursor-pointer transition"
             title={isEn ? 'Move down' : 'Aşağı taşı'}
           >
             <ArrowDown size={12} />
@@ -736,191 +904,99 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
           <button
             type="button"
             onClick={onDuplicate}
-            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-            title={isEn ? 'Duplicate step' : 'Adımı çoğalt'}
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-0 group-hover:opacity-100 cursor-pointer transition"
+            title={isEn ? 'Duplicate' : 'Çoğalt'}
           >
             <Copy size={12} />
           </button>
           <button
             type="button"
             onClick={onRemove}
-            className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
-            title={isEn ? 'Remove step' : 'Adımı kaldır'}
+            className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer transition"
+            title={isEn ? 'Remove' : 'Kaldır'}
           >
             <Trash2 size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-active)] cursor-pointer transition"
+          >
+            <ChevronRight
+              size={14}
+              className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+            />
           </button>
         </div>
       </div>
 
-      {/* Card Body */}
-      <div className="p-3 space-y-3 text-xs">
-        {(action.type === 'delete-base-records' ||
-          action.type === 'update-base-property') && (
-          <>
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
-                {isEn ? 'Target Bases' : "Hedef Base'ler"}
-              </label>
-              {bases.length === 0 ? (
-                <div className="text-[11px] text-[var(--text-faint)] italic">
-                  {isEn
-                    ? 'No Bases found in this vault.'
-                    : 'Bu vault içinde Base bulunamadı.'}
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {bases.map((base) => {
-                    const selected = action.baseIds.includes(base.id);
-                    return (
-                      <button
-                        key={base.id}
-                        type="button"
-                        onClick={() => {
-                          const next = selected
-                            ? action.baseIds.filter((id) => id !== base.id)
-                            : [...action.baseIds, base.id];
-                          onChange({ baseIds: next });
-                        }}
-                        className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1.5 cursor-pointer transition ${
-                          selected
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
-                        }`}
-                      >
-                        <Database size={11} className="shrink-0" />
-                        <span className="truncate max-w-[160px]">
-                          {base.name}
-                        </span>
-                        {selected && <Check size={11} className="text-[var(--accent)]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      {/* Expanded Configuration Drawer */}
+      {isExpanded && (
+        <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 space-y-3 text-xs">
+          {(action.type === 'delete-base-records' ||
+            action.type === 'update-base-property') && (
+            <>
               <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Property' : 'Özellik'}
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                  {isEn ? 'Target Bases' : "Hedef Base'ler"}
                 </label>
-                {availableProps.length > 0 ? (
-                  <select
-                    value={
-                      availableProps.some((p) => p.key === action.propertyKey)
-                        ? action.propertyKey
-                        : '__custom__'
-                    }
-                    onChange={(e) => {
-                      if (e.target.value !== '__custom__') {
-                        onChange({ propertyKey: e.target.value });
-                      }
-                    }}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {availableProps.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.label} ({p.key})
-                      </option>
-                    ))}
-                    {!availableProps.some((p) => p.key === action.propertyKey) && (
-                      <option value="__custom__">{action.propertyKey}</option>
-                    )}
-                  </select>
+                {bases.length === 0 ? (
+                  <div className="text-[11px] text-[var(--text-faint)] italic">
+                    {isEn
+                      ? 'No Bases found in this vault.'
+                      : 'Bu vault içinde Base bulunamadı.'}
+                  </div>
                 ) : (
-                  <input
-                    type="text"
-                    value={action.propertyKey}
-                    onChange={(e) => onChange({ propertyKey: e.target.value })}
-                    placeholder="status"
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {bases.map((base) => {
+                      const selected = action.baseIds.includes(base.id);
+                      return (
+                        <button
+                          key={base.id}
+                          type="button"
+                          onClick={() => {
+                            const next = selected
+                              ? action.baseIds.filter((id) => id !== base.id)
+                              : [...action.baseIds, base.id];
+                            onChange({ baseIds: next });
+                          }}
+                          className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1.5 cursor-pointer transition ${
+                            selected
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                              : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
+                          }`}
+                        >
+                          <Database size={11} className="shrink-0" />
+                          <span className="truncate max-w-[160px]">
+                            {base.name}
+                          </span>
+                          {selected && (
+                            <Check size={11} className="text-[var(--accent)]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Condition' : 'Koşul'}
-                </label>
-                <select
-                  value={action.operator}
-                  onChange={(e) =>
-                    onChange({
-                      operator: e.target.value as BasePropertyOperator,
-                    })
-                  }
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                >
-                  {OPERATOR_OPTIONS.map((op) => (
-                    <option key={op.value} value={op.value}>
-                      {isEn ? op.labelEn : op.labelTr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {operatorMeta?.needsValue && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                    {isEn ? 'Value' : 'Değer'}
-                  </label>
-                  <input
-                    type="text"
-                    value={action.value}
-                    onFocus={() => setFocusedField('value')}
-                    onChange={(e) => onChange({ value: e.target.value })}
-                    placeholder={isEn ? 'e.g. Done' : 'örn. Tamamlandı'}
-                    list={`prop-opts-${action.id}`}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  />
-                  {selectedPropDef?.options &&
-                    selectedPropDef.options.length > 0 && (
-                      <datalist id={`prop-opts-${action.id}`}>
-                        {selectedPropDef.options.map((opt) => (
-                          <option key={opt.value} value={opt.value} />
-                        ))}
-                      </datalist>
-                    )}
-                </div>
-              )}
-            </div>
-
-            {selectedPropDef?.options &&
-              selectedPropDef.options.length > 0 &&
-              operatorMeta?.needsValue && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[10px] text-[var(--text-muted)] mr-1">
-                    {isEn ? 'Quick pick:' : 'Hızlı seç:'}
-                  </span>
-                  {selectedPropDef.options.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => onChange({ value: opt.value })}
-                      className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer transition ${
-                        action.value === opt.value
-                          ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                          : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {opt.value}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-            {action.type === 'update-base-property' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--vsc-border)]/70">
-                <div>
-                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                    {isEn ? 'Target Property to Set' : 'Güncellenecek Özellik'}
+                    {isEn ? 'Property' : 'Özellik'}
                   </label>
                   {availableProps.length > 0 ? (
                     <select
-                      value={action.targetPropertyKey}
-                      onChange={(e) =>
-                        onChange({ targetPropertyKey: e.target.value })
+                      value={
+                        availableProps.some((p) => p.key === action.propertyKey)
+                          ? action.propertyKey
+                          : '__custom__'
                       }
+                      onChange={(e) => {
+                        if (e.target.value !== '__custom__') {
+                          onChange({ propertyKey: e.target.value });
+                        }
+                      }}
                       className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                     >
                       {availableProps.map((p) => (
@@ -928,36 +1004,140 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                           {p.label} ({p.key})
                         </option>
                       ))}
+                      {!availableProps.some((p) => p.key === action.propertyKey) && (
+                        <option value="__custom__">{action.propertyKey}</option>
+                      )}
                     </select>
                   ) : (
                     <input
                       type="text"
-                      value={action.targetPropertyKey}
-                      onChange={(e) =>
-                        onChange({ targetPropertyKey: e.target.value })
-                      }
+                      value={action.propertyKey}
+                      onChange={(e) => onChange({ propertyKey: e.target.value })}
+                      placeholder="status"
                       className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                     />
                   )}
                 </div>
+
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                    {isEn ? 'New Value' : 'Yeni Değer'}
+                    {isEn ? 'Condition' : 'Koşul'}
                   </label>
-                  <input
-                    type="text"
-                    value={action.targetValue}
-                    onFocus={() => setFocusedField('targetValue')}
-                    onChange={(e) => onChange({ targetValue: e.target.value })}
-                    placeholder={isEn ? 'e.g. Archived' : 'örn. Arşiv'}
+                  <select
+                    value={action.operator}
+                    onChange={(e) =>
+                      onChange({
+                        operator: e.target.value as BasePropertyOperator,
+                      })
+                    }
                     className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  />
+                  >
+                    {OPERATOR_OPTIONS.map((op) => (
+                      <option key={op.value} value={op.value}>
+                        {isEn ? op.labelEn : op.labelTr}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
-            )}
 
-            <div className="flex items-center justify-between text-[11px] pt-1">
-              <span className="text-[var(--text-muted)]">
+                {operatorMeta?.needsValue && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Value' : 'Değer'}
+                    </label>
+                    <input
+                      type="text"
+                      value={action.value}
+                      onFocus={() => setFocusedField('value')}
+                      onChange={(e) => onChange({ value: e.target.value })}
+                      placeholder={isEn ? 'e.g. Done' : 'örn. Tamamlandı'}
+                      list={`prop-opts-${action.id}`}
+                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                    />
+                    {selectedPropDef?.options &&
+                      selectedPropDef.options.length > 0 && (
+                        <datalist id={`prop-opts-${action.id}`}>
+                          {selectedPropDef.options.map((opt) => (
+                            <option key={opt.value} value={opt.value} />
+                          ))}
+                        </datalist>
+                      )}
+                  </div>
+                )}
+              </div>
+
+              {selectedPropDef?.options &&
+                selectedPropDef.options.length > 0 &&
+                operatorMeta?.needsValue && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] text-[var(--text-muted)] mr-1">
+                      {isEn ? 'Quick pick:' : 'Hızlı seç:'}
+                    </span>
+                    {selectedPropDef.options.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => onChange({ value: opt.value })}
+                        className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer transition ${
+                          action.value === opt.value
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {opt.value}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+              {action.type === 'update-base-property' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--vsc-border)]/70">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Target Property to Set' : 'Güncellenecek Özellik'}
+                    </label>
+                    {availableProps.length > 0 ? (
+                      <select
+                        value={action.targetPropertyKey}
+                        onChange={(e) =>
+                          onChange({ targetPropertyKey: e.target.value })
+                        }
+                        className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                      >
+                        {availableProps.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label} ({p.key})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={action.targetPropertyKey}
+                        onChange={(e) =>
+                          onChange({ targetPropertyKey: e.target.value })
+                        }
+                        className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'New Value' : 'Yeni Değer'}
+                    </label>
+                    <input
+                      type="text"
+                      value={action.targetValue}
+                      onFocus={() => setFocusedField('targetValue')}
+                      onChange={(e) => onChange({ targetValue: e.target.value })}
+                      placeholder={isEn ? 'e.g. Archived' : 'örn. Arşiv'}
+                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="text-[11px] text-[var(--text-muted)]">
                 {action.baseIds.length === 0
                   ? isEn
                     ? 'Select at least one Base above.'
@@ -965,305 +1145,333 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   : isEn
                     ? `Currently matching: ${matchedNotes.length} file(s)`
                     : `Şu an eşleşen: ${matchedNotes.length} dosya`}
-              </span>
-            </div>
-          </>
-        )}
+              </div>
+            </>
+          )}
 
-        {action.type === 'create-folder-with-templates' && (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Parent Folder' : 'Üst Klasör'}
-                </label>
-                <select
-                  value={action.parentFolder}
-                  onChange={(e) => onChange({ parentFolder: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                >
-                  <option value="">
-                    {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
-                  </option>
-                  {hasPrevFolderStep && (
-                    <option value={PREV_FOLDER_TOKEN}>
-                      ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+          {action.type === 'create-folder-with-templates' && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Parent Folder' : 'Üst Klasör'}
+                  </label>
+                  <select
+                    value={action.parentFolder}
+                    onChange={(e) => onChange({ parentFolder: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
                     </option>
-                  )}
-                  {folders.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
+                    {hasPrevFolderStep && (
+                      <option value={PREV_FOLDER_TOKEN}>
+                        ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                      </option>
+                    )}
+                    {folders.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'New Folder Name' : 'Yeni Klasör Adı'}
+                  </label>
+                  <input
+                    type="text"
+                    value={action.folderName}
+                    onFocus={() => setFocusedField('folderName')}
+                    onChange={(e) => onChange({ folderName: e.target.value })}
+                    placeholder="Sprint {{date}}"
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  {isEn ? 'Placeholders:' : 'Değişkenler:'}
+                </span>
+                {['{{date}}', '{{YYYY-MM}}', '{{time}}'].map((ph) => (
+                  <button
+                    key={ph}
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        folderName: `${action.folderName} ${ph}`.trim(),
+                      })
+                    }
+                    className="px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {ph}
+                  </button>
+                ))}
               </div>
 
               <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                  {isEn
+                    ? 'Markdown Templates to Create Inside'
+                    : "İçinde Açılacak Markdown Template'leri"}
+                </label>
+                {templates.length === 0 ? (
+                  <div className="text-[11px] text-[var(--text-faint)] italic">
+                    {isEn
+                      ? 'No templates available.'
+                      : 'Kullanılabilir template bulunamadı.'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                    {templates.map((tpl) => {
+                      const checked = action.templateIds.includes(tpl.id);
+                      return (
+                        <label
+                          key={tpl.id}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded border cursor-pointer transition ${
+                            checked
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
+                              : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-secondary)] hover:border-[var(--vsc-border-strong)]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = checked
+                                ? action.templateIds.filter((id) => id !== tpl.id)
+                                : [...action.templateIds, tpl.id];
+                              onChange({ templateIds: next });
+                            }}
+                            className="accent-[var(--accent)]"
+                          />
+                          <span className="shrink-0 text-xs">{tpl.icon}</span>
+                          <span className="text-[11px] font-medium truncate">
+                            {tpl.name}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(action.askFolderNameOnRun)}
+                    onChange={(e) =>
+                      onChange({ askFolderNameOnRun: e.target.checked })
+                    }
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn
+                      ? 'Ask folder name when clicked'
+                      : 'Tıklandığında klasör adını sor'}
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={action.openCreatedNotes !== false}
+                    onChange={(e) =>
+                      onChange({ openCreatedNotes: e.target.checked })
+                    }
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn
+                      ? 'Open created notes in tabs'
+                      : 'Oluşturulan notları sekmede aç'}
+                  </span>
+                </label>
+              </div>
+            </>
+          )}
+
+          {action.type === 'create-note-from-template' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Template' : 'Template'}
+                  </label>
+                  <select
+                    value={action.templateId}
+                    onChange={(e) => onChange({ templateId: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? 'Select template...' : 'Template seç...'}
+                    </option>
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.icon} {tpl.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Target Folder' : 'Hedef Klasör'}
+                  </label>
+                  <select
+                    value={action.folderOverride || ''}
+                    onChange={(e) => onChange({ folderOverride: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? "Template's default folder" : 'Template varsayılanı'}
+                    </option>
+                    {hasPrevFolderStep && (
+                      <option value={PREV_FOLDER_TOKEN}>
+                        ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                      </option>
+                    )}
+                    {folders.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'New Folder Name' : 'Yeni Klasör Adı'}
+                  {isEn ? 'Note Title Override (optional)' : 'Not Başlığı (isteğe bağlı)'}
                 </label>
                 <input
                   type="text"
-                  value={action.folderName}
-                  onFocus={() => setFocusedField('folderName')}
-                  onChange={(e) => onChange({ folderName: e.target.value })}
+                  value={action.titleOverride || ''}
+                  onFocus={() => setFocusedField('titleOverride')}
+                  onChange={(e) => onChange({ titleOverride: e.target.value })}
+                  placeholder={
+                    isEn
+                      ? 'Leave empty for template default, or use {{prev.folder}}'
+                      : 'Boşsa şablon başlığı kullanılır, veya {{prev.folder}} yaz'
+                  }
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={action.openInTab !== false}
+                  onChange={(e) => onChange({ openInTab: e.target.checked })}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {isEn ? 'Open created note in tab' : 'Oluşturulan notu sekmede aç'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {action.type === 'open-base' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Base to Open' : 'Açılacak Base'}
+              </label>
+              <select
+                value={action.baseId}
+                onChange={(e) => onChange({ baseId: e.target.value })}
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+              >
+                <option value="">
+                  {isEn ? 'Select a Base...' : 'Bir Base seç...'}
+                </option>
+                {bases.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {action.type === 'open-note' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Note to Open' : 'Açılacak Not'}
+              </label>
+              <select
+                value={action.noteId}
+                onChange={(e) => onChange({ noteId: e.target.value })}
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+              >
+                <option value="">
+                  {isEn ? 'Select a Note...' : 'Bir Not seç...'}
+                </option>
+                {hasPrevNoteStep && (
+                  <option value={PREV_NOTE_TOKEN}>
+                    ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                  </option>
+                )}
+                {notes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.folder ? `${n.folder}/${n.title}` : n.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {action.type === 'ask-input' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Prompt Question' : 'Kullanıcıya Sorulacak Soru'}
+                </label>
+                <input
+                  type="text"
+                  value={action.prompt}
+                  onFocus={() => setFocusedField('prompt')}
+                  onChange={(e) => onChange({ prompt: e.target.value })}
+                  placeholder={isEn ? 'e.g. Sprint Name?' : 'örn. Sprint Adı?'}
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Default Value (optional)' : 'Varsayılan Değer'}
+                </label>
+                <input
+                  type="text"
+                  value={action.defaultValue || ''}
+                  onChange={(e) => onChange({ defaultValue: e.target.value })}
                   placeholder="Sprint {{date}}"
                   className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 />
               </div>
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-[var(--text-muted)]">
-                {isEn ? 'Placeholders:' : 'Değişkenler:'}
-              </span>
-              {['{{date}}', '{{YYYY-MM}}', '{{time}}'].map((ph) => (
-                <button
-                  key={ph}
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      folderName: `${action.folderName} ${ph}`.trim(),
-                    })
-                  }
-                  className="px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {ph}
-                </button>
-              ))}
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
-                {isEn
-                  ? 'Markdown Templates to Create Inside'
-                  : "İçinde Açılacak Markdown Template'leri"}
-              </label>
-              {templates.length === 0 ? (
-                <div className="text-[11px] text-[var(--text-faint)] italic">
-                  {isEn
-                    ? 'No templates available.'
-                    : 'Kullanılabilir template bulunamadı.'}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
-                  {templates.map((tpl) => {
-                    const checked = action.templateIds.includes(tpl.id);
-                    return (
-                      <label
-                        key={tpl.id}
-                        className={`flex items-center gap-2 px-2 py-1.5 rounded border cursor-pointer transition ${
-                          checked
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-secondary)] hover:border-[var(--vsc-border-strong)]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            const next = checked
-                              ? action.templateIds.filter((id) => id !== tpl.id)
-                              : [...action.templateIds, tpl.id];
-                            onChange({ templateIds: next });
-                          }}
-                          className="accent-[var(--accent)]"
-                        />
-                        <span className="shrink-0 text-xs">{tpl.icon}</span>
-                        <span className="text-[11px] font-medium truncate">
-                          {tpl.name}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4 pt-1">
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={Boolean(action.askFolderNameOnRun)}
-                  onChange={(e) =>
-                    onChange({ askFolderNameOnRun: e.target.checked })
-                  }
-                  className="accent-[var(--accent)]"
-                />
-                <span>
-                  {isEn
-                    ? 'Ask folder name when clicked'
-                    : 'Tıklandığında klasör adını sor'}
-                </span>
-              </label>
-
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={action.openCreatedNotes !== false}
-                  onChange={(e) =>
-                    onChange({ openCreatedNotes: e.target.checked })
-                  }
-                  className="accent-[var(--accent)]"
-                />
-                <span>
-                  {isEn
-                    ? 'Open created notes in tabs'
-                    : 'Oluşturulan notları sekmede aç'}
-                </span>
-              </label>
-            </div>
-          </>
-        )}
-
-        {action.type === 'create-note-from-template' && (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Template' : 'Template'}
-                </label>
-                <select
-                  value={action.templateId}
-                  onChange={(e) => onChange({ templateId: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                >
-                  <option value="">
-                    {isEn ? 'Select template...' : 'Template seç...'}
-                  </option>
-                  {templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.icon} {tpl.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Target Folder' : 'Hedef Klasör'}
-                </label>
-                <select
-                  value={action.folderOverride || ''}
-                  onChange={(e) => onChange({ folderOverride: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                >
-                  <option value="">
-                    {isEn ? "Template's default folder" : 'Template varsayılanı'}
-                  </option>
-                  {hasPrevFolderStep && (
-                    <option value={PREV_FOLDER_TOKEN}>
-                      ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
-                    </option>
-                  )}
-                  {folders.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+          {action.type === 'show-toast' && (
             <div>
               <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                {isEn ? 'Note Title Override (optional)' : 'Not Başlığı (isteğe bağlı)'}
+                {isEn ? 'Notification Message' : 'Bildirim Mesajı'}
               </label>
               <input
                 type="text"
-                value={action.titleOverride || ''}
-                onFocus={() => setFocusedField('titleOverride')}
-                onChange={(e) => onChange({ titleOverride: e.target.value })}
+                value={action.message}
+                onFocus={() => setFocusedField('message')}
+                onChange={(e) => onChange({ message: e.target.value })}
                 placeholder={
-                  isEn
-                    ? 'Leave empty for template default, or use {{prev.folder}}'
-                    : 'Boşsa şablon başlığı kullanılır, veya {{prev.folder}} yaz'
+                  isEn ? 'e.g. Sprint setup complete!' : 'örn. Sprint kurulumu hazır!'
                 }
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               />
             </div>
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={action.openInTab !== false}
-                onChange={(e) => onChange({ openInTab: e.target.checked })}
-                className="accent-[var(--accent)]"
-              />
-              <span>
-                {isEn ? 'Open created note in tab' : 'Oluşturulan notu sekmede aç'}
-              </span>
-            </label>
-          </div>
-        )}
+          )}
 
-        {action.type === 'open-base' && (
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-              {isEn ? 'Base to Open' : 'Açılacak Base'}
-            </label>
-            <select
-              value={action.baseId}
-              onChange={(e) => onChange({ baseId: e.target.value })}
-              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-            >
-              <option value="">
-                {isEn ? 'Select a Base...' : 'Bir Base seç...'}
-              </option>
-              {bases.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {action.type === 'open-note' && (
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-              {isEn ? 'Note to Open' : 'Açılacak Not'}
-            </label>
-            <select
-              value={action.noteId}
-              onChange={(e) => onChange({ noteId: e.target.value })}
-              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-            >
-              <option value="">
-                {isEn ? 'Select a Note...' : 'Bir Not seç...'}
-              </option>
-              {hasPrevNoteStep && (
-                <option value={PREV_NOTE_TOKEN}>
-                  ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
-                </option>
-              )}
-              {notes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.folder ? `${n.folder}/${n.title}` : n.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {action.type === 'show-toast' && (
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-              {isEn ? 'Notification Message' : 'Bildirim Mesajı'}
-            </label>
-            <input
-              type="text"
-              value={action.message}
-              onFocus={() => setFocusedField('message')}
-              onChange={(e) => onChange({ message: e.target.value })}
-              placeholder={
-                isEn ? 'e.g. Sprint setup complete!' : 'örn. Sprint kurulumu hazır!'
-              }
-              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-            />
-          </div>
-        )}
-
-        {/* Magic Variables from Previous Steps */}
-        {availableVars.length > 0 &&
-          action.type !== 'open-base' && (
+          {/* Magic Variables from Previous Steps */}
+          {availableVars.length > 0 && action.type !== 'open-base' && (
             <div className="pt-2 border-t border-[var(--vsc-border)]/70 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-medium text-[var(--accent)] flex items-center gap-1">
                 <Zap size={10} />
@@ -1283,7 +1491,8 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
               ))}
             </div>
           )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

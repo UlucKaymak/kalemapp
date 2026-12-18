@@ -85,6 +85,19 @@ export interface ShowToastAction {
   message: string;
 }
 
+export interface AskInputAction {
+  id: string;
+  type: 'ask-input';
+  prompt: string;
+  defaultValue?: string;
+}
+
+export interface CommentAction {
+  id: string;
+  type: 'comment';
+  text: string;
+}
+
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
 export const PREV_NOTE_TOKEN = '__prev_note__';
 
@@ -94,6 +107,7 @@ export interface StepOutputValues {
   noteTitle?: string;
   baseName?: string;
   count?: number;
+  input?: string;
 }
 
 export interface PipelineContext {
@@ -129,7 +143,7 @@ export function resolveActionParams(
 ): string {
   if (!raw) return '';
   return raw.replace(
-    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count)\s*\}\}/gi,
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count|input)\s*\}\}/gi,
     (_match, scope: string, stepNumStr: string | undefined, field: string) => {
       const source: StepOutputValues | undefined =
         scope.toLowerCase() === 'prev'
@@ -187,6 +201,9 @@ export function getAvailableOutputVars(
       add('{{prev.baseName}}', isEn ? 'Previous Base name' : 'Önceki Base adı');
     } else if (act.type === 'open-note') {
       add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+    } else if (act.type === 'ask-input') {
+      add('{{prev.input}}', isEn ? 'Asked input' : 'Girilen değer');
+      add(`{{step${stepNum}.input}}`, isEn ? `Step ${stepNum} input` : `${stepNum}. adım girişi`);
     }
   });
 
@@ -200,7 +217,9 @@ export type ButtonAction =
   | CreateNoteFromTemplateAction
   | OpenBaseAction
   | OpenNoteAction
-  | ShowToastAction;
+  | ShowToastAction
+  | AskInputAction
+  | CommentAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -301,6 +320,19 @@ export function createDefaultAction(
         id: createActionId('msg'),
         type: 'show-toast',
         message: 'İşlem tamamlandı!',
+      };
+    case 'ask-input':
+      return {
+        id: createActionId('ask'),
+        type: 'ask-input',
+        prompt: 'Değer girin:',
+        defaultValue: '',
+      };
+    case 'comment':
+      return {
+        id: createActionId('cmt'),
+        type: 'comment',
+        text: '',
       };
   }
 }
@@ -536,5 +568,9 @@ export function getActionSummaryLabel(
       return isEn ? 'Open Note' : 'Not aç';
     case 'show-toast':
       return isEn ? 'Show notification' : 'Bildirim göster';
+    case 'ask-input':
+      return isEn ? 'Ask for input' : 'Değer sor';
+    case 'comment':
+      return isEn ? 'Comment' : 'Açıklama';
   }
 }

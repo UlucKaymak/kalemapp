@@ -3237,7 +3237,15 @@ export const App: React.FC = () => {
   }, [vault?.tree]);
 
   const executeActionButton = useCallback(
-    async (button: ActionButtonConfig, folderOverrides?: Record<string, string>) => {
+    async (
+      button: ActionButtonConfig,
+      overrides?: {
+        folderOverrides?: Record<string, string>;
+        inputOverrides?: Record<string, string>;
+      }
+    ) => {
+      const folderOverrides = overrides?.folderOverrides;
+      const inputOverrides = overrides?.inputOverrides;
       if (!vaultRef.current || !canEditContentRef.current) return;
       setRunningButtonId(button.id);
       let deletedCount = 0;
@@ -3421,6 +3429,13 @@ export const App: React.FC = () => {
           } else if (action.type === 'show-toast') {
             const msg = resolveActionParams(action.message, pipelineCtx).trim();
             if (msg) customToastMessage = msg;
+          } else if (action.type === 'ask-input') {
+            const val =
+              inputOverrides?.[action.id] ??
+              resolveActionParams(action.defaultValue, pipelineCtx);
+            recordStepOutput(pipelineCtx, stepNum, { input: val });
+          } else if (action.type === 'comment') {
+            // Comment blocks are documentation-only and skipped at runtime.
           }
         }
 
@@ -3495,10 +3510,12 @@ export const App: React.FC = () => {
         );
         return;
       }
-      const needsFolderPrompt = button.actions.some(
-        (a) => a.type === 'create-folder-with-templates' && a.askFolderNameOnRun
+      const needsPrompt = button.actions.some(
+        (a) =>
+          (a.type === 'create-folder-with-templates' && a.askFolderNameOnRun) ||
+          a.type === 'ask-input'
       );
-      if (button.confirmBeforeRun || needsFolderPrompt) {
+      if (button.confirmBeforeRun || needsPrompt) {
         setButtonRunModal(button);
         return;
       }
@@ -7308,10 +7325,10 @@ export const App: React.FC = () => {
           notes={vault.notes}
           templates={templateSettings.templates}
           locale={locale}
-          onConfirm={(folderOverrides) => {
+          onConfirm={(overrides) => {
             const target = buttonRunModal;
             setButtonRunModal(null);
-            void executeActionButton(target, folderOverrides);
+            void executeActionButton(target, overrides);
           }}
           onCancel={() => setButtonRunModal(null)}
         />
