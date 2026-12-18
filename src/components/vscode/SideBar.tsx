@@ -43,6 +43,7 @@ import {
   FileText,
   Film,
   Folder,
+  FolderOpen,
   FolderPlus,
   HardDrive,
   Hash,
@@ -240,6 +241,7 @@ export const SideBar: React.FC<SideBarProps> = ({
 
   // VS Code Explorer collapsible accordion sections
   const [secFavorites, setSecFavorites] = useState(true);
+  const [expandedFavFolders, setExpandedFavFolders] = useState<Record<string, boolean>>({});
   const [draggedFavoriteId, setDraggedFavoriteId] = useState<string | null>(null);
   const [favoriteDropTargetId, setFavoriteDropTargetId] = useState<string | null>(null);
 
@@ -1210,141 +1212,325 @@ export const SideBar: React.FC<SideBarProps> = ({
                   </span>
                 </button>
                 {secFavorites && (
-                  <div className="max-h-40 overflow-y-auto py-0.5">
-                    {favoriteItems.map((fav) => {
-                      const isDropTarget =
-                        favoriteDropTargetId === fav.id &&
-                        draggedFavoriteId !== null &&
-                        draggedFavoriteId !== fav.id;
-                      return (
-                        <div
-                          key={fav.id}
-                          draggable={Boolean(onReorderFavoriteNotes)}
-                          onDragStart={(e) => {
-                            if (!onReorderFavoriteNotes) return;
-                            setDraggedFavoriteId(fav.id);
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', fav.id);
-                          }}
-                          onDragOver={(e) => {
-                            if (!draggedFavoriteId || draggedFavoriteId === fav.id) return;
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = 'move';
-                            if (favoriteDropTargetId !== fav.id) {
-                              setFavoriteDropTargetId(fav.id);
-                            }
-                          }}
-                          onDragLeave={() => {
-                            if (favoriteDropTargetId === fav.id) {
-                              setFavoriteDropTargetId(null);
-                            }
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const sourceId = draggedFavoriteId;
-                            setDraggedFavoriteId(null);
-                            setFavoriteDropTargetId(null);
-                            if (
-                              !sourceId ||
-                              sourceId === fav.id ||
-                              !onReorderFavoriteNotes
-                            ) {
-                              return;
-                            }
-                            const next = favoriteNoteIds.filter((id) => id !== sourceId);
-                            const targetIdx = next.indexOf(fav.id);
-                            if (targetIdx >= 0) {
-                              next.splice(targetIdx, 0, sourceId);
-                              onReorderFavoriteNotes(next);
-                            }
-                          }}
-                          onDragEnd={() => {
-                            setDraggedFavoriteId(null);
-                            setFavoriteDropTargetId(null);
-                          }}
-                          onClick={() => {
-                            if (fav.kind === 'note') {
-                              onSelectNote(fav.id);
-                            } else if (fav.kind === 'base') {
-                              onSelectDatabase(fav.id);
-                            } else if (fav.kind === 'canvas') {
-                              onSelectCanvas?.(fav.id);
-                            } else if (fav.kind === 'file') {
-                              if (fav.treeNode) onSelectFile?.(fav.treeNode);
-                            } else if (fav.kind === 'folder') {
-                              if (fav.isDatabaseFolder) {
-                                onSelectDatabase(fav.id);
-                              } else {
-                                revealFolderInTree(fav.id);
-                              }
-                            }
-                          }}
-                          title={fav.path}
-                          className={`group flex items-center gap-1.5 h-[23px] pl-5 pr-2 text-[12.5px] cursor-pointer ${
-                            fav.isFavActive
-                              ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                          } ${isDropTarget ? 'border-t-2 border-[var(--accent)]' : ''}`}
-                        >
-                          {onToggleFavoriteNote && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onToggleFavoriteNote(fav.id);
+                  <div className="max-h-60 overflow-y-auto py-0.5">
+                    {(() => {
+                      const renderFavFolderChildren = (
+                        nodes: VaultTreeNode[],
+                        depth: number
+                      ): React.ReactNode =>
+                        nodes.map((child) => {
+                          const isChildFolder = child.type === 'folder';
+                          const isChildDbFolder = Boolean(child.isDatabase);
+                          const isChildExpanded = Boolean(expandedFavFolders[child.id]);
+                          const isChildBase = child.type === 'base' || isChildDbFolder;
+                          const isChildCanvas = child.type === 'canvas';
+                          const isChildFile = child.type === 'file';
+                          const isChildActive = isChildBase
+                            ? activeTabId === `db:${child.id}`
+                            : isChildCanvas
+                              ? activeTabId === `canvas:${child.id}`
+                              : isChildFile
+                                ? activeTabId === `file:${child.id}`
+                                : child.type === 'note' && activeTabId === `note:${child.id}`;
+                          const padLeft = 18 + depth * 12;
+
+                          return (
+                            <React.Fragment key={`fav-child-${child.id}`}>
+                              <div
+                                draggable={!isChildFolder}
+                                onDragStart={(e) => {
+                                  if (isChildFolder) return;
+                                  e.stopPropagation();
+                                  const itemType: 'note' | 'base' | 'canvas' | 'file' =
+                                    isChildBase
+                                      ? 'base'
+                                      : isChildCanvas
+                                        ? 'canvas'
+                                        : isChildFile
+                                          ? 'file'
+                                          : 'note';
+                                  const payload = {
+                                    type: itemType,
+                                    id: child.id,
+                                    path: child.path,
+                                    name: child.name,
+                                  };
+                                  e.dataTransfer.setData(
+                                    TREE_DRAG_MIME,
+                                    JSON.stringify(payload)
+                                  );
+                                  if (itemType === 'note') {
+                                    e.dataTransfer.setData('text/plain', child.id);
+                                  }
+                                  e.dataTransfer.effectAllowed = 'copyMove';
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isChildFolder && !isChildDbFolder) {
+                                    setExpandedFavFolders((prev) => ({
+                                      ...prev,
+                                      [child.id]: !prev[child.id],
+                                    }));
+                                  } else if (isChildBase) {
+                                    onSelectDatabase(child.id);
+                                  } else if (isChildCanvas) {
+                                    onSelectCanvas?.(child.id);
+                                  } else if (isChildFile) {
+                                    onSelectFile?.(child);
+                                  } else {
+                                    onSelectNote(child.id);
+                                  }
+                                }}
+                                title={child.path}
+                                style={{ paddingLeft: `${padLeft}px` }}
+                                className={`flex items-center gap-1.5 h-[22px] pr-2 text-[12px] cursor-pointer ${
+                                  isChildActive
+                                    ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                                }`}
+                              >
+                                {isChildFolder && !isChildDbFolder ? (
+                                  <ChevronRight
+                                    size={11}
+                                    className="text-[var(--text-muted)] shrink-0 transition-transform duration-100"
+                                    style={{
+                                      transform: isChildExpanded
+                                        ? 'rotate(90deg)'
+                                        : 'rotate(0deg)',
+                                    }}
+                                  />
+                                ) : (
+                                  <span className="w-[11px] shrink-0" />
+                                )}
+                                <span className="leading-none shrink-0 flex items-center">
+                                  {isChildFolder && !child.icon && !isChildDbFolder ? (
+                                    isChildExpanded ? (
+                                      <FolderOpen
+                                        size={12}
+                                        className="text-[var(--text-muted)]"
+                                      />
+                                    ) : (
+                                      <Folder
+                                        size={12}
+                                        className="text-[var(--text-muted)]"
+                                      />
+                                    )
+                                  ) : (
+                                    <AppIcon
+                                      icon={child.icon}
+                                      fallback={
+                                        isChildBase
+                                          ? 'database'
+                                          : isChildCanvas
+                                            ? 'layers'
+                                            : isChildFolder
+                                              ? 'folder'
+                                              : 'file-text'
+                                      }
+                                      size={12}
+                                      className={
+                                        isChildBase || isChildCanvas
+                                          ? 'text-[var(--accent)]'
+                                          : 'text-[var(--text-muted)]'
+                                      }
+                                    />
+                                  )}
+                                </span>
+                                <span className="truncate flex-1">
+                                  {isChildCanvas
+                                    ? child.name.replace(/\.canvas$/i, '')
+                                    : child.name}
+                                </span>
+                              </div>
+                              {isChildFolder &&
+                                !isChildDbFolder &&
+                                isChildExpanded &&
+                                child.children &&
+                                child.children.length > 0 &&
+                                renderFavFolderChildren(child.children, depth + 1)}
+                            </React.Fragment>
+                          );
+                        });
+
+                      return favoriteItems.map((fav) => {
+                        const isDropTarget =
+                          favoriteDropTargetId === fav.id &&
+                          draggedFavoriteId !== null &&
+                          draggedFavoriteId !== fav.id;
+                        const isExpandableFolder =
+                          fav.kind === 'folder' && !fav.isDatabaseFolder;
+                        const isFavFolderExpanded =
+                          isExpandableFolder && Boolean(expandedFavFolders[fav.id]);
+                        return (
+                          <React.Fragment key={fav.id}>
+                            <div
+                              draggable={Boolean(onReorderFavoriteNotes)}
+                              onDragStart={(e) => {
+                                if (!onReorderFavoriteNotes) return;
+                                setDraggedFavoriteId(fav.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', fav.id);
                               }}
-                              className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer"
-                              title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
+                              onDragOver={(e) => {
+                                if (!draggedFavoriteId || draggedFavoriteId === fav.id) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                if (favoriteDropTargetId !== fav.id) {
+                                  setFavoriteDropTargetId(fav.id);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (favoriteDropTargetId === fav.id) {
+                                  setFavoriteDropTargetId(null);
+                                }
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const sourceId = draggedFavoriteId;
+                                setDraggedFavoriteId(null);
+                                setFavoriteDropTargetId(null);
+                                if (
+                                  !sourceId ||
+                                  sourceId === fav.id ||
+                                  !onReorderFavoriteNotes
+                                ) {
+                                  return;
+                                }
+                                const next = favoriteNoteIds.filter((id) => id !== sourceId);
+                                const targetIdx = next.indexOf(fav.id);
+                                if (targetIdx >= 0) {
+                                  next.splice(targetIdx, 0, sourceId);
+                                  onReorderFavoriteNotes(next);
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDraggedFavoriteId(null);
+                                setFavoriteDropTargetId(null);
+                              }}
+                              onClick={() => {
+                                if (fav.kind === 'note') {
+                                  onSelectNote(fav.id);
+                                } else if (fav.kind === 'base') {
+                                  onSelectDatabase(fav.id);
+                                } else if (fav.kind === 'canvas') {
+                                  onSelectCanvas?.(fav.id);
+                                } else if (fav.kind === 'file') {
+                                  if (fav.treeNode) onSelectFile?.(fav.treeNode);
+                                } else if (fav.kind === 'folder') {
+                                  if (fav.isDatabaseFolder) {
+                                    onSelectDatabase(fav.id);
+                                  } else {
+                                    setExpandedFavFolders((prev) => ({
+                                      ...prev,
+                                      [fav.id]: !prev[fav.id],
+                                    }));
+                                  }
+                                }
+                              }}
+                              title={fav.path}
+                              className={`group flex items-center gap-1.5 h-[23px] pl-3 pr-2 text-[12.5px] cursor-pointer ${
+                                fav.isFavActive
+                                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                              } ${isDropTarget ? 'border-t-2 border-[var(--accent)]' : ''}`}
                             >
-                              <X size={11} />
-                            </button>
-                          )}
-                          <span className="leading-none shrink-0 flex items-center">
-                            {fav.kind === 'folder' && !fav.icon ? (
-                              <Folder
-                                size={12}
-                                className="text-[var(--text-muted)]"
-                              />
-                            ) : (
-                              <AppIcon
-                                icon={fav.icon}
-                                fallback={
-                                  fav.kind === 'base'
-                                    ? 'database'
-                                    : fav.kind === 'canvas'
-                                      ? 'layers'
-                                      : fav.kind === 'folder'
-                                        ? 'folder'
-                                        : 'file-text'
-                                }
-                                size={12}
-                                className={
-                                  fav.kind === 'base' || fav.kind === 'canvas'
-                                    ? 'text-[var(--accent)]'
-                                    : 'text-[var(--text-muted)]'
-                                }
-                              />
-                            )}
-                          </span>
-                          <span className="truncate flex-1">{fav.label}</span>
-                          {fav.kind === 'base' && (
-                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
-                              BASE
-                            </span>
-                          )}
-                          {fav.kind === 'canvas' && (
-                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
-                              CANVAS
-                            </span>
-                          )}
-                          {fav.kind === 'file' && fav.fileExt && (
-                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] uppercase shrink-0">
-                              {fav.fileExt}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
+                              {isExpandableFolder ? (
+                                <ChevronRight
+                                  size={12}
+                                  className="text-[var(--text-muted)] shrink-0 transition-transform duration-100"
+                                  style={{
+                                    transform: isFavFolderExpanded
+                                      ? 'rotate(90deg)'
+                                      : 'rotate(0deg)',
+                                  }}
+                                />
+                              ) : onToggleFavoriteNote ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleFavoriteNote(fav.id);
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer shrink-0"
+                                  title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
+                                >
+                                  <X size={11} />
+                                </button>
+                              ) : (
+                                <span className="w-3 shrink-0" />
+                              )}
+                              <span className="leading-none shrink-0 flex items-center">
+                                {fav.kind === 'folder' && !fav.icon ? (
+                                  isFavFolderExpanded ? (
+                                    <FolderOpen
+                                      size={12}
+                                      className="text-[var(--text-muted)]"
+                                    />
+                                  ) : (
+                                    <Folder
+                                      size={12}
+                                      className="text-[var(--text-muted)]"
+                                    />
+                                  )
+                                ) : (
+                                  <AppIcon
+                                    icon={fav.icon}
+                                    fallback={
+                                      fav.kind === 'base'
+                                        ? 'database'
+                                        : fav.kind === 'canvas'
+                                          ? 'layers'
+                                          : fav.kind === 'folder'
+                                            ? 'folder'
+                                            : 'file-text'
+                                    }
+                                    size={12}
+                                    className={
+                                      fav.kind === 'base' || fav.kind === 'canvas'
+                                        ? 'text-[var(--accent)]'
+                                        : 'text-[var(--text-muted)]'
+                                    }
+                                  />
+                                )}
+                              </span>
+                              <span className="truncate flex-1">{fav.label}</span>
+                              {isExpandableFolder && onToggleFavoriteNote && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleFavoriteNote(fav.id);
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer shrink-0"
+                                  title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
+                                >
+                                  <X size={11} />
+                                </button>
+                              )}
+                              {fav.kind === 'base' && (
+                                <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                                  BASE
+                                </span>
+                              )}
+                              {fav.kind === 'canvas' && (
+                                <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                                  CANVAS
+                                </span>
+                              )}
+                              {fav.kind === 'file' && fav.fileExt && (
+                                <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] uppercase shrink-0">
+                                  {fav.fileExt}
+                                </span>
+                              )}
+                            </div>
+                            {isFavFolderExpanded &&
+                              fav.treeNode?.children &&
+                              fav.treeNode.children.length > 0 &&
+                              renderFavFolderChildren(fav.treeNode.children, 1)}
+                          </React.Fragment>
+                        );
+                      });
+                    })()}
                   </div>
                 )}
               </div>
