@@ -1171,7 +1171,7 @@ export interface ExternalImportResult {
   importedAssets: string[];
   skippedCount: number;
   firstOpenedTarget?: {
-    kind: 'note' | 'canvas' | 'base';
+    kind: 'note' | 'canvas' | 'base' | 'file';
     id: string;
   };
 }
