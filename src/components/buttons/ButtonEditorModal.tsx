@@ -38,6 +38,7 @@ import {
   FileText,
   FolderPlus,
   Layers,
+  Link2,
   ListPlus,
   MessageSquarePlus,
   PencilLine,
@@ -45,7 +46,6 @@ import {
   Sparkles,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 
 interface ButtonEditorModalProps {
@@ -229,7 +229,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const [description, setDescription] = useState<string>(
     initialButton?.description ?? ''
   );
-  const [icon, setIcon] = useState<string>(initialButton?.icon ?? '⚡');
+  const [icon, setIcon] = useState<string>(initialButton?.icon ?? 'play_circle');
   const [color, setColor] = useState<ButtonColorId>(
     initialButton?.color ?? 'terracotta'
   );
@@ -417,7 +417,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
       name:
         name.trim() || (isEn ? 'Untitled Button' : 'İsimsiz Buton'),
       description: description.trim() || undefined,
-      icon: icon.trim() || '⚡',
+      icon: icon.trim() || 'play_circle',
       color,
       confirmBeforeRun,
       actions,
@@ -1305,7 +1305,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     </option>
                     {hasPrevFolderStep && (
                       <option value={PREV_FOLDER_TOKEN}>
-                        ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
                       </option>
                     )}
                     {folders.map((f) => (
@@ -1472,7 +1472,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     </option>
                     {hasPrevFolderStep && (
                       <option value={PREV_FOLDER_TOKEN}>
-                        ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
                       </option>
                     )}
                     {folders.map((f) => (
@@ -1558,7 +1558,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 )}
                 {hasPrevNoteStep && (
                   <option value={PREV_NOTE_TOKEN}>
-                    ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                    {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
                   </option>
                 )}
                 {notes.map((n) => (
@@ -1640,7 +1640,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     )}
                     {hasPrevNoteStep && (
                       <option value={PREV_NOTE_TOKEN}>
-                        ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
                       </option>
                     )}
                     {notes.map((n) => (
@@ -1782,7 +1782,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     )}
                     {hasPrevNoteStep && (
                       <option value={PREV_NOTE_TOKEN}>
-                        ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
                       </option>
                     )}
                     {notes.map((n) => (
@@ -1854,7 +1854,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
           {availableVars.length > 0 && action.type !== 'open-base' && (
             <div className="pt-2 border-t border-[var(--vsc-border)]/70 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-medium text-[var(--accent)] flex items-center gap-1">
-                <Zap size={10} />
+                <Link2 size={10} />
                 {isEn ? 'From previous steps:' : 'Önceki adımlardan:'}
               </span>
               {availableVars.map((v) => (

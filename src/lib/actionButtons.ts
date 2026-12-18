@@ -550,7 +550,10 @@ export function sanitizeActionButton(
           : 'İsimsiz Buton',
     description:
       typeof raw.description === 'string' ? raw.description.trim() : undefined,
-    icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : '⚡',
+    icon:
+      typeof raw.icon === 'string' && raw.icon.trim()
+        ? raw.icon.trim()
+        : 'play_circle',
     color,
     confirmBeforeRun:
       typeof raw.confirmBeforeRun === 'boolean' ? raw.confirmBeforeRun : true,

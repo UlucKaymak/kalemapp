@@ -10,6 +10,7 @@ import {
   Hash,
   LayoutDashboard,
   Moon,
+  MousePointerClick,
   Network,
   Search,
   Settings,
@@ -229,7 +230,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           {sidebarOpen && activePanel === 'buttons' && (
             <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
           )}
-          <Zap size={20} strokeWidth={1.7} />
+          <MousePointerClick size={20} strokeWidth={1.7} />
         </button>
 
         {/* Team Members Quick Launch (Team Vaults only) */}

@@ -160,7 +160,7 @@ describe('actionButtons', () => {
     );
     expect(btn.name).toBe('My Button');
     expect(btn.color).toBe('terracotta');
-    expect(btn.icon).toBe('⚡');
+    expect(btn.icon).toBe('play_circle');
     expect(btn.confirmBeforeRun).toBe(true);
     expect(btn.actions).toEqual([]);
   });

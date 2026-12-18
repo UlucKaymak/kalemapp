@@ -10,11 +10,11 @@ import {
 import {
   Copy,
   FolderPlus,
+  MousePointerClick,
   Pencil,
   Play,
   Plus,
   Trash2,
-  Zap,
 } from 'lucide-react';
 
 interface ButtonsPanelProps {
@@ -59,7 +59,7 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
         {buttons.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/40 p-3 text-xs space-y-2.5">
             <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-              <Zap size={14} className="text-[var(--accent)] shrink-0" />
+              <MousePointerClick size={14} className="text-[var(--accent)] shrink-0" />
               <span>
                 {isEn
                   ? 'Create reusable Action Buttons'

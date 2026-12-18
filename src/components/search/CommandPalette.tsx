@@ -39,7 +39,7 @@ import {
   Sparkles,
   Sun,
   CornerDownLeft,
-  Zap,
+  MousePointerClick,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -303,7 +303,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               btn.description ||
               btn.actions.map((a) => getActionSummaryLabel(a, locale)).join(' · ') ||
               (locale === 'en' ? 'Run action button' : 'Aksiyon butonunu çalıştır'),
-            icon: <Zap size={14} className="text-[var(--accent)]" />,
+            icon: <MousePointerClick size={14} className="text-[var(--accent)]" />,
             run: () => {
               onClose();
               onRunActionButton(btn);
@@ -323,7 +323,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 locale === 'en'
                   ? 'Manage and run custom multi-action buttons'
                   : 'Özel çoklu aksiyon butonlarını yönet ve çalıştır',
-              icon: <Zap size={14} className="text-[var(--accent)]" />,
+              icon: <MousePointerClick size={14} className="text-[var(--accent)]" />,
               run: () => {
                 onClose();
                 onOpenButtonsPanel();
