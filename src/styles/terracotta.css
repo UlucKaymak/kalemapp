@@ -590,6 +590,24 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
   font-size: 13px;
 }
 
+/* Canvas rich-text editors must match read-only Canvas card typography (13px, no 440px/180px page padding) */
+.terracota-canvas-richtext.terracota-editor .ProseMirror,
+.kalem-font-serif .terracota-canvas-richtext.terracota-editor .ProseMirror,
+.kalem-font-mono .terracota-canvas-richtext.terracota-editor .ProseMirror {
+  min-height: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+  line-height: 1.375;
+  letter-spacing: normal;
+}
+
+.terracota-canvas-richtext.terracota-editor .ProseMirror > * {
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
 .terracota-editor .ProseMirror > * {
   position: relative;
   padding-top: 2px;
