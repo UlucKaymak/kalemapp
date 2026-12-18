@@ -2883,6 +2883,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         scheduleTeamspaceFilePush(f.path, true);
       }
     }
+    if (ok) {
+      scheduleAssetCleanup(activeVaultPath);
+    }
     return ok;
   });
 
@@ -2990,6 +2993,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       if (activeVaultKind === 'team' && normalizeTeamspacePath(relativePath).startsWith('_assets/')) {
         void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
       }
+      scheduleAssetCleanup(activeVaultPath);
     }
     return ok;
   });
@@ -3068,8 +3072,11 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle('db:delete', async (_event, baseId: string) => {
     suppressWatchBriefly();
     const ok = await deleteDatabase(activeVaultPath, baseId);
-    if (ok && baseId.endsWith('.base')) {
-      scheduleTeamspaceFilePush(baseId, true);
+    if (ok) {
+      if (baseId.endsWith('.base')) {
+        scheduleTeamspaceFilePush(baseId, true);
+      }
+      scheduleAssetCleanup(activeVaultPath);
     }
     return ok;
   });
@@ -3149,10 +3156,14 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, canvasId);
       await shell.trashItem(absPath);
       scheduleTeamspaceFilePush(canvasId, true);
+      scheduleAssetCleanup(activeVaultPath);
       return true;
     } catch {
       const ok = await deleteCanvas(activeVaultPath, canvasId);
-      if (ok) scheduleTeamspaceFilePush(canvasId, true);
+      if (ok) {
+        scheduleTeamspaceFilePush(canvasId, true);
+        scheduleAssetCleanup(activeVaultPath);
+      }
       return ok;
     }
   });
