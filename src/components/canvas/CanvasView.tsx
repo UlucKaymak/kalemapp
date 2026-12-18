@@ -162,6 +162,7 @@ let sharedCanvasClipboard: {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
 } | null = null;
+let activeCanvasInstanceId: string | null = null;
 
 interface CanvasViewProps {
   canvas: CanvasDocument;
@@ -286,6 +287,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const instanceIdRef = useRef<string>(genId('cv'));
+  useEffect(() => {
+    activeCanvasInstanceId = instanceIdRef.current;
+    return () => {
+      if (activeCanvasInstanceId === instanceIdRef.current) {
+        activeCanvasInstanceId = null;
+      }
+    };
+  }, [canvas.id]);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
   const [data, setData] = useState<CanvasData>(canvas.data);
@@ -1373,6 +1383,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Global keyboard shortcuts inside Canvas
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (activeCanvasInstanceId && activeCanvasInstanceId !== instanceIdRef.current) return;
       if (mode === 'source') return;
       const target = e.target as HTMLElement | null;
       const inInput =
@@ -1891,6 +1902,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Cmd+V / Ctrl+V: Paste OS image files OR copied Canvas nodes/edges
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (activeCanvasInstanceId && activeCanvasInstanceId !== instanceIdRef.current) return;
       if (readOnly || editingNodeId || editingEdgeId) return; // let active editor handle its own paste
       const target = e.target as HTMLElement | null;
       if (
@@ -3770,6 +3782,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       {/* Infinite Canvas Viewport */}
       <div
         ref={viewportRef}
+        onPointerDownCapture={() => {
+          activeCanvasInstanceId = instanceIdRef.current;
+        }}
         onPointerDown={handleCanvasPointerDown}
         onDoubleClick={(e) => {
           if (readOnly || tool !== 'select' || spacePressed) return;

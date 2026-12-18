@@ -1729,6 +1729,12 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
   color: var(--accent);
   text-decoration: underline;
 }
+.terracota-canvas-richtext img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+}
 .terracota-canvas-richtext .terracota-inline-tag {
   font-style: italic;
   font-size: 0.94em;

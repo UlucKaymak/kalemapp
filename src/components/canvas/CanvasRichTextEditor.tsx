@@ -1204,8 +1204,14 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   onExitEdit,
   onTurnIntoPage,
 }) => {
-  const { members, onOpenNote, onOpenBase, onOpenMembers, onOpenMemberPage } =
-    useWorkspace();
+  const {
+    members,
+    onOpenNote,
+    onOpenBase,
+    onOpenMembers,
+    onOpenMemberPage,
+    resolveAssetUrl,
+  } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const effectivePlaceholder = placeholder ?? (isEn ? 'Write text...' : 'Metin yaz...');
@@ -1213,10 +1219,21 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   const renderedHtml = useMemo(() => {
     if (!value || !value.trim()) return '';
     const tagged = highlightInlineTagsInHtml(markdownToHtml(value));
+    const withResolvedImages = tagged.replace(
+      /<img\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>/gi,
+      (full, before, quote, rawSrc, after) => {
+        if (/^(?:https?:|data:|blob:|kalem-asset:|terracota-asset:|\/)/i.test(rawSrc)) {
+          return full;
+        }
+        const decoded = rawSrc.replace(/&amp;/g, '&');
+        const resolved = resolveAssetUrl(decoded);
+        return `<img${before}src=${quote}${resolved}${quote}${after}>`;
+      }
+    );
     return searchHighlight.trim()
-      ? highlightSearchInHtml(tagged, searchHighlight)
-      : tagged;
-  }, [value, searchHighlight]);
+      ? highlightSearchInHtml(withResolvedImages, searchHighlight)
+      : withResolvedImages;
+  }, [value, searchHighlight, resolveAssetUrl]);
 
   if (isEditing) {
     return (

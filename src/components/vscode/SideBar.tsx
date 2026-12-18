@@ -286,6 +286,7 @@ export const SideBar: React.FC<SideBarProps> = ({
     x: number;
     y: number;
     node: VaultTreeNode | null;
+    fromFavorites?: boolean;
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -467,57 +468,77 @@ export const SideBar: React.FC<SideBarProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedNodeIds.size]);
 
+  const revealScrollTimerRef = useRef<number | null>(null);
+  const revealClearTimerRef = useRef<number | null>(null);
+
+  const revealInVaultBrowser = useCallback(
+    (idOrPath: string) => {
+      const rawId = idOrPath.replace(/^(note|db|canvas|file):/, '');
+      let foundNode: VaultTreeNode | null = treeNodeById.get(rawId) || null;
+      const ancestors: string[] = [];
+
+      const findWithAncestors = (nodes: VaultTreeNode[], trail: string[]): boolean => {
+        for (const n of nodes) {
+          const matches = n.id === rawId || n.path === rawId;
+          if (matches) {
+            foundNode = n;
+            ancestors.push(...trail);
+            return true;
+          }
+          if (n.children && findWithAncestors(n.children, [...trail, n.id])) {
+            return true;
+          }
+        }
+        return false;
+      };
+      findWithAncestors(tree, []);
+
+      if (!foundNode) return;
+      const targetId = foundNode.id;
+      if (isPrivateVaultPath(foundNode.path)) {
+        setSecPrivate(true);
+      } else {
+        setSecVault(true);
+      }
+      if (ancestors.length > 0) {
+        setExpandedFolders((prev) => {
+          const next = { ...prev };
+          for (const ancId of ancestors) {
+            next[ancId] = true;
+          }
+          return next;
+        });
+      }
+      setSelectedNodeIds(new Set([targetId]));
+      setSelectionAnchorId(targetId);
+      setHighlightedRevealId(targetId);
+
+      if (revealScrollTimerRef.current) window.clearTimeout(revealScrollTimerRef.current);
+      if (revealClearTimerRef.current) window.clearTimeout(revealClearTimerRef.current);
+      revealScrollTimerRef.current = window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>(
+          `[data-tree-node-id="${CSS.escape(targetId)}"]`
+        );
+        el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 60);
+      revealClearTimerRef.current = window.setTimeout(() => {
+        setHighlightedRevealId((curr) => (curr === targetId ? null : curr));
+      }, 1800);
+    },
+    [tree, treeNodeById]
+  );
+
   useEffect(() => {
     if (!revealRequest) return;
-    const rawId = revealRequest.id.replace(/^(note|db|canvas|file):/, '');
-    let foundNode: VaultTreeNode | null = treeNodeById.get(rawId) || null;
-    const ancestors: string[] = [];
+    revealInVaultBrowser(revealRequest.id);
+  }, [revealRequest, revealInVaultBrowser]);
 
-    const findWithAncestors = (nodes: VaultTreeNode[], trail: string[]): boolean => {
-      for (const n of nodes) {
-        const matches = n.id === rawId || n.path === rawId;
-        if (matches) {
-          foundNode = n;
-          ancestors.push(...trail);
-          return true;
-        }
-        if (n.children && findWithAncestors(n.children, [...trail, n.id])) {
-          return true;
-        }
-      }
-      return false;
-    };
-    findWithAncestors(tree, []);
-
-    if (!foundNode) return;
-    const targetId = foundNode.id;
-    if (ancestors.length > 0) {
-      setExpandedFolders((prev) => {
-        const next = { ...prev };
-        for (const ancId of ancestors) {
-          next[ancId] = true;
-        }
-        return next;
-      });
-    }
-    setSelectedNodeIds(new Set([targetId]));
-    setSelectionAnchorId(targetId);
-    setHighlightedRevealId(targetId);
-
-    const scrollTimer = window.setTimeout(() => {
-      const el = document.querySelector<HTMLElement>(
-        `[data-tree-node-id="${CSS.escape(targetId)}"]`
-      );
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 60);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedRevealId((curr) => (curr === targetId ? null : curr));
-    }, 1800);
+  useEffect(() => {
     return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
+      if (revealScrollTimerRef.current) window.clearTimeout(revealScrollTimerRef.current);
+      if (revealClearTimerRef.current) window.clearTimeout(revealClearTimerRef.current);
     };
-  }, [revealRequest, tree, treeNodeById]);
+  }, []);
 
   const handleTreeItemMultiSelectClick = useCallback(
     (e: React.MouseEvent, node: VaultTreeNode): boolean => {
@@ -1281,6 +1302,16 @@ export const SideBar: React.FC<SideBarProps> = ({
                                     onSelectNote(child.id);
                                   }
                                 }}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setContextMenu({
+                                    x: e.clientX,
+                                    y: e.clientY,
+                                    node: child,
+                                    fromFavorites: true,
+                                  });
+                                }}
                                 title={child.path}
                                 style={{ paddingLeft: `${padLeft}px` }}
                                 className={`flex items-center gap-1.5 h-[22px] pr-2 text-[12px] cursor-pointer ${
@@ -1426,6 +1457,23 @@ export const SideBar: React.FC<SideBarProps> = ({
                                     }));
                                   }
                                 }
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const targetNode: VaultTreeNode = fav.treeNode ?? {
+                                  id: fav.id,
+                                  name: fav.label,
+                                  path: fav.path,
+                                  type: fav.kind,
+                                  isDatabase: fav.isDatabaseFolder,
+                                };
+                                setContextMenu({
+                                  x: e.clientX,
+                                  y: e.clientY,
+                                  node: targetNode,
+                                  fromFavorites: true,
+                                });
                               }}
                               title={fav.path}
                               className={`group flex items-center gap-1.5 h-[23px] pl-3 pr-2 text-[12.5px] cursor-pointer ${
@@ -2732,7 +2780,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                   </span>
                 </button>
               </>
-            ) : contextMenu.node &&
+            ) : !contextMenu.fromFavorites &&
+              contextMenu.node &&
               selectedNodeIds.size > 1 &&
               selectedNodeIds.has(contextMenu.node.id) ? (
               <>
@@ -2993,6 +3042,23 @@ export const SideBar: React.FC<SideBarProps> = ({
                           </>
                         )}
                       </>
+                    )}
+
+                    {contextMenu.fromFavorites && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = ctxNode.id || ctxNode.path;
+                          setContextMenu(null);
+                          revealInVaultBrowser(targetId);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                      >
+                        <FolderOpen size={13} className="text-[var(--text-secondary)]" />
+                        <span>
+                          {isEn ? 'Show in Vault Browser' : "Vault Browser'da Göster"}
+                        </span>
+                      </button>
                     )}
 
                     <button
