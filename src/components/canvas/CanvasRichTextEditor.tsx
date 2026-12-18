@@ -123,6 +123,7 @@ const CanvasActiveRichEditor: React.FC<{
     notes,
     bases,
     members,
+    canvases = [],
     onOpenNote,
     onOpenBase,
     onOpenMembers,
@@ -150,6 +151,7 @@ const CanvasActiveRichEditor: React.FC<{
   const notesRef = useRef(notes);
   const basesRef = useRef(bases);
   const membersRef = useRef(members);
+  const canvasesRef = useRef(canvases);
   const contentHeightCbRef = useRef(onContentHeightChange);
   contentHeightCbRef.current = onContentHeightChange;
 
@@ -159,6 +161,7 @@ const CanvasActiveRichEditor: React.FC<{
   notesRef.current = notes;
   basesRef.current = bases;
   membersRef.current = members;
+  canvasesRef.current = canvases;
 
   const closeBubble = useCallback(() => {
     setColorOpen(false);
@@ -248,9 +251,22 @@ const CanvasActiveRichEditor: React.FC<{
     (ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
+      let deleteTo = active.rangeTo;
+      const docSize = ed.state.doc.content.size;
+      const afterTwo = ed.state.doc.textBetween(
+        active.rangeTo,
+        Math.min(active.rangeTo + 2, docSize),
+        '',
+        ''
+      );
+      if (afterTwo === ']]') {
+        deleteTo = active.rangeTo + 2;
+      } else if (afterTwo.startsWith(']')) {
+        deleteTo = active.rangeTo + 1;
+      }
       ed.chain()
         .focus()
-        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+        .deleteRange({ from: active.rangeFrom, to: deleteTo })
         .insertWikilink(resolveWikilinkInsertAttrs(choice))
         .run();
       setTrigger(null);
@@ -429,7 +445,15 @@ const CanvasActiveRichEditor: React.FC<{
                   ).length
                 : active.type === 'tag'
                   ? getTagChoices(notesRef.current, active.query).length
-                  : getWikilinkChoices(notesRef.current, basesRef.current, active.query).length;
+                  : getWikilinkChoices(
+                      notesRef.current,
+                      basesRef.current,
+                      active.query,
+                      locale,
+                      [],
+                      membersRef.current,
+                      canvasesRef.current
+                    ).length;
 
           if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -466,7 +490,11 @@ const CanvasActiveRichEditor: React.FC<{
                 const choices = getWikilinkChoices(
                   notesRef.current,
                   basesRef.current,
-                  active.query
+                  active.query,
+                  locale,
+                  [],
+                  membersRef.current,
+                  canvasesRef.current
                 );
                 if (choices[idx]) applyWikilinkChoice(editor, choices[idx]);
               }
@@ -718,6 +746,8 @@ const CanvasActiveRichEditor: React.FC<{
               <WikilinkPopup
                 notes={notes}
                 bases={bases}
+                members={members}
+                canvases={canvases}
                 query={trigger.query}
                 position={trigger.position}
                 selectedIndex={selectedIndex}

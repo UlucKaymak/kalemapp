@@ -1897,15 +1897,23 @@ export const App: React.FC = () => {
       folder = '',
       title?: string,
       frontmatter?: NoteFrontmatter,
-      group?: 'primary' | 'split'
+      group?: 'primary' | 'split',
+      options?: { skipDefaultTemplate?: boolean }
     ) => {
       if (
         !canEditContentRef.current &&
         !isPrivateVaultPath(folder || '')
-      )
+      ) {
+        showShortcutToast(
+          locale === 'en'
+            ? 'Read-only mode: cannot create page'
+            : 'Salt okunur mod: yeni sayfa oluşturulamıyor'
+        );
         return;
+      }
       const effectiveTitle = title ?? 'New Page';
       const isGenericBlankRequest =
+        !options?.skipDefaultTemplate &&
         !frontmatter &&
         (!effectiveTitle ||
           effectiveTitle === 'New Page' ||
@@ -1956,6 +1964,7 @@ export const App: React.FC = () => {
       handleCreateNoteFromTemplate,
       effectiveAuthorHandle,
       autoAuthorEnabled,
+      showShortcutToast,
     ]
   );
 
@@ -2957,7 +2966,7 @@ export const App: React.FC = () => {
   );
 
   const handleNavigateWikilink = useCallback(
-    async (target: string) => {
+    async (target: string, sourceFolder?: string) => {
       if (!vault) return;
       const cleanTarget = decodeHtmlEntities(target).trim().normalize('NFC');
       if (!cleanTarget) return;
@@ -3059,9 +3068,22 @@ export const App: React.FC = () => {
         return;
       }
 
-      const createTitle = lookupTarget.replace(/\.md$/i, '').trim();
+      const rawCreate = lookupTarget.replace(/\.md$/i, '').trim();
+      if (!rawCreate) return;
+      const pathParts = rawCreate
+        .split(/[\\/]/)
+        .map((p) => p.trim())
+        .filter((p) => p && p !== '.' && p !== '..');
+      if (pathParts.length === 0) return;
+      const createFolder =
+        pathParts.length > 1
+          ? pathParts.slice(0, -1).join('/')
+          : (sourceFolder ?? '').replace(/^\/+|\/+$/g, '');
+      const createTitle = pathParts[pathParts.length - 1];
       if (!createTitle) return;
-      await handleCreateNote('', createTitle);
+      await handleCreateNote(createFolder, createTitle, undefined, undefined, {
+        skipDefaultTemplate: true,
+      });
     },
     [
       vault,
@@ -5792,7 +5814,9 @@ export const App: React.FC = () => {
                     onSaveRaw={handleSaveNoteRaw}
                     onRename={handleRenameNote}
                     onDelete={handleDeleteNote}
-                    onNavigateWikilink={handleNavigateWikilink}
+                    onNavigateWikilink={(target) =>
+                      handleNavigateWikilink(target, activeNote.folder)
+                    }
                     onSelectTag={() => {
                       setActivePanel('tags');
                       setSidebarOpen(true);
@@ -5828,7 +5852,9 @@ export const App: React.FC = () => {
                     onRename={handleRenameCanvas}
                     onOpenNote={openNote}
                     onOpenBase={openDatabase}
-                    onTurnIntoPage={handleNavigateWikilink}
+                    onTurnIntoPage={(target) =>
+                      handleNavigateWikilink(target, activeCanvas.folder)
+                    }
                     onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                     onCreateDatabaseRecord={handleCreateDatabaseRecord}
                     onUpdateBaseConfig={handleUpdateDatabaseConfig}
@@ -6217,7 +6243,9 @@ export const App: React.FC = () => {
                           onSaveRaw={handleSaveNoteRaw}
                           onRename={handleRenameNote}
                           onDelete={handleDeleteNote}
-                          onNavigateWikilink={handleNavigateWikilink}
+                          onNavigateWikilink={(target) =>
+                            handleNavigateWikilink(target, splitNote.folder)
+                          }
                           onSelectTag={() => {
                             setActivePanel('tags');
                             setSidebarOpen(true);
@@ -6251,7 +6279,9 @@ export const App: React.FC = () => {
                           onRename={handleRenameCanvas}
                           onOpenNote={openNote}
                           onOpenBase={openDatabase}
-                          onTurnIntoPage={handleNavigateWikilink}
+                          onTurnIntoPage={(target) =>
+                            handleNavigateWikilink(target, splitCanvas.folder)
+                          }
                           onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                           onCreateDatabaseRecord={handleCreateDatabaseRecord}
                           onUpdateBaseConfig={handleUpdateDatabaseConfig}
@@ -6633,7 +6663,9 @@ export const App: React.FC = () => {
             onSaveRaw={handleSaveNoteRaw}
             onRename={handleRenameNote}
             onDelete={handleDeleteNote}
-            onNavigateWikilink={handleNavigateWikilink}
+            onNavigateWikilink={(target) =>
+              handleNavigateWikilink(target, renderedPeekNote.folder)
+            }
             onSelectTag={() => {
               setActivePanel('tags');
               setSidebarOpen(true);
@@ -6684,7 +6716,16 @@ export const App: React.FC = () => {
               onResize={setInspectorWidth}
               onClose={() => setInspectorOpen(false)}
               onOpenNote={openNote}
-              onNavigateWikilink={handleNavigateWikilink}
+              onNavigateWikilink={(target) =>
+                handleNavigateWikilink(
+                  target,
+                  context.kind === 'note'
+                    ? context.note.folder
+                    : context.kind === 'canvas'
+                      ? context.canvas.folder
+                      : ''
+                )
+              }
               onOpenLocalGraph={() => openGraphTab(true)}
               onScrollToHeading={handleScrollToHeading}
               onLinkUnlinkedMention={(srcId, title) =>

@@ -522,10 +522,17 @@ export async function scanVault(
     }
   }
 
+  const exactIdLookup = new Map<string, NoteSummary>();
   const targetLookup = new Map<string, NoteSummary>();
   for (const note of notes) {
+    const idKey = normalizeNoteMatchKey(note.id);
+    if (idKey && !exactIdLookup.has(idKey)) {
+      exactIdLookup.set(idKey, note);
+    }
     for (const key of getNoteMatchKeys(note)) {
-      targetLookup.set(key, note);
+      if (!targetLookup.has(key)) {
+        targetLookup.set(key, note);
+      }
     }
   }
 
@@ -533,7 +540,8 @@ export async function scanVault(
   for (const source of notes) {
     const sourceBody = noteContents.get(source.id) || '';
     for (const linkTarget of source.outgoingLinks) {
-      const targetNote = targetLookup.get(normalizeNoteMatchKey(linkTarget));
+      const linkKey = normalizeNoteMatchKey(linkTarget);
+      const targetNote = exactIdLookup.get(linkKey) ?? targetLookup.get(linkKey);
       if (!targetNote || targetNote.id === source.id) continue;
       if (!backlinks[targetNote.id]) backlinks[targetNote.id] = [];
       if (!backlinks[targetNote.id].some((b) => b.sourceId === source.id)) {
@@ -769,8 +777,9 @@ export async function createNote(
   }
 }
 
-async function listAllMarkdownRelPaths(
+async function listAllVaultFilesByExt(
   vaultPath: string,
+  ext: string,
   relDir = ''
 ): Promise<string[]> {
   const absDir = relDir ? ensureInsideVault(vaultPath, relDir) : vaultPath;
@@ -788,12 +797,19 @@ async function listAllMarkdownRelPaths(
     const entryName = entry.name.normalize('NFC');
     const relPosix = relDir ? `${relDir}/${entryName}` : entryName;
     if (entry.isDirectory()) {
-      results.push(...(await listAllMarkdownRelPaths(vaultPath, relPosix)));
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+      results.push(...(await listAllVaultFilesByExt(vaultPath, ext, relPosix)));
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(ext)) {
       results.push(relPosix);
     }
   }
   return results;
+}
+
+async function listAllMarkdownRelPaths(
+  vaultPath: string,
+  relDir = ''
+): Promise<string[]> {
+  return listAllVaultFilesByExt(vaultPath, '.md', relDir);
 }
 
 /**
@@ -888,6 +904,51 @@ async function propagateNoteRename(
       }
     } catch (err) {
       console.error('[kalem] Failed to propagate rename to:', relPath, err);
+    }
+  }
+
+  const allCanvasPaths = await listAllVaultFilesByExt(vaultPath, '.canvas');
+  for (const relPath of allCanvasPaths) {
+    try {
+      const absPath = ensureInsideVault(vaultPath, relPath);
+      const raw = await fs.readFile(absPath, 'utf8');
+      if (!raw.includes('[[')) continue;
+      const parsed = JSON.parse(raw) as {
+        nodes?: Array<Record<string, unknown>>;
+        edges?: Array<Record<string, unknown>>;
+      };
+      let canvasChanged = false;
+      if (Array.isArray(parsed.nodes)) {
+        for (const node of parsed.nodes) {
+          for (const field of ['text', 'label', 'content'] as const) {
+            const val = node[field];
+            if (typeof val === 'string' && val.includes('[[')) {
+              const res = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
+              if (res.changed) {
+                node[field] = res.content;
+                canvasChanged = true;
+              }
+            }
+          }
+        }
+      }
+      if (Array.isArray(parsed.edges)) {
+        for (const edge of parsed.edges) {
+          if (typeof edge.label === 'string' && edge.label.includes('[[')) {
+            const res = rewriteWikilinksInMarkdown(edge.label, oldTargets, newTarget);
+            if (res.changed) {
+              edge.label = res.content;
+              canvasChanged = true;
+            }
+          }
+        }
+      }
+      if (canvasChanged) {
+        await atomicWriteFile(absPath, JSON.stringify(parsed, null, 2));
+        updatedCount += 1;
+      }
+    } catch (err) {
+      console.error('[kalem] Failed to propagate rename to canvas:', relPath, err);
     }
   }
 

@@ -277,6 +277,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     onOpenMembers,
     onOpenMemberPage,
     members: workspaceMembers = [],
+    canvases = [],
     favoriteNoteIds = [],
     onToggleFavoriteNote,
     readOnly: workspaceReadOnly = false,
@@ -556,6 +557,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const allNotesRef = useRef(allNotes);
   const basesRef = useRef(allEmbeddableBases);
   const membersRef = useRef(members);
+  const canvasesRef = useRef(canvases);
   const onOpenMemberPageRef = useRef(onOpenMemberPage);
   const suppressEditorChangeRef = useRef(false);
   const isRemoteYjsUpdateRef = useRef(false);
@@ -569,6 +571,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   allNotesRef.current = allNotes;
   basesRef.current = allEmbeddableBases;
   membersRef.current = members;
+  canvasesRef.current = canvases;
   onOpenMemberPageRef.current = onOpenMemberPage;
 
   // Live Yjs CRDT collaboration session for Teamspace notes (Personal vaults and local Private/ notes stay 100% local)
@@ -891,7 +894,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       } else {
         ed.chain()
           .focus()
-          .deleteRange({ from: active.rangeFrom, to: deleteTo })
+          .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
           .insertWikilink(resolveWikilinkInsertAttrs(choice))
           .run();
       }
@@ -1375,7 +1378,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   basesRef.current,
                   active.query,
                   localeRef.current,
-                  getEditorHeadings()
+                  getEditorHeadings(),
+                  membersRef.current,
+                  canvasesRef.current
                 ).length
               : active.type === 'tag'
                 ? getTagChoices(allNotesRef.current, active.query).length
@@ -1425,7 +1430,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               basesRef.current,
               active.query,
               localeRef.current,
-              getEditorHeadings()
+              getEditorHeadings(),
+              membersRef.current,
+              canvasesRef.current
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) {
@@ -6024,6 +6031,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <WikilinkPopup
           notes={allNotes}
           bases={allEmbeddableBases}
+          members={members}
+          canvases={canvases}
           allowInlineBase
           isEmbedSyntax={
             trigger.rangeFrom > 0 &&

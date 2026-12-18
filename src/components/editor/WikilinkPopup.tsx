@@ -1,8 +1,15 @@
 import React, { useMemo } from 'react';
-import type { BaseConfig, NoteSummary, ResolvedLocale } from '@shared/types';
+import type {
+  BaseConfig,
+  CanvasSummary,
+  MemberProfile,
+  NoteSummary,
+  ResolvedLocale,
+} from '@shared/types';
 import {
   normalizeNoteMatchKey,
   resolveBaseByTarget,
+  resolveCanvasByTarget,
   resolveNoteByTarget,
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
@@ -19,11 +26,13 @@ export interface WikilinkHeadingItem {
 export interface WikilinkChoice {
   target: string;
   heading?: string;
+  alias?: string;
   label: string;
   subtitle: string;
   icon?: string;
   isBase?: boolean;
   isHeading?: boolean;
+  isMember?: boolean;
   isNew?: boolean;
 }
 
@@ -40,13 +49,30 @@ export function resolveWikilinkInsertAttrs(choice: WikilinkChoice): {
     return {
       target: choice.target,
       heading: choice.heading,
-      label: choice.heading || choice.label || choice.target,
+      label: choice.alias || choice.heading || choice.label || choice.target,
     };
   }
   if (choice.isNew) {
     return {
       target: choice.target,
-      label: choice.target,
+      heading: choice.heading,
+      label:
+        choice.alias ||
+        (choice.heading ? `${choice.target}#${choice.heading}` : choice.target),
+    };
+  }
+  if (choice.alias) {
+    return {
+      target: choice.target,
+      heading: choice.heading,
+      label: choice.alias,
+    };
+  }
+  if (choice.heading) {
+    return {
+      target: choice.target,
+      heading: choice.heading,
+      label: `${choice.target}#${choice.heading}`,
     };
   }
   return {
@@ -61,34 +87,41 @@ export function getWikilinkChoices(
   bases: BaseConfig[],
   query: string,
   locale: ResolvedLocale = 'tr',
-  headings: WikilinkHeadingItem[] = []
+  headings: WikilinkHeadingItem[] = [],
+  members: Pick<MemberProfile, 'id' | 'name' | 'handle' | 'role' | 'noteId'>[] = [],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'folder' | 'path'>[] = []
 ): WikilinkChoice[] {
   const isEn = locale === 'en';
-  const trimmedQuery = query.trim();
+  const pipeIdx = query.indexOf('|');
+  const rawTargetAndHeading = pipeIdx >= 0 ? query.slice(0, pipeIdx) : query;
+  const aliasQuery = pipeIdx >= 0 ? query.slice(pipeIdx + 1).trim() : '';
+  const trimmedTargetAndHeading = rawTargetAndHeading.trim();
 
   // In-page Table of Contents / Heading jump: `[[#...`
-  if (trimmedQuery.startsWith('#')) {
-    const headingQuery = normalizeNoteMatchKey(trimmedQuery.slice(1));
+  if (trimmedTargetAndHeading.startsWith('#')) {
+    const headingQuery = normalizeNoteMatchKey(trimmedTargetAndHeading.slice(1));
     const matchedHeadings = headings
       .filter((h) => !headingQuery || normalizeNoteMatchKey(h.text).includes(headingQuery))
       .slice(0, 12)
       .map<WikilinkChoice>((h) => ({
         target: '',
         heading: h.text,
-        label: h.text,
+        alias: aliasQuery || undefined,
+        label: aliasQuery || h.text,
         subtitle: isEn
           ? `In-page section · H${h.level}`
           : `Sayfa içi bölüm · H${h.level}`,
         isHeading: true,
       }));
     if (matchedHeadings.length > 0) return matchedHeadings;
-    const rawHeading = trimmedQuery.slice(1).trim();
+    const rawHeading = trimmedTargetAndHeading.slice(1).trim();
     if (rawHeading) {
       return [
         {
           target: '',
           heading: rawHeading,
-          label: rawHeading,
+          alias: aliasQuery || undefined,
+          label: aliasQuery || rawHeading,
           subtitle: isEn ? 'Jump to in-page heading' : 'Sayfa içi başlığa git',
           isHeading: true,
         },
@@ -97,7 +130,20 @@ export function getWikilinkChoices(
     return [];
   }
 
-  const q = normalizeNoteMatchKey(query);
+  const hashIdx = rawTargetAndHeading.indexOf('#');
+  const pageQuery =
+    hashIdx >= 0 ? rawTargetAndHeading.slice(0, hashIdx) : rawTargetAndHeading;
+  const headingQuery =
+    hashIdx >= 0 ? rawTargetAndHeading.slice(hashIdx + 1).trim() : '';
+
+  const q = normalizeNoteMatchKey(pageQuery);
+
+  // Detect duplicate note names across folders so we can disambiguate with folder path
+  const nameCounts = new Map<string, number>();
+  for (const n of notes) {
+    const key = normalizeNoteMatchKey(n.name);
+    if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+  }
 
   const matchedBases = bases
     .filter(
@@ -109,15 +155,23 @@ export function getWikilinkChoices(
           ('members'.includes(q) || 'uyeler'.includes(q) || 'üyeler'.includes(q))) ||
         'base'.includes(q)
     )
-    .map<WikilinkChoice>((b) => ({
-      target: b.id,
-      label: b.systemKind === 'members' ? (isEn ? 'Members' : 'Üyeler') : b.name,
-      subtitle: isEn
-        ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
-        : `Base · ${b.views.length} görünüm`,
-      icon: b.icon,
-      isBase: true,
-    }));
+    .map<WikilinkChoice>((b) => {
+      const baseLabel =
+        b.systemKind === 'members' ? (isEn ? 'Members' : 'Üyeler') : b.name;
+      return {
+        target: b.id,
+        heading: headingQuery || undefined,
+        alias: aliasQuery || undefined,
+        label:
+          aliasQuery ||
+          (headingQuery ? `${baseLabel} › ${headingQuery}` : baseLabel),
+        subtitle: isEn
+          ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
+          : `Base · ${b.views.length} görünüm`,
+        icon: b.icon,
+        isBase: true,
+      };
+    });
 
   const matchedNotes = notes
     .filter(
@@ -135,9 +189,16 @@ export function getWikilinkChoices(
         n.name.toLowerCase().endsWith('.canvas');
       const rawLabel = stripInlineLinksToPlainText(n.title) || n.name;
       const cleanLabel = isCanvas ? rawLabel.replace(/\.canvas$/i, '') : rawLabel;
+      const nameKey = normalizeNoteMatchKey(n.name);
+      const isDuplicateName = (nameCounts.get(nameKey) || 0) > 1;
+      const noteTarget = isDuplicateName ? n.id.replace(/\.md$/i, '') : n.name;
       return {
-        target: n.name,
-        label: cleanLabel,
+        target: noteTarget,
+        heading: headingQuery || undefined,
+        alias: aliasQuery || undefined,
+        label:
+          aliasQuery ||
+          (headingQuery ? `${cleanLabel} › ${headingQuery}` : cleanLabel),
         subtitle: isCanvas
           ? n.folder
             ? `${n.folder} · Canvas`
@@ -147,18 +208,58 @@ export function getWikilinkChoices(
       };
     });
 
-  const matched = [...matchedBases, ...matchedNotes].slice(0, 10);
+  const matchedMembers = q
+    ? members
+        .filter((m) => {
+          const nameKey = normalizeNoteMatchKey(m.name);
+          const handleKey = normalizeNoteMatchKey(m.handle);
+          const alreadyListed = matchedNotes.some(
+            (n) =>
+              normalizeNoteMatchKey(n.target) === nameKey ||
+              normalizeNoteMatchKey(n.label) === nameKey
+          );
+          if (alreadyListed) return false;
+          return nameKey.includes(q) || handleKey.includes(q);
+        })
+        .slice(0, 4)
+        .map<WikilinkChoice>((m) => ({
+          target: m.name,
+          alias: aliasQuery || undefined,
+          label: aliasQuery || m.name,
+          subtitle: m.role
+            ? `@${m.handle} · ${m.role}`
+            : `@${m.handle} · ${isEn ? 'Member' : 'Üye'}`,
+          icon: 'user',
+          isMember: true,
+        }))
+    : [];
+
+  const matched = [...matchedBases, ...matchedNotes, ...matchedMembers].slice(0, 10);
+
+  const exactMember = q
+    ? members.some(
+        (m) =>
+          normalizeNoteMatchKey(m.name) === q ||
+          normalizeNoteMatchKey(m.handle) === q
+      )
+    : false;
 
   if (
     q &&
-    !resolveBaseByTarget(bases, query) &&
-    !resolveNoteByTarget(notes, query)
+    !resolveBaseByTarget(bases, pageQuery) &&
+    !resolveNoteByTarget(notes, pageQuery) &&
+    !resolveCanvasByTarget(canvases, pageQuery) &&
+    !exactMember
   ) {
+    const cleanTarget = pageQuery.trim();
+    const displayTarget = headingQuery ? `${cleanTarget}#${headingQuery}` : cleanTarget;
     matched.push({
-      target: query.trim(),
+      target: cleanTarget,
+      heading: headingQuery || undefined,
+      alias: aliasQuery || undefined,
       label: isEn
-        ? `Create link "${query.trim()}"`
-        : `"${query.trim()}" bağlantısı oluştur`,
+        ? `Create link "${displayTarget}"`
+        : `"${displayTarget}" bağlantısı oluştur`,
       subtitle: isEn
         ? 'Creates a new note when clicked'
         : 'Tıklandığında yeni not oluşturulur',
@@ -172,6 +273,8 @@ export function getWikilinkChoices(
 interface WikilinkPopupProps {
   notes: NoteSummary[];
   bases: BaseConfig[];
+  members?: Pick<MemberProfile, 'id' | 'name' | 'handle' | 'role' | 'noteId'>[];
+  canvases?: Pick<CanvasSummary, 'id' | 'name' | 'folder' | 'path'>[];
   headings?: WikilinkHeadingItem[];
   query: string;
   position: { top: number; left: number };
@@ -185,6 +288,8 @@ interface WikilinkPopupProps {
 export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   notes,
   bases,
+  members = [],
+  canvases = [],
   headings = [],
   query,
   position,
@@ -197,8 +302,17 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const choices = useMemo(
-    () => getWikilinkChoices(notes, bases, query, locale, headings),
-    [notes, bases, query, locale, headings]
+    () =>
+      getWikilinkChoices(
+        notes,
+        bases,
+        query,
+        locale,
+        headings,
+        members,
+        canvases
+      ),
+    [notes, bases, query, locale, headings, members, canvases]
   );
   const hasBaseChoice = allowInlineBase && choices.some((c) => c.isBase);
 

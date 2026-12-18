@@ -28,6 +28,7 @@ import {
   getWikilinkChoices,
   resolveWikilinkInsertAttrs,
 } from '../src/components/editor/WikilinkPopup';
+import { formatInlineLinkToken } from '../src/components/common/InlineLinkAutocomplete';
 
 const flatBlockSchema = new Schema({
   nodes: {
@@ -568,5 +569,99 @@ describe('Pasted wikilinks & mentions conversion', () => {
     expect(html).toContain('data-type="file-attachment"');
     expect(html).toContain('data-src="_assets/Rapor 2026 Final.pdf"');
     expect(html).toContain('data-display="embed"');
+  });
+
+  it('supports #heading, |alias, duplicate folder disambiguation, and members/canvases in WikilinkPopup', () => {
+    const sampleNotes = [
+      {
+        id: 'Work/Meeting.md',
+        path: 'Work/Meeting.md',
+        folder: 'Work',
+        name: 'Meeting',
+        title: 'Meeting',
+        tags: [],
+        outgoingLinks: [],
+        headings: [],
+        wordCount: 10,
+        excerpt: '',
+        frontmatter: {},
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'Personal/Meeting.md',
+        path: 'Personal/Meeting.md',
+        folder: 'Personal',
+        name: 'Meeting',
+        title: 'Meeting',
+        tags: [],
+        outgoingLinks: [],
+        headings: [],
+        wordCount: 10,
+        excerpt: '',
+        frontmatter: {},
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+
+    // Duplicate names across folders should use full relative path without .md
+    const dupChoices = getWikilinkChoices(sampleNotes, [], 'Meet', 'en');
+    expect(dupChoices.some((c) => c.target === 'Work/Meeting')).toBe(true);
+    expect(dupChoices.some((c) => c.target === 'Personal/Meeting')).toBe(true);
+
+    // Note#Heading and Note|Alias should match existing note instead of suggesting isNew
+    const headingChoices = getWikilinkChoices(sampleNotes, [], 'Meeting#Agenda', 'en');
+    expect(headingChoices.some((c) => c.isNew)).toBe(false);
+    expect(resolveWikilinkInsertAttrs(headingChoices[0])).toEqual({
+      target: 'Work/Meeting',
+      heading: 'Agenda',
+      label: 'Work/Meeting#Agenda',
+    });
+
+    const aliasChoices = getWikilinkChoices(
+      sampleNotes,
+      [],
+      'Meeting#Agenda|Weekly Sync',
+      'en'
+    );
+    expect(aliasChoices.some((c) => c.isNew)).toBe(false);
+    expect(resolveWikilinkInsertAttrs(aliasChoices[0])).toEqual({
+      target: 'Work/Meeting',
+      heading: 'Agenda',
+      label: 'Weekly Sync',
+    });
+
+    // Member match should suppress isNew and surface member choice
+    const memberChoices = getWikilinkChoices(
+      [],
+      [],
+      'Uluç',
+      'tr',
+      [],
+      [{ id: 'm1', name: 'Uluç', handle: 'uluc' }]
+    );
+    expect(memberChoices.some((c) => c.isNew)).toBe(false);
+    expect(memberChoices[0]?.isMember).toBe(true);
+
+    // formatInlineLinkToken preserves #heading and alias
+    expect(
+      formatInlineLinkToken({
+        source: 'wikilink',
+        item: {
+          target: '',
+          heading: 'Kurulum',
+          label: 'Kurulum',
+          subtitle: '',
+          isHeading: true,
+        },
+      })
+    ).toBe('[[#Kurulum]]');
+    expect(
+      formatInlineLinkToken({
+        source: 'wikilink',
+        item: aliasChoices[0],
+      })
+    ).toBe('[[Work/Meeting#Agenda|Weekly Sync]]');
   });
 });

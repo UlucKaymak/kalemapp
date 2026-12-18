@@ -77,10 +77,20 @@ export function formatInlineLinkToken(
 ): string {
   if (choice.source === 'wikilink') {
     const { item } = choice;
-    if (item.isBase) {
-      return `[[${item.target}|${item.label}]]`;
+    if (item.isHeading) {
+      const headingRef = item.target
+        ? `${item.target}#${item.heading || ''}`
+        : `#${item.heading || item.label}`;
+      return item.alias ? `[[${headingRef}|${item.alias}]]` : `[[${headingRef}]]`;
     }
-    return `[[${item.target}]]`;
+    const fullTarget = item.heading ? `${item.target}#${item.heading}` : item.target;
+    if (item.alias) {
+      return `[[${fullTarget}|${item.alias}]]`;
+    }
+    if (item.isBase) {
+      return `[[${fullTarget}|${item.label}]]`;
+    }
+    return `[[${fullTarget}]]`;
   }
 
   const { item } = choice;
@@ -115,7 +125,7 @@ export function useInlineLinkAutocomplete({
   onAfterInsert,
   appendSpace = true,
 }: UseInlineLinkAutocompleteOptions) {
-  const { notes, bases, members } = useWorkspace();
+  const { notes, bases, members, canvases = [] } = useWorkspace();
   const { locale } = useI18n();
 
   const [trigger, setTrigger] = useState<ActiveInlineLinkTrigger | null>(null);
@@ -126,14 +136,20 @@ export function useInlineLinkAutocomplete({
   const choices = useMemo(() => {
     if (!trigger) return [];
     if (trigger.type === 'wikilink') {
-      return getWikilinkChoices(notes, bases, trigger.query, locale).map(
-        (item) => ({ source: 'wikilink' as const, item })
-      );
+      return getWikilinkChoices(
+        notes,
+        bases,
+        trigger.query,
+        locale,
+        [],
+        members,
+        canvases
+      ).map((item) => ({ source: 'wikilink' as const, item }));
     }
     return getMentionChoices(members, bases, trigger.query, locale, notes).map(
       (item) => ({ source: 'mention' as const, item })
     );
-  }, [trigger, notes, bases, members, locale]);
+  }, [trigger, notes, bases, members, canvases, locale]);
 
   useEffect(() => {
     if (selectedIndex >= choices.length) {
