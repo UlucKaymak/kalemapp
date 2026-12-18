@@ -95,7 +95,7 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] shadow-2xl overflow-hidden"
       >
         <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between bg-[var(--vsc-editor-bg)]/60">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -225,7 +225,7 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                             [action.id]: e.target.value,
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                         autoFocus
                       />
                     </div>
@@ -233,7 +233,7 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
 
                   <div className="text-[11px] text-[var(--text-secondary)]">
                     {isEn ? 'Path:' : 'Yol:'}{' '}
-                    <code className="px-1.5 py-0.5 rounded bg-[var(--vsc-bg)] font-mono-code">
+                    <code className="px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] font-mono-code">
                       {fullPath}
                     </code>
                   </div>

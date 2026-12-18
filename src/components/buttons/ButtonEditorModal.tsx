@@ -170,7 +170,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between bg-[var(--vsc-editor-bg)]/60">
@@ -280,7 +280,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                     title={isEn ? opt.labelEn : opt.labelTr}
                     className={`w-5 h-5 rounded-full flex items-center justify-center cursor-pointer transition ${
                       color === opt.id
-                        ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-bg)] ring-[var(--text-primary)] scale-110'
+                        ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-elevated)] ring-[var(--text-primary)] scale-110'
                         : 'opacity-75 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: opt.hex }}
@@ -353,7 +353,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => addAction('delete-base-records')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-rose-400/50 bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-rose-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <Trash2 size={14} className="text-rose-400 shrink-0" />
                   <div className="min-w-0">
@@ -373,7 +373,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => addAction('create-folder-with-templates')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-emerald-400/50 bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-emerald-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <FolderPlus size={14} className="text-emerald-400 shrink-0" />
                   <div className="min-w-0">
@@ -393,7 +393,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => addAction('update-base-property')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-amber-400/50 bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-amber-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <PencilLine size={14} className="text-amber-400 shrink-0" />
                   <div className="min-w-0">
@@ -413,7 +413,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => addAction('create-note-from-template')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-blue-400/50 bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-blue-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <FilePlus size={14} className="text-blue-400 shrink-0" />
                   <div className="min-w-0">
@@ -548,7 +548,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
   return (
     <div className="rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 overflow-hidden">
       {/* Card Header */}
-      <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-bg)]/60 flex items-center justify-between gap-2">
+      <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
           <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
             #{index + 1}
@@ -619,7 +619,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                         className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1.5 cursor-pointer transition ${
                           selected
                             ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
-                            : 'bg-[var(--vsc-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
                         }`}
                       >
                         <Database size={11} className="shrink-0" />
@@ -652,7 +652,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                         onChange({ propertyKey: e.target.value });
                       }
                     }}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   >
                     {availableProps.map((p) => (
                       <option key={p.key} value={p.key}>
@@ -669,7 +669,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                     value={action.propertyKey}
                     onChange={(e) => onChange({ propertyKey: e.target.value })}
                     placeholder="status"
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   />
                 )}
               </div>
@@ -685,7 +685,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                       operator: e.target.value as BasePropertyOperator,
                     })
                   }
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 >
                   {OPERATOR_OPTIONS.map((op) => (
                     <option key={op.value} value={op.value}>
@@ -706,7 +706,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                     onChange={(e) => onChange({ value: e.target.value })}
                     placeholder={isEn ? 'e.g. Done' : 'örn. Tamamlandı'}
                     list={`prop-opts-${action.id}`}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   />
                   {selectedPropDef?.options &&
                     selectedPropDef.options.length > 0 && (
@@ -735,7 +735,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                       className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer transition ${
                         action.value === opt.value
                           ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                          : 'bg-[var(--vsc-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {opt.value}
@@ -757,7 +757,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                       onChange={(e) =>
                         onChange({ targetPropertyKey: e.target.value })
                       }
-                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                     >
                       {availableProps.map((p) => (
                         <option key={p.key} value={p.key}>
@@ -772,7 +772,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                       onChange={(e) =>
                         onChange({ targetPropertyKey: e.target.value })
                       }
-                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                     />
                   )}
                 </div>
@@ -785,7 +785,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                     value={action.targetValue}
                     onChange={(e) => onChange({ targetValue: e.target.value })}
                     placeholder={isEn ? 'e.g. Archived' : 'örn. Arşiv'}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   />
                 </div>
               </div>
@@ -816,7 +816,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 <select
                   value={action.parentFolder}
                   onChange={(e) => onChange({ parentFolder: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 >
                   <option value="">
                     {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
@@ -838,7 +838,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   value={action.folderName}
                   onChange={(e) => onChange({ folderName: e.target.value })}
                   placeholder="Sprint {{date}}"
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 />
               </div>
             </div>
@@ -856,7 +856,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                       folderName: `${action.folderName} ${ph}`.trim(),
                     })
                   }
-                  className="px-1.5 py-0.5 rounded bg-[var(--vsc-bg)] border border-[var(--vsc-border)] text-[10px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   {ph}
                 </button>
@@ -885,7 +885,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                         className={`flex items-center gap-2 px-2 py-1.5 rounded border cursor-pointer transition ${
                           checked
                             ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                            : 'bg-[var(--vsc-bg)] border-[var(--vsc-border)] text-[var(--text-secondary)] hover:border-[var(--vsc-border-strong)]'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-secondary)] hover:border-[var(--vsc-border-strong)]'
                         }`}
                       >
                         <input
@@ -956,7 +956,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 <select
                   value={action.templateId}
                   onChange={(e) => onChange({ templateId: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 >
                   <option value="">
                     {isEn ? 'Select template...' : 'Template seç...'}
@@ -975,7 +975,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 <select
                   value={action.folderOverride || ''}
                   onChange={(e) => onChange({ folderOverride: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                 >
                   <option value="">
                     {isEn ? "Template's default folder" : 'Template varsayılanı'}

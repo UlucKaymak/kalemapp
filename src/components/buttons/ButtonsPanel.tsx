@@ -76,7 +76,7 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onCreateButton('delete-base-records')}
-                  className="w-full text-left px-2.5 py-2 rounded border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="w-full text-left px-2.5 py-2 rounded border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <Trash2 size={13} className="text-rose-400 shrink-0" />
                   <span className="text-[11px] font-medium text-[var(--text-primary)] truncate">
@@ -88,7 +88,7 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onCreateButton('create-folder-with-templates')}
-                  className="w-full text-left px-2.5 py-2 rounded border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                  className="w-full text-left px-2.5 py-2 rounded border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                 >
                   <FolderPlus size={13} className="text-emerald-400 shrink-0" />
                   <span className="text-[11px] font-medium text-[var(--text-primary)] truncate">
@@ -177,7 +177,7 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
                       btn.actions.map((act) => (
                         <span
                           key={act.id}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--vsc-bg)] border border-[var(--vsc-border)] text-[var(--text-muted)] truncate max-w-full"
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[var(--text-muted)] truncate max-w-full"
                         >
                           {getActionSummaryLabel(act, locale)}
                         </span>
