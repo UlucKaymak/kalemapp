@@ -238,7 +238,34 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   );
   const [actions, setActions] = useState<ButtonAction[]>(() => {
     if (initialButton) return initialButton.actions;
-    if (presetActionType) return [createDefaultAction(presetActionType)];
+    if (presetActionType) {
+      const def = createDefaultAction(presetActionType);
+      if (
+        (def.type === 'delete-base-records' ||
+          def.type === 'update-base-property') &&
+        bases[0]
+      ) {
+        def.baseIds = [bases[0].id];
+        if (bases[0].properties?.[0]) {
+          def.propertyKey = bases[0].properties[0].key;
+          if (def.type === 'update-base-property') {
+            def.targetPropertyKey = bases[0].properties[0].key;
+          }
+        }
+      } else if (def.type === 'create-note-from-template' && templates[0]) {
+        def.templateId = templates[0].id;
+      } else if (def.type === 'open-base' && bases[0]) {
+        def.baseId = bases[0].id;
+      } else if (def.type === 'open-note' && notes[0]) {
+        def.noteId = notes[0].id;
+      } else if (
+        (def.type === 'mention-members' || def.type === 'append-to-note') &&
+        notes[0]
+      ) {
+        def.targetNoteId = notes[0].id;
+      }
+      return [def];
+    }
     return [];
   });
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
@@ -324,7 +351,19 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const addAction = (type: ButtonAction['type']) => {
     const next = createDefaultAction(type);
-    if (type === 'create-note-from-template' && templates[0]) {
+    if (
+      (next.type === 'delete-base-records' ||
+        next.type === 'update-base-property') &&
+      bases[0]
+    ) {
+      next.baseIds = [bases[0].id];
+      if (bases[0].properties?.[0]) {
+        next.propertyKey = bases[0].properties[0].key;
+        if (next.type === 'update-base-property') {
+          next.targetPropertyKey = bases[0].properties[0].key;
+        }
+      }
+    } else if (type === 'create-note-from-template' && templates[0]) {
       const prevHasFolder = actions.some(
         (a) => a.type === 'create-folder-with-templates'
       );
@@ -1403,13 +1442,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     {isEn ? 'Template' : 'Template'}
                   </label>
                   <select
-                    value={action.templateId}
+                    value={action.templateId || templates[0]?.id || ''}
                     onChange={(e) => onChange({ templateId: e.target.value })}
                     className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   >
-                    <option value="">
-                      {isEn ? 'Select template...' : 'Template seç...'}
-                    </option>
+                    {templates.length === 0 && (
+                      <option value="">
+                        {isEn ? 'No templates' : 'Template yok'}
+                      </option>
+                    )}
                     {templates.map((tpl) => (
                       <option key={tpl.id} value={tpl.id}>
                         {tpl.icon} {tpl.name}
@@ -1479,13 +1520,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 {isEn ? 'Base to Open' : 'Açılacak Base'}
               </label>
               <select
-                value={action.baseId}
+                value={action.baseId || bases[0]?.id || ''}
                 onChange={(e) => onChange({ baseId: e.target.value })}
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               >
-                <option value="">
-                  {isEn ? 'Select a Base...' : 'Bir Base seç...'}
-                </option>
+                {bases.length === 0 && (
+                  <option value="">
+                    {isEn ? 'No Bases' : 'Base yok'}
+                  </option>
+                )}
                 {bases.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -1501,13 +1544,18 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 {isEn ? 'Note to Open' : 'Açılacak Not'}
               </label>
               <select
-                value={action.noteId}
+                value={
+                  action.noteId ||
+                  (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                }
                 onChange={(e) => onChange({ noteId: e.target.value })}
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               >
-                <option value="">
-                  {isEn ? 'Select a Note...' : 'Bir Not seç...'}
-                </option>
+                {!hasPrevNoteStep && notes.length === 0 && (
+                  <option value="">
+                    {isEn ? 'No Notes' : 'Not yok'}
+                  </option>
+                )}
                 {hasPrevNoteStep && (
                   <option value={PREV_NOTE_TOKEN}>
                     ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
@@ -1578,13 +1626,18 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     {isEn ? 'Target Note' : 'Hedef Not'}
                   </label>
                   <select
-                    value={action.targetNoteId}
+                    value={
+                      action.targetNoteId ||
+                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                    }
                     onChange={(e) => onChange({ targetNoteId: e.target.value })}
                     className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   >
-                    <option value="">
-                      {isEn ? 'Select a Note...' : 'Bir Not seç...'}
-                    </option>
+                    {!hasPrevNoteStep && notes.length === 0 && (
+                      <option value="">
+                        {isEn ? 'No Notes' : 'Not yok'}
+                      </option>
+                    )}
                     {hasPrevNoteStep && (
                       <option value={PREV_NOTE_TOKEN}>
                         ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
@@ -1715,13 +1768,18 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     {isEn ? 'Target Note' : 'Hedef Not'}
                   </label>
                   <select
-                    value={action.targetNoteId}
+                    value={
+                      action.targetNoteId ||
+                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                    }
                     onChange={(e) => onChange({ targetNoteId: e.target.value })}
                     className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                   >
-                    <option value="">
-                      {isEn ? 'Select a Note...' : 'Bir Not seç...'}
-                    </option>
+                    {!hasPrevNoteStep && notes.length === 0 && (
+                      <option value="">
+                        {isEn ? 'No Notes' : 'Not yok'}
+                      </option>
+                    )}
                     {hasPrevNoteStep && (
                       <option value={PREV_NOTE_TOKEN}>
                         ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
