@@ -2,7 +2,6 @@ import React from 'react';
 import type { ResolvedLocale } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
-  getActionSummaryLabel,
   getButtonColorHex,
   type ActionButtonConfig,
   type ButtonAction,
@@ -165,28 +164,6 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
                     >
                       <Play size={12} className="fill-current ml-0.5" />
                     </button>
-                  </div>
-
-                  {/* Action summary chips */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
-                    {btn.actions.length === 0 ? (
-                      <span className="text-[10px] text-[var(--text-muted)] italic">
-                        {isEn ? 'No actions yet' : 'Henüz aksiyon yok'}
-                      </span>
-                    ) : (
-                      btn.actions.map((act) => (
-                        <span
-                          key={act.id}
-                          className="text-[10px] px-1.5 py-0.5 rounded-md border text-[var(--text-primary)]/85 truncate max-w-full"
-                          style={{
-                            backgroundColor: `${colorHex}1A`,
-                            borderColor: `${colorHex}3D`,
-                          }}
-                        >
-                          {getActionSummaryLabel(act, locale)}
-                        </span>
-                      ))
-                    )}
                   </div>
 
                   {/* Hover management controls */}
