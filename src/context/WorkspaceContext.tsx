@@ -68,6 +68,7 @@ export interface WorkspaceContextValue {
   }) => Promise<BaseConfig>;
   resolveAssetUrl: (relativePath: string) => string;
   openAsset: (relativePath: string) => Promise<boolean>;
+  openFile?: (file: { path: string; name: string }) => void;
   pickAssetFile: (options?: {
     kind?: AssetPickKind;
   }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;

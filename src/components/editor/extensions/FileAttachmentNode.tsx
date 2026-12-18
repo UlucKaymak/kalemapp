@@ -44,7 +44,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
   updateAttributes,
   deleteNode,
 }) => {
-  const { openAsset, resolveAssetUrl, pickAssetFile } = useWorkspace();
+  const { openAsset, openFile, resolveAssetUrl, pickAssetFile } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
 
@@ -84,6 +84,8 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
     if (!src) return;
     if (isRemote) {
       openExternalHref(src);
+    } else if (isPdf && openFile) {
+      openFile({ path: src, name });
     } else {
       void openAsset(src);
     }
@@ -262,24 +264,22 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
                 PDF
               </span>
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => updateAttributes({ display: 'card' })}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                 title={isEn ? 'Collapse to compact card' : 'Kompakt karta daralt'}
               >
-                <ChevronUp size={12} />
-                <span>{isEn ? 'Collapse' : 'Daralt'}</span>
+                <ChevronUp size={13} />
               </button>
               <button
                 type="button"
                 onClick={handleOpen}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--accent)] cursor-pointer transition"
-                title={isEn ? 'Open in system app' : 'Sistem uygulamasında aç'}
+                className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--accent)] cursor-pointer transition"
+                title={isEn ? 'Open in separate tab' : 'Ayrı sayfada aç'}
               >
-                <ExternalLink size={12} />
-                <span>{isEn ? 'Open' : 'Aç'}</span>
+                <ExternalLink size={13} />
               </button>
               <button
                 type="button"
@@ -287,7 +287,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
                 className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] cursor-pointer transition"
                 title={isEn ? 'Remove PDF' : 'PDF\'yi kaldır'}
               >
-                <Trash2 size={12.5} />
+                <Trash2 size={13} />
               </button>
             </div>
           </div>

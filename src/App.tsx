@@ -5127,6 +5127,7 @@ export const App: React.FC = () => {
       onCreateBase: handleCreateBaseInline,
       resolveAssetUrl: (rel: string) => client.resolveAssetUrl(rel),
       openAsset: (rel: string) => client.openAsset(rel),
+      openFile: (file: { path: string; name: string }) => openFile(file),
       pickAssetFile: (opts?: { kind?: 'image' | 'media' | 'pdf' | 'any' }) =>
         client.pickAssetFile(opts),
       fetchLinkPreview: (url: string) =>
