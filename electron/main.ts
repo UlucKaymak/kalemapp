@@ -2935,6 +2935,17 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     return readVaultTextFile(activeVaultPath, relativePath);
   });
 
+  ipcMain.handle('file:read-binary', async (_event, relativePath: string) => {
+    try {
+      if (!activeVaultPath || !relativePath) return null;
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, relativePath);
+      const buf = await fs.readFile(absPath);
+      return new Uint8Array(buf);
+    } catch {
+      return null;
+    }
+  });
+
   ipcMain.handle(
     'file:write-text',
     async (_event, relativePath: string, content: string) => {
@@ -5265,8 +5276,9 @@ if (!gotSingleInstanceLock) {
         const url = new URL(request.url);
         const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
         const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
+        const range = request.headers.get('range');
         const upstream = await net.fetch(pathToFileURL(absPath).toString(), {
-          headers: request.headers,
+          headers: range ? { range } : undefined,
         });
         const headers = new Headers(upstream.headers);
         for (const [k, v] of Object.entries(corsHeaders)) {

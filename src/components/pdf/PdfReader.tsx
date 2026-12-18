@@ -554,6 +554,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
     let cancelled = false;
     let activeDoc: PDFDocumentProxy | null = null;
+    let activeLoadingTask: ReturnType<typeof getDocument> | null = null;
     textCacheRef.current.clear();
     pageRefsMap.current.clear();
 
@@ -570,37 +571,62 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     setSearchMatches([]);
     setActiveMatchIdx(0);
 
-    const loadingTask = getDocument({
-      url,
-      withCredentials: false,
-    });
+    const load = async () => {
+      try {
+        let docSource: { data: Uint8Array } | { url: string; withCredentials: boolean } = {
+          url,
+          withCredentials: false,
+        };
 
-    loadingTask.onProgress = (prog: { loaded: number; total?: number }) => {
-      if (cancelled) return;
-      if (prog.total && prog.total > 0) {
-        setLoadProgress(Math.round((prog.loaded / prog.total) * 100));
-      }
-    };
+        // Read local vault assets directly via Electron IPC to bypass custom-protocol fetch/CORS quirks
+        if (/^(?:kalem-asset|terracota-asset):\/\//i.test(url)) {
+          const readBinary =
+            window.kalem?.readBinaryFile ?? window.terracota?.readBinaryFile;
+          if (readBinary) {
+            try {
+              const parsed = new URL(url);
+              const relPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '');
+              const bytes = await readBinary(relPath);
+              if (cancelled) return;
+              if (bytes && bytes.byteLength > 0) {
+                docSource = { data: bytes };
+              }
+            } catch {
+              // fall back to URL loading
+            }
+          }
+        }
 
-    loadingTask.onPassword = (
-      updatePassword: (pw: string) => void,
-      reason: number
-    ) => {
-      if (cancelled) return;
-      passwordCallbackRef.current = updatePassword;
-      setPasswordNeeded(true);
-      setLoading(false);
-      if (reason === PasswordResponses.INCORRECT_PASSWORD) {
-        setPasswordError(
-          isEn ? 'Incorrect password. Please try again.' : 'Hatalı şifre. Tekrar deneyin.'
-        );
-      } else {
-        setPasswordError('');
-      }
-    };
+        const loadingTask = getDocument(docSource);
+        activeLoadingTask = loadingTask;
 
-    void loadingTask.promise
-      .then(async (pdfDoc) => {
+        loadingTask.onProgress = (prog: { loaded: number; total?: number }) => {
+          if (cancelled) return;
+          if (prog.total && prog.total > 0) {
+            setLoadProgress(Math.round((prog.loaded / prog.total) * 100));
+          }
+        };
+
+        loadingTask.onPassword = (
+          updatePassword: (pw: string) => void,
+          reason: number
+        ) => {
+          if (cancelled) return;
+          passwordCallbackRef.current = updatePassword;
+          setPasswordNeeded(true);
+          setLoading(false);
+          if (reason === PasswordResponses.INCORRECT_PASSWORD) {
+            setPasswordError(
+              isEn
+                ? 'Incorrect password. Please try again.'
+                : 'Hatalı şifre. Tekrar deneyin.'
+            );
+          } else {
+            setPasswordError('');
+          }
+        };
+
+        const pdfDoc = await loadingTask.promise;
         if (cancelled) {
           void pdfDoc.cleanup();
           return;
@@ -631,8 +657,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         } catch {
           // outline optional
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (cancelled) return;
         const msg =
           err instanceof Error
@@ -642,12 +667,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               : 'PDF belgesi yüklenemedi';
         setErrorMsg(msg);
         setLoading(false);
-      });
+      }
+    };
+
+    void load();
 
     return () => {
       cancelled = true;
       passwordCallbackRef.current = null;
-      void loadingTask.destroy();
+      if (activeLoadingTask) {
+        void activeLoadingTask.destroy();
+      }
       if (activeDoc) {
         void activeDoc.cleanup();
       }
