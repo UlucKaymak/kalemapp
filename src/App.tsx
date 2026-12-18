@@ -118,6 +118,17 @@ import {
   type NoteTemplateSettings,
 } from '@/lib/noteTemplates';
 import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
+import { ButtonEditorModal } from '@/components/buttons/ButtonEditorModal';
+import { ButtonRunModal } from '@/components/buttons/ButtonRunModal';
+import {
+  createActionId,
+  findMatchingNotesInBases,
+  loadActionButtons,
+  resolveFolderNameTemplate,
+  saveActionButtons,
+  type ActionButtonConfig,
+  type ButtonAction,
+} from '@/lib/actionButtons';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { ImportModal, type ImportFileKind } from '@/components/common/ImportModal';
@@ -373,6 +384,25 @@ export const App: React.FC = () => {
     anchorEl: HTMLElement;
     group: EditorGroupId;
   } | null>(null);
+
+  const vaultButtonKey = vault?.vaultPath || vault?.vaultName || 'default';
+  const [actionButtons, setActionButtons] = useState<ActionButtonConfig[]>(() =>
+    loadActionButtons('default', resolveLocale(localeSetting, navigator.language))
+  );
+  const [buttonEditorModal, setButtonEditorModal] = useState<{
+    editing?: ActionButtonConfig | null;
+    presetActionType?: ButtonAction['type'];
+  } | null>(null);
+  const [buttonRunModal, setButtonRunModal] = useState<ActionButtonConfig | null>(null);
+  const [runningButtonId, setRunningButtonId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActionButtons(loadActionButtons(vaultButtonKey, locale));
+  }, [vaultButtonKey, locale]);
+
+  useEffect(() => {
+    saveActionButtons(actionButtons, vaultButtonKey);
+  }, [actionButtons, vaultButtonKey]);
 
   useEffect(() => {
     localStorage.setItem('terracota_show_status_bar', String(showStatusBar));
@@ -3187,6 +3217,236 @@ export const App: React.FC = () => {
     [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations, syncMainViewFoldersForNote]
   );
 
+  const vaultFolderPaths = useMemo(() => {
+    const out: string[] = [];
+    const walk = (nodes: VaultIndex['tree']) => {
+      for (const n of nodes) {
+        if (n.type === 'folder') {
+          out.push(n.path);
+          if (n.children?.length) walk(n.children);
+        }
+      }
+    };
+    if (vault?.tree) walk(vault.tree);
+    return out;
+  }, [vault?.tree]);
+
+  const executeActionButton = useCallback(
+    async (button: ActionButtonConfig, folderOverrides?: Record<string, string>) => {
+      if (!vaultRef.current || !canEditContentRef.current) return;
+      setRunningButtonId(button.id);
+      let deletedCount = 0;
+      let updatedCount = 0;
+      let createdFoldersCount = 0;
+      let createdNotesCount = 0;
+      let currentNotes = vaultRef.current.notes;
+      const currentBases = vaultRef.current.databases;
+
+      try {
+        for (const action of button.actions) {
+          if (action.type === 'delete-base-records') {
+            const matched = findMatchingNotesInBases(
+              currentBases,
+              currentNotes,
+              action.baseIds,
+              action.propertyKey,
+              action.operator,
+              action.value
+            );
+            for (const note of matched) {
+              await handleDeleteNote(note.id);
+              deletedCount += 1;
+            }
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+          } else if (action.type === 'update-base-property') {
+            const matched = findMatchingNotesInBases(
+              currentBases,
+              currentNotes,
+              action.baseIds,
+              action.propertyKey,
+              action.operator,
+              action.value
+            );
+            for (const note of matched) {
+              await handleUpdateRecordFrontmatter(note.id, {
+                [action.targetPropertyKey]: action.targetValue,
+              });
+              updatedCount += 1;
+            }
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+          } else if (action.type === 'create-folder-with-templates') {
+            const resolvedName = (
+              folderOverrides?.[action.id] ??
+              resolveFolderNameTemplate(action.folderName)
+            ).trim();
+            if (!resolvedName) continue;
+            await client.createFolder(action.parentFolder || '', resolvedName);
+            createdFoldersCount += 1;
+            const targetFolder = action.parentFolder
+              ? `${action.parentFolder}/${resolvedName}`
+              : resolvedName;
+
+            for (const tplId of action.templateIds) {
+              const tpl = templateSettings.templates.find((t) => t.id === tplId);
+              if (!tpl) continue;
+              const rendered = renderNoteTemplate(tpl, {
+                now: new Date(),
+                locale,
+                folderOverride: targetFolder,
+              });
+              const stampedFrontmatter = applyAutoAuthorOnCreate(
+                rendered.frontmatter,
+                effectiveAuthorHandle,
+                autoAuthorEnabled
+              );
+              const created = await client.createNote({
+                folder: targetFolder,
+                title: rendered.title,
+                frontmatter: stampedFrontmatter,
+                content: rendered.content,
+              });
+              createdNotesCount += 1;
+              setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+              if (action.openCreatedNotes !== false) {
+                const targetGroup = isSplitOpenRef.current
+                  ? focusedGroupRef.current
+                  : 'primary';
+                openTabInGroup(
+                  {
+                    id: `note:${created.id}`,
+                    kind: 'note',
+                    title: created.title,
+                    icon: created.icon,
+                  },
+                  targetGroup
+                );
+              }
+            }
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+          } else if (action.type === 'create-note-from-template') {
+            if (!action.templateId) continue;
+            await handleCreateNoteFromTemplate(action.templateId, {
+              folderOverride: action.folderOverride || undefined,
+            });
+            createdNotesCount += 1;
+          }
+        }
+
+        const parts: string[] = [];
+        if (deletedCount > 0) {
+          parts.push(
+            locale === 'en' ? `${deletedCount} deleted` : `${deletedCount} dosya silindi`
+          );
+        }
+        if (updatedCount > 0) {
+          parts.push(
+            locale === 'en' ? `${updatedCount} updated` : `${updatedCount} dosya güncellendi`
+          );
+        }
+        if (createdFoldersCount > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${createdFoldersCount} folder created`
+              : `${createdFoldersCount} klasör açıldı`
+          );
+        }
+        if (createdNotesCount > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${createdNotesCount} note(s) created`
+              : `${createdNotesCount} not oluşturuldu`
+          );
+        }
+        showShortcutToast(
+          parts.length > 0
+            ? `${button.name}: ${parts.join(', ')}`
+            : locale === 'en'
+              ? `${button.name}: completed`
+              : `${button.name}: tamamlandı`
+        );
+      } catch (err) {
+        console.error('Action button execution failed:', err);
+        showShortcutToast(
+          locale === 'en'
+            ? `Failed to run "${button.name}"`
+            : `"${button.name}" çalıştırılamadı`
+        );
+      } finally {
+        setRunningButtonId(null);
+      }
+    },
+    [
+      client,
+      locale,
+      templateSettings.templates,
+      effectiveAuthorHandle,
+      autoAuthorEnabled,
+      handleDeleteNote,
+      handleUpdateRecordFrontmatter,
+      handleCreateNoteFromTemplate,
+      openTabInGroup,
+      showShortcutToast,
+    ]
+  );
+
+  const handleTriggerActionButton = useCallback(
+    (button: ActionButtonConfig) => {
+      if (!canEditContentRef.current) {
+        showShortcutToast(
+          locale === 'en'
+            ? 'Read-only mode: cannot run button'
+            : 'Salt okunur mod: buton çalıştırılamıyor'
+        );
+        return;
+      }
+      const needsFolderPrompt = button.actions.some(
+        (a) => a.type === 'create-folder-with-templates' && a.askFolderNameOnRun
+      );
+      if (button.confirmBeforeRun || needsFolderPrompt) {
+        setButtonRunModal(button);
+        return;
+      }
+      void executeActionButton(button);
+    },
+    [executeActionButton, locale, showShortcutToast]
+  );
+
+  const handleSaveActionButton = useCallback((saved: ActionButtonConfig) => {
+    setActionButtons((prev) => {
+      const idx = prev.findIndex((b) => b.id === saved.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = saved;
+        return next;
+      }
+      return [...prev, saved];
+    });
+    setButtonEditorModal(null);
+  }, []);
+
+  const handleDuplicateActionButton = useCallback((btn: ActionButtonConfig) => {
+    const now = Date.now();
+    const copy: ActionButtonConfig = {
+      ...btn,
+      id: createActionId('btn'),
+      name: `${btn.name} (Copy)`,
+      actions: btn.actions.map((a) => ({ ...a, id: createActionId('act') })),
+      createdAt: now,
+      updatedAt: now,
+    };
+    setActionButtons((prev) => [...prev, copy]);
+  }, []);
+
+  const handleDeleteActionButton = useCallback((buttonId: string) => {
+    setActionButtons((prev) => prev.filter((b) => b.id !== buttonId));
+  }, []);
+
   // Clear workspace undo/redo history when switching vaults
   const currentVaultPath = vault?.vaultPath ?? null;
   useEffect(() => {
@@ -5483,6 +5743,15 @@ export const App: React.FC = () => {
             showOpenEditors={interfacePrefs.showOpenEditors === 'show'}
             compactDensity={interfacePrefs.density === 'compact'}
             onNewPageAction={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
+            actionButtons={actionButtons}
+            runningButtonId={runningButtonId}
+            onRunActionButton={handleTriggerActionButton}
+            onCreateActionButton={(preset) =>
+              setButtonEditorModal({ editing: null, presetActionType: preset })
+            }
+            onEditActionButton={(btn) => setButtonEditorModal({ editing: btn })}
+            onDuplicateActionButton={handleDuplicateActionButton}
+            onDeleteActionButton={handleDeleteActionButton}
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
@@ -6880,6 +7149,12 @@ export const App: React.FC = () => {
         canvases={vault.canvases}
         databases={vault.databases}
         templates={templateSettings.templates}
+        actionButtons={actionButtons}
+        onRunActionButton={handleTriggerActionButton}
+        onOpenButtonsPanel={() => {
+          setActivePanel('buttons');
+          setSidebarOpen(true);
+        }}
         theme={theme}
         appearanceMode={appearanceMode}
         themeStyle={themeStyle}
@@ -6922,6 +7197,36 @@ export const App: React.FC = () => {
       />
 
       {/* File-based Import Modal (CSV, PDF, Text & Markdown, HTML, Word) */}
+      {buttonEditorModal && (
+        <ButtonEditorModal
+          initialButton={buttonEditorModal.editing}
+          presetActionType={buttonEditorModal.presetActionType}
+          bases={vault.databases}
+          notes={vault.notes}
+          folders={vaultFolderPaths}
+          templates={templateSettings.templates}
+          locale={locale}
+          onSave={handleSaveActionButton}
+          onClose={() => setButtonEditorModal(null)}
+        />
+      )}
+
+      {buttonRunModal && (
+        <ButtonRunModal
+          button={buttonRunModal}
+          bases={vault.databases}
+          notes={vault.notes}
+          templates={templateSettings.templates}
+          locale={locale}
+          onConfirm={(folderOverrides) => {
+            const target = buttonRunModal;
+            setButtonRunModal(null);
+            void executeActionButton(target, folderOverrides);
+          }}
+          onCancel={() => setButtonRunModal(null)}
+        />
+      )}
+
       {importModalOpen && (
         <ImportModal
           onClose={() => setImportModalOpen(false)}

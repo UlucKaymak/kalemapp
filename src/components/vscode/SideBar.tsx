@@ -26,6 +26,8 @@ import { noteMatchesBase } from '@shared/baseEngine';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
 import { getPermissionMeta } from '@/lib/memberUtils';
+import { ButtonsPanel } from '@/components/buttons/ButtonsPanel';
+import type { ActionButtonConfig, ButtonAction } from '@/lib/actionButtons';
 import {
   AtSign,
   Check,
@@ -151,6 +153,13 @@ interface SideBarProps {
   compactDensity?: boolean;
   revealRequest?: { id: string; kind?: EditorTab['kind']; seq: number } | null;
   onNewPageAction?: (anchorEl: HTMLElement) => void;
+  actionButtons?: ActionButtonConfig[];
+  runningButtonId?: string | null;
+  onRunActionButton?: (button: ActionButtonConfig) => void;
+  onCreateActionButton?: (presetActionType?: ButtonAction['type']) => void;
+  onEditActionButton?: (button: ActionButtonConfig) => void;
+  onDuplicateActionButton?: (button: ActionButtonConfig) => void;
+  onDeleteActionButton?: (buttonId: string) => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
 
@@ -226,6 +235,13 @@ export const SideBar: React.FC<SideBarProps> = ({
   compactDensity = false,
   revealRequest,
   onNewPageAction,
+  actionButtons = [],
+  runningButtonId = null,
+  onRunActionButton,
+  onCreateActionButton,
+  onEditActionButton,
+  onDuplicateActionButton,
+  onDeleteActionButton,
   onStartResize,
 }) => {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
@@ -636,7 +652,11 @@ export const SideBar: React.FC<SideBarProps> = ({
             ? isEn
               ? 'TAGS'
               : 'ETİKETLER'
-            : 'BASES';
+            : activePanel === 'buttons'
+              ? isEn
+                ? 'BUTTONS'
+                : 'BUTONLAR'
+              : 'BASES';
 
   const renderTreeNode = (node: VaultTreeNode, depth = 0) => {
     if (node.type === 'folder') {
@@ -2614,6 +2634,21 @@ export const SideBar: React.FC<SideBarProps> = ({
             })}
           </div>
         </div>
+      )}
+
+      {/* ================= BUTTONS PANEL ================= */}
+      {activePanel === 'buttons' && (
+        <ButtonsPanel
+          buttons={actionButtons}
+          locale={locale}
+          canEditContent={canEditContent}
+          runningButtonId={runningButtonId}
+          onRunButton={(btn) => onRunActionButton?.(btn)}
+          onCreateButton={(preset) => onCreateActionButton?.(preset)}
+          onEditButton={(btn) => onEditActionButton?.(btn)}
+          onDuplicateButton={(btn) => onDuplicateActionButton?.(btn)}
+          onDeleteButton={(id) => onDeleteActionButton?.(id)}
+        />
       )}
 
       {/* ================= VAULT-STYLE BOTTOM VAULT SWITCHER FOOTER ================= */}

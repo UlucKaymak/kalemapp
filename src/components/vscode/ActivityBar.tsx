@@ -15,9 +15,10 @@ import {
   Settings,
   Sun,
   Users,
+  Zap,
 } from 'lucide-react';
 
-export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases';
+export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases' | 'buttons';
 
 interface ActivityBarProps {
   activePanel: ActivityPanel;
@@ -108,6 +109,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
       : []),
     { id: 'tags', label: t('activity.tags'), icon: Hash },
     { id: 'databases', label: t('activity.bases'), icon: Database },
+    { id: 'buttons', label: t('activity.buttons'), icon: Zap },
   ];
 
   return (

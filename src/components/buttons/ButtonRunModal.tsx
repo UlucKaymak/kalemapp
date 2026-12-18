@@ -1,0 +1,300 @@
+import React, { useMemo, useState } from 'react';
+import type { BaseConfig, NoteSummary, ResolvedLocale } from '@shared/types';
+import type { NoteTemplate } from '@/lib/noteTemplates';
+import { AppIcon } from '@/components/common/AppIcon';
+import {
+  findMatchingNotesInBases,
+  getButtonColorHex,
+  resolveFolderNameTemplate,
+  type ActionButtonConfig,
+} from '@/lib/actionButtons';
+import {
+  AlertTriangle,
+  FilePlus,
+  FolderPlus,
+  PencilLine,
+  Play,
+  Trash2,
+  X,
+} from 'lucide-react';
+
+interface ButtonRunModalProps {
+  button: ActionButtonConfig;
+  bases: BaseConfig[];
+  notes: NoteSummary[];
+  templates: NoteTemplate[];
+  locale: ResolvedLocale;
+  onConfirm: (folderOverrides: Record<string, string>) => void;
+  onCancel: () => void;
+}
+
+export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
+  button,
+  bases,
+  notes,
+  templates,
+  locale,
+  onConfirm,
+  onCancel,
+}) => {
+  const isEn = locale === 'en';
+  const colorHex = getButtonColorHex(button.color);
+
+  const [folderOverrides, setFolderOverrides] = useState<
+    Record<string, string>
+  >(() => {
+    const initial: Record<string, string> = {};
+    const now = new Date();
+    for (const act of button.actions) {
+      if (act.type === 'create-folder-with-templates') {
+        initial[act.id] = resolveFolderNameTemplate(act.folderName, now);
+      }
+    }
+    return initial;
+  });
+
+  const previews = useMemo(() => {
+    return button.actions.map((act) => {
+      if (act.type === 'delete-base-records') {
+        const matched = findMatchingNotesInBases(
+          bases,
+          notes,
+          act.baseIds,
+          act.propertyKey,
+          act.operator,
+          act.value
+        );
+        return { action: act, matched };
+      }
+      if (act.type === 'update-base-property') {
+        const matched = findMatchingNotesInBases(
+          bases,
+          notes,
+          act.baseIds,
+          act.propertyKey,
+          act.operator,
+          act.value
+        );
+        return { action: act, matched };
+      }
+      return { action: act, matched: [] as NoteSummary[] };
+    });
+  }, [button.actions, bases, notes]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onConfirm(folderOverrides);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] shadow-2xl overflow-hidden"
+      >
+        <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between bg-[var(--vsc-editor-bg)]/60">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
+              style={{ backgroundColor: `${colorHex}22`, color: colorHex }}
+            >
+              <AppIcon icon={button.icon} size={15} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                {button.name}
+              </h2>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {isEn ? 'Confirm button execution' : 'Buton çalıştırma onayı'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
+          {previews.map(({ action, matched }, idx) => {
+            if (action.type === 'delete-base-records') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 space-y-2"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-rose-400">
+                    <Trash2 size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? `Delete ${matched.length} matching file(s)`
+                        : `${matched.length} eşleşen dosya silinecek`}
+                    </span>
+                  </div>
+                  {matched.length > 0 ? (
+                    <ul className="max-h-28 overflow-y-auto space-y-1 text-[11px] text-[var(--text-secondary)] pl-1">
+                      {matched.map((n) => (
+                        <li key={n.id} className="truncate flex items-center gap-1.5">
+                          <span className="text-rose-400">•</span>
+                          <span className="truncate">{n.title}</span>
+                          {n.folder && (
+                            <span className="text-[10px] text-[var(--text-faint)] truncate">
+                              ({n.folder})
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+                      <AlertTriangle size={12} className="text-amber-400" />
+                      {isEn
+                        ? 'No files currently match this rule.'
+                        : 'Şu an bu kurala uyan dosya yok.'}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (action.type === 'update-base-property') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-1.5"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-amber-400">
+                    <PencilLine size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? `Update ${matched.length} file(s): ${action.targetPropertyKey} = "${action.targetValue}"`
+                        : `${matched.length} dosyada ${action.targetPropertyKey} = "${action.targetValue}" yapılacak`}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'create-folder-with-templates') {
+              const folderVal =
+                folderOverrides[action.id] ??
+                resolveFolderNameTemplate(action.folderName);
+              const fullPath = action.parentFolder
+                ? `${action.parentFolder}/${folderVal}`
+                : folderVal;
+              const selectedTpls = templates.filter((t) =>
+                action.templateIds.includes(t.id)
+              );
+
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-emerald-400">
+                    <FolderPlus size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? 'Create Folder + Templates'
+                        : 'Yeni Klasör + Template Aç'}
+                    </span>
+                  </div>
+
+                  {action.askFolderNameOnRun ? (
+                    <div>
+                      <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                        {isEn ? 'Folder Name' : 'Klasör Adı'}
+                      </label>
+                      <input
+                        type="text"
+                        value={folderVal}
+                        onChange={(e) =>
+                          setFolderOverrides((prev) => ({
+                            ...prev,
+                            [action.id]: e.target.value,
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)] text-xs text-[var(--text-primary)]"
+                        autoFocus
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {isEn ? 'Path:' : 'Yol:'}{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-[var(--vsc-bg)] font-mono-code">
+                      {fullPath}
+                    </code>
+                  </div>
+
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {selectedTpls.length > 0 ? (
+                      <span>
+                        {isEn ? 'Templates:' : "Template'ler:"}{' '}
+                        {selectedTpls.map((t) => `${t.icon} ${t.name}`).join(', ')}
+                      </span>
+                    ) : (
+                      <span>
+                        {isEn
+                          ? 'Empty folder (no templates selected)'
+                          : 'Boş klasör (template seçilmedi)'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            const tpl = templates.find((t) => t.id === action.templateId);
+            return (
+              <div
+                key={action.id}
+                className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3"
+              >
+                <div className="flex items-center gap-2 font-semibold text-blue-400">
+                  <FilePlus size={14} />
+                  <span>
+                    #{idx + 1}{' '}
+                    {tpl
+                      ? `${tpl.icon} ${tpl.name}`
+                      : isEn
+                        ? 'Create note from template'
+                        : "Template'ten not oluştur"}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/50 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-3.5 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+          >
+            {isEn ? 'Cancel' : 'İptal'}
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Play size={12} className="fill-current" />
+            {isEn ? 'Run Now' : 'Çalıştır'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
