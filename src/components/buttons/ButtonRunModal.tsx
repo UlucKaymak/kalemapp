@@ -10,7 +10,10 @@ import {
 } from '@/lib/actionButtons';
 import {
   AlertTriangle,
+  Bell,
+  Database,
   FilePlus,
+  FileText,
   FolderPlus,
   PencilLine,
   Play,
@@ -256,21 +259,82 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
               );
             }
 
-            const tpl = templates.find((t) => t.id === action.templateId);
+            if (action.type === 'create-note-from-template') {
+              const tpl = templates.find((t) => t.id === action.templateId);
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-blue-400">
+                    <FilePlus size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {tpl
+                        ? `${tpl.icon} ${tpl.name}`
+                        : isEn
+                          ? 'Create note from template'
+                          : "Template'ten not oluştur"}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'open-base') {
+              const targetBase = bases.find((b) => b.id === action.baseId);
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-orange-400">
+                    <Database size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {targetBase
+                        ? `${isEn ? 'Open Base' : 'Base Aç'}: ${targetBase.name}`
+                        : isEn
+                          ? 'Open Base'
+                          : 'Base Aç'}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'open-note') {
+              const targetNote = notes.find((n) => n.id === action.noteId);
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-indigo-400">
+                    <FileText size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {targetNote
+                        ? `${isEn ? 'Open Note' : 'Not Aç'}: ${targetNote.title}`
+                        : isEn
+                          ? 'Open Note'
+                          : 'Not Aç'}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div
                 key={action.id}
-                className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3"
+                className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-3"
               >
-                <div className="flex items-center gap-2 font-semibold text-blue-400">
-                  <FilePlus size={14} />
+                <div className="flex items-center gap-2 font-semibold text-purple-400">
+                  <Bell size={14} />
                   <span>
                     #{idx + 1}{' '}
-                    {tpl
-                      ? `${tpl.icon} ${tpl.name}`
-                      : isEn
-                        ? 'Create note from template'
-                        : "Template'ten not oluştur"}
+                    {isEn ? 'Notification' : 'Bildirim'}: {action.message}
                   </span>
                 </div>
               </div>

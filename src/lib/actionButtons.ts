@@ -60,15 +60,39 @@ export interface CreateNoteFromTemplateAction {
   id: string;
   type: 'create-note-from-template';
   templateId: string;
+  /** Use '__prev_folder__' to place the note inside the folder created by a previous step. */
   folderOverride?: string;
   openInTab?: boolean;
 }
+
+export interface OpenBaseAction {
+  id: string;
+  type: 'open-base';
+  baseId: string;
+}
+
+export interface OpenNoteAction {
+  id: string;
+  type: 'open-note';
+  noteId: string;
+}
+
+export interface ShowToastAction {
+  id: string;
+  type: 'show-toast';
+  message: string;
+}
+
+export const PREV_FOLDER_TOKEN = '__prev_folder__';
 
 export type ButtonAction =
   | DeleteBaseRecordsAction
   | UpdateBasePropertyAction
   | CreateFolderWithTemplatesAction
-  | CreateNoteFromTemplateAction;
+  | CreateNoteFromTemplateAction
+  | OpenBaseAction
+  | OpenNoteAction
+  | ShowToastAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -151,6 +175,24 @@ export function createDefaultAction(
         templateId: '',
         folderOverride: '',
         openInTab: true,
+      };
+    case 'open-base':
+      return {
+        id: createActionId('opb'),
+        type: 'open-base',
+        baseId: '',
+      };
+    case 'open-note':
+      return {
+        id: createActionId('opn'),
+        type: 'open-note',
+        noteId: '',
+      };
+    case 'show-toast':
+      return {
+        id: createActionId('msg'),
+        type: 'show-toast',
+        message: 'İşlem tamamlandı!',
       };
   }
 }
@@ -380,5 +422,11 @@ export function getActionSummaryLabel(
         : `Yeni klasör + ${action.templateIds.length} template`;
     case 'create-note-from-template':
       return isEn ? 'Create note from template' : "Template'ten not oluştur";
+    case 'open-base':
+      return isEn ? 'Open Base' : 'Base aç';
+    case 'open-note':
+      return isEn ? 'Open Note' : 'Not aç';
+    case 'show-toast':
+      return isEn ? 'Show notification' : 'Bildirim göster';
   }
 }

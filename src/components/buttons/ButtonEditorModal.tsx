@@ -15,6 +15,7 @@ import {
   createDefaultAction,
   findMatchingNotesInBases,
   getButtonColorHex,
+  PREV_FOLDER_TOKEN,
   type ActionButtonConfig,
   type BasePropertyOperator,
   type ButtonAction,
@@ -23,12 +24,16 @@ import {
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   Check,
+  Copy,
   Database,
   FilePlus,
+  FileText,
   FolderPlus,
   PencilLine,
   Plus,
+  Search,
   Trash2,
   X,
   Zap,
@@ -61,6 +66,98 @@ const OPERATOR_OPTIONS: {
   { value: 'is_false', labelTr: 'İşaretsiz (false)', labelEn: 'Unchecked (false)', needsValue: false },
 ];
 
+interface ActionCatalogItem {
+  type: ButtonAction['type'];
+  category: 'bases' | 'templates' | 'flow';
+  titleTr: string;
+  titleEn: string;
+  descTr: string;
+  descEn: string;
+  accentBg: string;
+  accentText: string;
+  icon: React.ReactNode;
+}
+
+const ACTION_CATALOG: ActionCatalogItem[] = [
+  {
+    type: 'delete-base-records',
+    category: 'bases',
+    titleTr: "Base'den Dosya Sil",
+    titleEn: 'Delete Base Files',
+    descTr: "Seçili Base'lerdeki eşleşen dosyaları sil",
+    descEn: 'Delete matching files in selected Bases',
+    accentBg: 'bg-rose-500/15',
+    accentText: 'text-rose-400',
+    icon: <Trash2 size={14} />,
+  },
+  {
+    type: 'update-base-property',
+    category: 'bases',
+    titleTr: 'Base Özelliği Güncelle',
+    titleEn: 'Update Base Property',
+    descTr: 'Eşleşen kayıtların özelliğini değiştir',
+    descEn: 'Batch update a property on matching files',
+    accentBg: 'bg-amber-500/15',
+    accentText: 'text-amber-400',
+    icon: <PencilLine size={14} />,
+  },
+  {
+    type: 'open-base',
+    category: 'bases',
+    titleTr: 'Base Aç',
+    titleEn: 'Open Base',
+    descTr: 'Seçili Base görünümünü sekmede aç',
+    descEn: 'Open a selected Base in a tab',
+    accentBg: 'bg-orange-500/15',
+    accentText: 'text-orange-400',
+    icon: <Database size={14} />,
+  },
+  {
+    type: 'create-folder-with-templates',
+    category: 'templates',
+    titleTr: 'Yeni Klasör + Template Aç',
+    titleEn: 'New Folder + Templates',
+    descTr: 'Klasör oluştur ve içine Markdown şablonları aç',
+    descEn: 'Create folder and Markdown templates inside',
+    accentBg: 'bg-emerald-500/15',
+    accentText: 'text-emerald-400',
+    icon: <FolderPlus size={14} />,
+  },
+  {
+    type: 'create-note-from-template',
+    category: 'templates',
+    titleTr: "Template'ten Not Oluştur",
+    titleEn: 'Create Note from Template',
+    descTr: 'Seçili şablondan yeni Markdown notu aç',
+    descEn: 'Create a Markdown note from a template',
+    accentBg: 'bg-blue-500/15',
+    accentText: 'text-blue-400',
+    icon: <FilePlus size={14} />,
+  },
+  {
+    type: 'open-note',
+    category: 'flow',
+    titleTr: 'Not Aç',
+    titleEn: 'Open Note',
+    descTr: 'Belirli bir notu sekmede aç',
+    descEn: 'Open a specific note in a tab',
+    accentBg: 'bg-indigo-500/15',
+    accentText: 'text-indigo-400',
+    icon: <FileText size={14} />,
+  },
+  {
+    type: 'show-toast',
+    category: 'flow',
+    titleTr: 'Bildirim Göster',
+    titleEn: 'Show Notification',
+    descTr: 'Akış sonunda veya ortasında özel mesaj göster',
+    descEn: 'Show a custom toast notification',
+    accentBg: 'bg-purple-500/15',
+    accentText: 'text-purple-400',
+    icon: <Bell size={14} />,
+  },
+];
+
 export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   initialButton,
   presetActionType,
@@ -82,7 +179,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     if (presetActionType === 'create-folder-with-templates') {
       return isEn ? 'New Folder + Templates' : 'Yeni Klasör + Şablonlar';
     }
-    return isEn ? 'New Button' : 'Yeni Buton';
+    return isEn ? 'New Shortcut Button' : 'Yeni Buton Akışı';
   });
   const [description, setDescription] = useState<string>(
     initialButton?.description ?? ''
@@ -99,6 +196,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     if (presetActionType) return [createDefaultAction(presetActionType)];
     return [];
   });
+  const [actionSearch, setActionSearch] = useState('');
 
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement>(null);
@@ -108,6 +206,23 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     () => [...folders].filter(Boolean).sort((a, b) => a.localeCompare(b)),
     [folders]
   );
+
+  const sortedNotes = useMemo(
+    () => [...notes].sort((a, b) => a.title.localeCompare(b.title)),
+    [notes]
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const q = actionSearch.trim().toLowerCase();
+    if (!q) return ACTION_CATALOG;
+    return ACTION_CATALOG.filter(
+      (item) =>
+        item.titleTr.toLowerCase().includes(q) ||
+        item.titleEn.toLowerCase().includes(q) ||
+        item.descTr.toLowerCase().includes(q) ||
+        item.descEn.toLowerCase().includes(q)
+    );
+  }, [actionSearch]);
 
   const updateAction = (index: number, patch: Partial<ButtonAction>) => {
     setActions((prev) =>
@@ -119,6 +234,17 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const removeAction = (index: number) => {
     setActions((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const duplicateAction = (index: number) => {
+    setActions((prev) => {
+      const target = prev[index];
+      if (!target) return prev;
+      const copy = { ...target, id: createActionId('act') } as ButtonAction;
+      const next = [...prev];
+      next.splice(index + 1, 0, copy);
+      return next;
+    });
   };
 
   const moveAction = (index: number, delta: -1 | 1) => {
@@ -135,8 +261,20 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const addAction = (type: ButtonAction['type']) => {
     const next = createDefaultAction(type);
     if (type === 'create-note-from-template' && templates[0]) {
+      const prevHasFolder = actions.some(
+        (a) => a.type === 'create-folder-with-templates'
+      );
       (next as Extract<ButtonAction, { type: 'create-note-from-template' }>).templateId =
         templates[0].id;
+      if (prevHasFolder) {
+        (next as Extract<ButtonAction, { type: 'create-note-from-template' }>).folderOverride =
+          PREV_FOLDER_TOKEN;
+      }
+    } else if (type === 'open-base' && bases[0]) {
+      (next as Extract<ButtonAction, { type: 'open-base' }>).baseId = bases[0].id;
+    } else if (type === 'open-note' && sortedNotes[0]) {
+      (next as Extract<ButtonAction, { type: 'open-note' }>).noteId =
+        sortedNotes[0].id;
     }
     setActions((prev) => [...prev, next]);
   };
@@ -181,15 +319,17 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
             >
               <Zap size={15} />
             </span>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              {initialButton
-                ? isEn
-                  ? 'Edit Button'
-                  : 'Butonu Düzenle'
-                : isEn
-                  ? 'Create New Button'
-                  : 'Yeni Buton Oluştur'}
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                {initialButton
+                  ? isEn
+                    ? 'Edit Shortcut Button'
+                    : 'Buton Akışını Düzenle'
+                  : isEn
+                    ? 'Create Shortcut Button'
+                    : 'Yeni Buton Akışı Oluştur'}
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -239,7 +379,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
-                    isEn ? 'e.g. Weekly Cleanup' : 'örn. Haftalık Temizlik'
+                    isEn ? 'e.g. Weekly Cleanup' : 'örn. Haftalık Sprint Akışı'
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                   autoFocus
@@ -256,8 +396,8 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={
                     isEn
-                      ? 'Short note about what this button does'
-                      : 'Bu butonun ne yaptığını kısaca yaz'
+                      ? 'Short note about what this shortcut does'
+                      : 'Bu akışın ne yaptığını kısaca yaz'
                   }
                   className="w-full px-3 py-1.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 />
@@ -308,127 +448,112 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
             </label>
           </div>
 
-          {/* Actions Section */}
+          {/* Sequential Shortcuts Pipeline */}
           <div className="space-y-3 pt-2 border-t border-[var(--vsc-border)]">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {isEn ? 'Actions' : 'Aksiyonlar'} ({actions.length})
+                {isEn ? 'Shortcut Flow' : 'Akış Adımları'} ({actions.length})
               </h3>
+              {actions.length > 1 && (
+                <span className="text-[10.5px] text-[var(--text-muted)]">
+                  {isEn
+                    ? 'Runs top to bottom'
+                    : 'Yukarıdan aşağıya sırayla çalışır'}
+                </span>
+              )}
             </div>
 
             {actions.length === 0 && (
-              <div className="rounded-lg border border-dashed border-[var(--vsc-border-strong)] p-4 text-center text-xs text-[var(--text-muted)]">
+              <div className="rounded-xl border border-dashed border-[var(--vsc-border-strong)] p-5 text-center text-xs text-[var(--text-muted)]">
                 {isEn
-                  ? 'Add one or more actions below to define what happens when you click this button.'
-                  : 'Bu butona tıklandığında nelerin çalışacağını belirlemek için aşağıdan bir veya birden fazla aksiyon ekle.'}
+                  ? 'Build your flow by adding steps below — first do this, then do that.'
+                  : 'Aşağıdan adımlar ekleyerek akışını kur — önce bu olsun, sonra şu olsun.'}
               </div>
             )}
 
-            <div className="space-y-3">
+            <div className="space-y-0">
               {actions.map((action, idx) => (
-                <ActionCardEditor
-                  key={action.id}
-                  index={idx}
-                  total={actions.length}
-                  action={action}
-                  bases={bases}
-                  notes={notes}
-                  folders={sortedFolders}
-                  templates={templates}
-                  locale={locale}
-                  onChange={(patch) => updateAction(idx, patch)}
-                  onMove={(delta) => moveAction(idx, delta)}
-                  onRemove={() => removeAction(idx)}
-                />
+                <React.Fragment key={action.id}>
+                  <ActionCardEditor
+                    index={idx}
+                    total={actions.length}
+                    action={action}
+                    hasPrevFolderStep={actions
+                      .slice(0, idx)
+                      .some((a) => a.type === 'create-folder-with-templates')}
+                    bases={bases}
+                    notes={sortedNotes}
+                    folders={sortedFolders}
+                    templates={templates}
+                    locale={locale}
+                    onChange={(patch) => updateAction(idx, patch)}
+                    onMove={(delta) => moveAction(idx, delta)}
+                    onDuplicate={() => duplicateAction(idx)}
+                    onRemove={() => removeAction(idx)}
+                  />
+                  {idx < actions.length - 1 && (
+                    <div className="flex items-center justify-center py-1.5">
+                      <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10px] font-medium text-[var(--text-muted)]">
+                        <ArrowDown size={10} className="text-[var(--accent)]" />
+                        <span>{isEn ? 'Then' : 'Sonra'}</span>
+                      </div>
+                    </div>
+                  )}
+                </React.Fragment>
               ))}
             </div>
 
-            {/* Add Action Palette */}
-            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/40 p-3">
-              <div className="text-[11px] font-medium text-[var(--text-muted)] mb-2 flex items-center gap-1.5">
-                <Plus size={12} />
-                {isEn ? 'Add Feature / Action' : 'Özellik / Aksiyon Ekle'}
+            {/* Apple Shortcuts-style Action Library */}
+            <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/45 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Plus size={13} className="text-[var(--accent)]" />
+                  {actions.length === 0
+                    ? isEn
+                      ? 'Add First Step'
+                      : 'İlk Adımı Ekle'
+                    : isEn
+                      ? 'Add Next Step'
+                      : 'Sonraki Adımı Ekle'}
+                </div>
+                <div className="relative w-44">
+                  <Search
+                    size={11}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                  />
+                  <input
+                    type="text"
+                    value={actionSearch}
+                    onChange={(e) => setActionSearch(e.target.value)}
+                    placeholder={isEn ? 'Search actions...' : 'Aksiyon ara...'}
+                    className="w-full pl-7 pr-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => addAction('delete-base-records')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-rose-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
-                >
-                  <Trash2 size={14} className="text-rose-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                      {isEn
-                        ? 'Delete Base Files'
-                        : "Base'den Dosya Sil"}
+                {filteredCatalog.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => addAction(item.type)}
+                    className="text-left px-2.5 py-2 rounded-lg border border-[var(--vsc-border)] hover:border-[var(--accent-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2.5"
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${item.accentBg} ${item.accentText}`}
+                    >
+                      {item.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                        {isEn ? item.titleEn : item.titleTr}
+                      </div>
+                      <div className="text-[10px] text-[var(--text-muted)] truncate">
+                        {isEn ? item.descEn : item.descTr}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)] truncate">
-                      {isEn
-                        ? 'Delete matching property files in selected bases'
-                        : "Seçili base'lerde seçili özellikteki dosyaları sil"}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => addAction('create-folder-with-templates')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-emerald-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
-                >
-                  <FolderPlus size={14} className="text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                      {isEn
-                        ? 'New Folder + Templates'
-                        : 'Yeni Klasör + Template Aç'}
-                    </div>
-                    <div className="text-[10px] text-[var(--text-muted)] truncate">
-                      {isEn
-                        ? 'Create folder and Markdown templates inside'
-                        : 'Klasör oluştur ve içine Markdown şablonları aç'}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => addAction('update-base-property')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-amber-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
-                >
-                  <PencilLine size={14} className="text-amber-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                      {isEn
-                        ? 'Update Base Property'
-                        : 'Base Özelliği Güncelle'}
-                    </div>
-                    <div className="text-[10px] text-[var(--text-muted)] truncate">
-                      {isEn
-                        ? 'Batch update a property on matching files'
-                        : 'Eşleşen dosyalarda özellik değerini değiştir'}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => addAction('create-note-from-template')}
-                  className="text-left px-2.5 py-2 rounded-md border border-[var(--vsc-border)] hover:border-blue-400/50 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
-                >
-                  <FilePlus size={14} className="text-blue-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                      {isEn
-                        ? 'Create Note from Template'
-                        : "Template'ten Not Oluştur"}
-                    </div>
-                    <div className="text-[10px] text-[var(--text-muted)] truncate">
-                      {isEn
-                        ? 'Create a single Markdown note from a template'
-                        : 'Seçili şablondan tek bir Markdown notu aç'}
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -465,6 +590,7 @@ interface ActionCardEditorProps {
   index: number;
   total: number;
   action: ButtonAction;
+  hasPrevFolderStep: boolean;
   bases: BaseConfig[];
   notes: NoteSummary[];
   folders: string[];
@@ -472,6 +598,7 @@ interface ActionCardEditorProps {
   locale: ResolvedLocale;
   onChange: (patch: Partial<ButtonAction>) => void;
   onMove: (delta: -1 | 1) => void;
+  onDuplicate: () => void;
   onRemove: () => void;
 }
 
@@ -479,6 +606,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
   index,
   total,
   action,
+  hasPrevFolderStep,
   bases,
   notes,
   folders,
@@ -486,34 +614,11 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
   locale,
   onChange,
   onMove,
+  onDuplicate,
   onRemove,
 }) => {
   const isEn = locale === 'en';
-
-  const headerMeta = (() => {
-    switch (action.type) {
-      case 'delete-base-records':
-        return {
-          title: isEn ? 'Delete Base Files' : "Base'den Dosya Sil",
-          icon: <Trash2 size={13} className="text-rose-400" />,
-        };
-      case 'update-base-property':
-        return {
-          title: isEn ? 'Update Base Property' : 'Base Özelliği Güncelle',
-          icon: <PencilLine size={13} className="text-amber-400" />,
-        };
-      case 'create-folder-with-templates':
-        return {
-          title: isEn ? 'New Folder + Templates' : 'Yeni Klasör + Şablonlar',
-          icon: <FolderPlus size={13} className="text-emerald-400" />,
-        };
-      case 'create-note-from-template':
-        return {
-          title: isEn ? 'Create Note from Template' : "Template'ten Not Oluştur",
-          icon: <FilePlus size={13} className="text-blue-400" />,
-        };
-    }
-  })();
+  const catalogMeta = ACTION_CATALOG.find((c) => c.type === action.type);
 
   const isBaseAction =
     action.type === 'delete-base-records' ||
@@ -546,15 +651,27 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
     : undefined;
 
   return (
-    <div className="rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 overflow-hidden">
+    <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/55 overflow-hidden">
       {/* Card Header */}
-      <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 flex items-center justify-between gap-2">
+      <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/85 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-          <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
-            #{index + 1}
+          <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
+            {isEn ? `STEP ${index + 1}` : `${index + 1}. ADIM`}
           </span>
-          {headerMeta.icon}
-          <span>{headerMeta.title}</span>
+          {catalogMeta && (
+            <span
+              className={`w-5 h-5 rounded flex items-center justify-center ${catalogMeta.accentBg} ${catalogMeta.accentText}`}
+            >
+              {catalogMeta.icon}
+            </span>
+          )}
+          <span>
+            {catalogMeta
+              ? isEn
+                ? catalogMeta.titleEn
+                : catalogMeta.titleTr
+              : action.type}
+          </span>
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -577,9 +694,17 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
           </button>
           <button
             type="button"
+            onClick={onDuplicate}
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            title={isEn ? 'Duplicate step' : 'Adımı çoğalt'}
+          >
+            <Copy size={12} />
+          </button>
+          <button
+            type="button"
             onClick={onRemove}
             className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
-            title={isEn ? 'Remove action' : 'Aksiyonu kaldır'}
+            title={isEn ? 'Remove step' : 'Adımı kaldır'}
           >
             <Trash2 size={12} />
           </button>
@@ -591,7 +716,6 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
         {(action.type === 'delete-base-records' ||
           action.type === 'update-base-property') && (
           <>
-            {/* Base Multi-select */}
             <div>
               <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
                 {isEn ? 'Target Bases' : "Hedef Base'ler"}
@@ -634,7 +758,6 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
               )}
             </div>
 
-            {/* Property + Operator + Value */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
@@ -744,7 +867,6 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 </div>
               )}
 
-            {/* Update target fields */}
             {action.type === 'update-base-property' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--vsc-border)]/70">
                 <div>
@@ -791,7 +913,6 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
               </div>
             )}
 
-            {/* Live Match Preview */}
             <div className="flex items-center justify-between text-[11px] pt-1">
               <span className="text-[var(--text-muted)]">
                 {action.baseIds.length === 0
@@ -970,7 +1091,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  {isEn ? 'Folder (optional)' : 'Klasör (isteğe bağlı)'}
+                  {isEn ? 'Target Folder' : 'Hedef Klasör'}
                 </label>
                 <select
                   value={action.folderOverride || ''}
@@ -980,6 +1101,11 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   <option value="">
                     {isEn ? "Template's default folder" : 'Template varsayılanı'}
                   </option>
+                  {hasPrevFolderStep && (
+                    <option value={PREV_FOLDER_TOKEN}>
+                      ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                    </option>
+                  )}
                   {folders.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -999,6 +1125,67 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 {isEn ? 'Open created note in tab' : 'Oluşturulan notu sekmede aç'}
               </span>
             </label>
+          </div>
+        )}
+
+        {action.type === 'open-base' && (
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+              {isEn ? 'Base to Open' : 'Açılacak Base'}
+            </label>
+            <select
+              value={action.baseId}
+              onChange={(e) => onChange({ baseId: e.target.value })}
+              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+            >
+              <option value="">
+                {isEn ? 'Select a Base...' : 'Bir Base seç...'}
+              </option>
+              {bases.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {action.type === 'open-note' && (
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+              {isEn ? 'Note to Open' : 'Açılacak Not'}
+            </label>
+            <select
+              value={action.noteId}
+              onChange={(e) => onChange({ noteId: e.target.value })}
+              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+            >
+              <option value="">
+                {isEn ? 'Select a Note...' : 'Bir Not seç...'}
+              </option>
+              {notes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.folder ? `${n.folder}/${n.title}` : n.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {action.type === 'show-toast' && (
+          <div>
+            <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+              {isEn ? 'Notification Message' : 'Bildirim Mesajı'}
+            </label>
+            <input
+              type="text"
+              value={action.message}
+              onChange={(e) => onChange({ message: e.target.value })}
+              placeholder={
+                isEn ? 'e.g. Sprint setup complete!' : 'örn. Sprint kurulumu hazır!'
+              }
+              className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+            />
           </div>
         )}
       </div>

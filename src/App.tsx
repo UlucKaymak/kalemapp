@@ -124,6 +124,7 @@ import {
   createActionId,
   findMatchingNotesInBases,
   loadActionButtons,
+  PREV_FOLDER_TOKEN,
   resolveFolderNameTemplate,
   saveActionButtons,
   type ActionButtonConfig,
@@ -3239,6 +3240,8 @@ export const App: React.FC = () => {
       let updatedCount = 0;
       let createdFoldersCount = 0;
       let createdNotesCount = 0;
+      let lastCreatedFolder: string | undefined;
+      let customToastMessage: string | undefined;
       let currentNotes = vaultRef.current.notes;
       const currentBases = vaultRef.current.databases;
 
@@ -3289,6 +3292,7 @@ export const App: React.FC = () => {
             const targetFolder = action.parentFolder
               ? `${action.parentFolder}/${resolvedName}`
               : resolvedName;
+            lastCreatedFolder = targetFolder;
 
             for (const tplId of action.templateIds) {
               const tpl = templateSettings.templates.find((t) => t.id === tplId);
@@ -3331,10 +3335,20 @@ export const App: React.FC = () => {
             currentNotes = refreshed.notes;
           } else if (action.type === 'create-note-from-template') {
             if (!action.templateId) continue;
+            const resolvedFolder =
+              action.folderOverride === PREV_FOLDER_TOKEN
+                ? lastCreatedFolder
+                : action.folderOverride || undefined;
             await handleCreateNoteFromTemplate(action.templateId, {
-              folderOverride: action.folderOverride || undefined,
+              folderOverride: resolvedFolder,
             });
             createdNotesCount += 1;
+          } else if (action.type === 'open-base') {
+            if (action.baseId) openDatabase(action.baseId);
+          } else if (action.type === 'open-note') {
+            if (action.noteId) openNote(action.noteId);
+          } else if (action.type === 'show-toast') {
+            if (action.message?.trim()) customToastMessage = action.message.trim();
           }
         }
 
@@ -3364,11 +3378,13 @@ export const App: React.FC = () => {
           );
         }
         showShortcutToast(
-          parts.length > 0
-            ? `${button.name}: ${parts.join(', ')}`
-            : locale === 'en'
-              ? `${button.name}: completed`
-              : `${button.name}: tamamlandı`
+          customToastMessage
+            ? customToastMessage
+            : parts.length > 0
+              ? `${button.name}: ${parts.join(', ')}`
+              : locale === 'en'
+                ? `${button.name}: completed`
+                : `${button.name}: tamamlandı`
         );
       } catch (err) {
         console.error('Action button execution failed:', err);
@@ -3390,6 +3406,8 @@ export const App: React.FC = () => {
       handleDeleteNote,
       handleUpdateRecordFrontmatter,
       handleCreateNoteFromTemplate,
+      openDatabase,
+      openNote,
       openTabInGroup,
       showShortcutToast,
     ]
