@@ -2729,6 +2729,10 @@ export const App: React.FC = () => {
             void openCanvas(result.firstOpenedTarget.id);
           } else if (result.firstOpenedTarget.kind === 'base') {
             openDatabase(result.firstOpenedTarget.id);
+          } else if (result.firstOpenedTarget.kind === 'file') {
+            const filePath = result.firstOpenedTarget.id;
+            const fileName = filePath.split('/').pop() || filePath;
+            openFile({ path: filePath, name: fileName });
           }
         }
 
@@ -5123,6 +5127,7 @@ export const App: React.FC = () => {
       onCreateBase: handleCreateBaseInline,
       resolveAssetUrl: (rel: string) => client.resolveAssetUrl(rel),
       openAsset: (rel: string) => client.openAsset(rel),
+      openFile: (file: { path: string; name: string }) => openFile(file),
       pickAssetFile: (opts?: { kind?: 'image' | 'media' | 'pdf' | 'any' }) =>
         client.pickAssetFile(opts),
       fetchLinkPreview: (url: string) =>

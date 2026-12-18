@@ -16,6 +16,7 @@ import {
   type VaultFileKind,
 } from '@shared/fileKinds';
 import { RawSourceEditor } from '@/components/common/RawSourceEditor';
+import { PdfReader } from '@/components/pdf/PdfReader';
 import { useI18n } from '@/lib/i18n';
 
 interface FileViewerProps {
@@ -181,24 +182,24 @@ export const FileViewer: React.FC<FileViewerProps> = ({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {onOpenExternal && (
           <button
             type="button"
             onClick={() => void onOpenExternal(filePath)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            className="p-1.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            title={isEn ? 'Open Externally' : 'Harici Aç'}
           >
-            <ExternalLink size={12} />
-            <span>{isEn ? 'Open Externally' : 'Harici Aç'}</span>
+            <ExternalLink size={13.5} />
           </button>
         )}
         <button
           type="button"
           onClick={() => void onRevealInFileManager(filePath)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+          className="p-1.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+          title={revealInFmLabel}
         >
-          <FolderOpen size={12} />
-          <span>{revealInFmLabel}</span>
+          <FolderOpen size={13.5} />
         </button>
       </div>
     </div>
@@ -241,10 +242,10 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     return (
       <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
         {headerBar}
-        <iframe
-          src={assetUrl}
+        <PdfReader
+          url={assetUrl}
           title={fileName}
-          className="flex-1 w-full h-full border-0 bg-white"
+          onOpenExternal={onOpenExternal ? () => void onOpenExternal(filePath) : undefined}
         />
       </div>
     );

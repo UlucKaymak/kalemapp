@@ -2109,7 +2109,8 @@ function installProductionCSP() {
     "media-src 'self' data: blob: kalem-asset: terracota-asset: https:",
     "frame-src 'self' blob: kalem-asset: terracota-asset: https:",
     "object-src 'self' blob: kalem-asset: terracota-asset:",
-    "connect-src 'self' https: wss:",
+    "connect-src 'self' data: blob: kalem-asset: terracota-asset: https: wss:",
+    "worker-src 'self' blob:",
     "base-uri 'self'",
     "frame-ancestors 'none'",
   ].join('; ');
@@ -2932,6 +2933,17 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   ipcMain.handle('file:read-text', async (_event, relativePath: string) => {
     return readVaultTextFile(activeVaultPath, relativePath);
+  });
+
+  ipcMain.handle('file:read-binary', async (_event, relativePath: string) => {
+    try {
+      if (!activeVaultPath || !relativePath) return null;
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, relativePath);
+      const buf = await fs.readFile(absPath);
+      return new Uint8Array(buf);
+    } catch {
+      return null;
+    }
   });
 
   ipcMain.handle(
@@ -5249,16 +5261,36 @@ if (!gotSingleInstanceLock) {
       })
     );
 
-    const handleAssetProtocol = (request: Request) => {
+    const handleAssetProtocol = async (request: Request) => {
+      const corsHeaders: Record<string, string> = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': 'Range, Content-Type',
+        'Access-Control-Expose-Headers':
+          'Accept-Ranges, Content-Length, Content-Range',
+      };
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
       try {
         const url = new URL(request.url);
         const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
         const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
-        return net.fetch(pathToFileURL(absPath).toString(), {
-          headers: request.headers,
+        const range = request.headers.get('range');
+        const upstream = await net.fetch(pathToFileURL(absPath).toString(), {
+          headers: range ? { range } : undefined,
+        });
+        const headers = new Headers(upstream.headers);
+        for (const [k, v] of Object.entries(corsHeaders)) {
+          headers.set(k, v);
+        }
+        return new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers,
         });
       } catch {
-        return new Response('Not found', { status: 404 });
+        return new Response('Not found', { status: 404, headers: corsHeaders });
       }
     };
     protocol.handle('kalem-asset', handleAssetProtocol);

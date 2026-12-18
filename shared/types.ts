@@ -1171,7 +1171,7 @@ export interface ExternalImportResult {
   importedAssets: string[];
   skippedCount: number;
   firstOpenedTarget?: {
-    kind: 'note' | 'canvas' | 'base';
+    kind: 'note' | 'canvas' | 'base' | 'file';
     id: string;
   };
 }
@@ -1255,6 +1255,7 @@ export interface KalemAPI {
   readTextFile?: (
     relativePath: string
   ) => Promise<{ content: string; size: number; updatedAt: number } | null>;
+  readBinaryFile?: (relativePath: string) => Promise<Uint8Array | null>;
   writeTextFile?: (relativePath: string, content: string) => Promise<boolean>;
   renameVaultFile?: (
     relativePath: string,

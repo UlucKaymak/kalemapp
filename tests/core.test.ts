@@ -2882,13 +2882,23 @@ describe('Base & Property Option Rename Propagation', () => {
       expect(multiRes.importedNotes).toContain('Inbox/Meeting Notes.md');
       expect(multiRes.importedCanvases).toEqual(['Inbox/Flow.canvas']);
       expect(multiRes.importedAssets.length).toBe(2);
-      expect(multiRes.importedNotes).toContain('Inbox/Brochure.md');
+      expect(multiRes.importedAssets).toContain('Inbox/Brochure.pdf');
+      expect(multiRes.importedNotes).not.toContain('Inbox/Brochure.md');
       expect(multiRes.importedNotes).toContain('Inbox/Logo.md');
 
-      const pdfWrapper = await fs.readFile(path.join(vaultDir, 'Inbox/Brochure.md'), 'utf8');
-      expect(pdfWrapper).toMatch(/^\[pdf: Brochure\.pdf\]\(_assets\/.+\.pdf\)\n$/);
+      const importedPdfBytes = await fs.readFile(path.join(vaultDir, 'Inbox/Brochure.pdf'), 'utf8');
+      expect(importedPdfBytes).toBe('%PDF-1.4 fake pdf');
       const pngWrapper = await fs.readFile(path.join(vaultDir, 'Inbox/Logo.md'), 'utf8');
       expect(pngWrapper).toMatch(/^!\[Logo\]\(_assets\/.+\.png\)\n$/);
+
+      // Single standalone PDF sets firstOpenedTarget to kind: 'file' without a .md wrapper
+      const singlePdfRes = await importExternalPaths(vaultDir, [pdfFile], '');
+      expect(singlePdfRes.importedNotes).toEqual([]);
+      expect(singlePdfRes.importedAssets).toEqual(['Brochure.pdf']);
+      expect(singlePdfRes.firstOpenedTarget).toEqual({
+        kind: 'file',
+        id: 'Brochure.pdf',
+      });
 
       // 2. Recursive folder import with referenced images (Markdown + Vault embed), unreferenced PDF, empty subfolder, and .DS_Store
       const folderRoot = path.join(extDir, 'KnowledgeBase');

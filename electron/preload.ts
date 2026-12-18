@@ -56,6 +56,8 @@ const api: KalemAPI = {
     ipcRenderer.invoke('fs:reveal', relativePath),
   readTextFile: (relativePath) =>
     ipcRenderer.invoke('file:read-text', relativePath),
+  readBinaryFile: (relativePath) =>
+    ipcRenderer.invoke('file:read-binary', relativePath),
   writeTextFile: (relativePath, content) =>
     ipcRenderer.invoke('file:write-text', relativePath, content),
   renameVaultFile: (relativePath, newName) =>

@@ -1938,7 +1938,21 @@ export async function importExternalPaths(
       return;
     }
 
-    // Any other file (image, PDF, video, audio, document, archive, etc.)
+    if (ext === '.pdf') {
+      const buffer = await fs.readFile(srcAbs);
+      const pdfRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        destRelDir,
+        stem,
+        '.pdf',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, pdfRel), buffer);
+      result.importedAssets.push(pdfRel);
+      return;
+    }
+
+    // Any other file (image, video, audio, document, archive, etc.)
     const buffer = await fs.readFile(srcAbs);
     const saved = await saveImportedAssetBuffer(
       vaultPath,
@@ -2368,27 +2382,36 @@ export async function importExternalPaths(
   }
 
   // Auto-open target when a single standalone file was imported
-  if (
-    result.importedFolders.length === 0 &&
-    result.importedNotes.length +
+  if (result.importedFolders.length === 0) {
+    const structuredCount =
+      result.importedNotes.length +
       result.importedCanvases.length +
-      result.importedBases.length ===
-      1
-  ) {
-    if (result.importedNotes.length === 1) {
+      result.importedBases.length;
+    if (structuredCount === 1) {
+      if (result.importedNotes.length === 1) {
+        result.firstOpenedTarget = {
+          kind: 'note',
+          id: result.importedNotes[0],
+        };
+      } else if (result.importedCanvases.length === 1) {
+        result.firstOpenedTarget = {
+          kind: 'canvas',
+          id: result.importedCanvases[0],
+        };
+      } else if (result.importedBases.length === 1) {
+        result.firstOpenedTarget = {
+          kind: 'base',
+          id: result.importedBases[0],
+        };
+      }
+    } else if (
+      structuredCount === 0 &&
+      result.importedAssets.length === 1 &&
+      result.importedAssets[0].toLowerCase().endsWith('.pdf')
+    ) {
       result.firstOpenedTarget = {
-        kind: 'note',
-        id: result.importedNotes[0],
-      };
-    } else if (result.importedCanvases.length === 1) {
-      result.firstOpenedTarget = {
-        kind: 'canvas',
-        id: result.importedCanvases[0],
-      };
-    } else if (result.importedBases.length === 1) {
-      result.firstOpenedTarget = {
-        kind: 'base',
-        id: result.importedBases[0],
+        kind: 'file',
+        id: result.importedAssets[0],
       };
     }
   }
