@@ -60,8 +60,10 @@ export interface CreateNoteFromTemplateAction {
   id: string;
   type: 'create-note-from-template';
   templateId: string;
-  /** Use '__prev_folder__' to place the note inside the folder created by a previous step. */
+  /** Use '__prev_folder__' or '{{prev.folder}}' to place the note inside the folder created by a previous step. */
   folderOverride?: string;
+  /** Optional title override supporting {{prev.*}} and {{stepN.*}} variables. */
+  titleOverride?: string;
   openInTab?: boolean;
 }
 
@@ -84,6 +86,112 @@ export interface ShowToastAction {
 }
 
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
+export const PREV_NOTE_TOKEN = '__prev_note__';
+
+export interface StepOutputValues {
+  folder?: string;
+  noteId?: string;
+  noteTitle?: string;
+  baseName?: string;
+  count?: number;
+}
+
+export interface PipelineContext {
+  prev: StepOutputValues;
+  steps: Record<number, StepOutputValues>;
+}
+
+export function createEmptyPipelineContext(): PipelineContext {
+  return { prev: {}, steps: {} };
+}
+
+export function recordStepOutput(
+  ctx: PipelineContext,
+  stepIndexOneBased: number,
+  output: StepOutputValues
+): void {
+  ctx.steps[stepIndexOneBased] = output;
+  ctx.prev = {
+    ...ctx.prev,
+    ...Object.fromEntries(
+      Object.entries(output).filter(([, v]) => v !== undefined && v !== '')
+    ),
+  };
+}
+
+/**
+ * Resolves {{prev.folder}}, {{prev.count}}, {{prev.noteTitle}}, {{prev.noteId}},
+ * {{prev.baseName}}, and {{step1.folder}} style tokens from the pipeline context.
+ */
+export function resolveActionParams(
+  raw: string | undefined,
+  ctx: PipelineContext
+): string {
+  if (!raw) return '';
+  return raw.replace(
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count)\s*\}\}/gi,
+    (_match, scope: string, stepNumStr: string | undefined, field: string) => {
+      const source: StepOutputValues | undefined =
+        scope.toLowerCase() === 'prev'
+          ? ctx.prev
+          : ctx.steps[Number(stepNumStr)];
+      if (!source) return '';
+      const key = Object.keys(source).find(
+        (k) => k.toLowerCase() === field.toLowerCase()
+      ) as keyof StepOutputValues | undefined;
+      if (!key) return '';
+      const val = source[key];
+      return val === undefined || val === null ? '' : String(val);
+    }
+  );
+}
+
+export interface AvailablePipelineVar {
+  token: string;
+  label: string;
+}
+
+export function getAvailableOutputVars(
+  previousActions: ButtonAction[],
+  locale: ResolvedLocale
+): AvailablePipelineVar[] {
+  const isEn = locale === 'en';
+  const vars: AvailablePipelineVar[] = [];
+  const seen = new Set<string>();
+  const add = (token: string, label: string) => {
+    if (seen.has(token)) return;
+    seen.add(token);
+    vars.push({ token, label });
+  };
+
+  previousActions.forEach((act, idx) => {
+    const stepNum = idx + 1;
+    if (act.type === 'create-folder-with-templates') {
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.folder}}`, isEn ? `Step ${stepNum} folder` : `${stepNum}. adım klasör`);
+      add('{{prev.count}}', isEn ? 'Created count' : 'Oluşturulan sayısı');
+      if (act.templateIds.length > 0) {
+        add('{{prev.noteTitle}}', isEn ? 'Last note title' : 'Son not başlığı');
+      }
+    } else if (act.type === 'create-note-from-template') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.noteTitle}}`, isEn ? `Step ${stepNum} note` : `${stepNum}. adım notu`);
+    } else if (act.type === 'delete-base-records') {
+      add('{{prev.count}}', isEn ? 'Deleted count' : 'Silinen dosya sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+    } else if (act.type === 'update-base-property') {
+      add('{{prev.count}}', isEn ? 'Updated count' : 'Güncellenen sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+    } else if (act.type === 'open-base') {
+      add('{{prev.baseName}}', isEn ? 'Previous Base name' : 'Önceki Base adı');
+    } else if (act.type === 'open-note') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+    }
+  });
+
+  return vars;
+}
 
 export type ButtonAction =
   | DeleteBaseRecordsAction

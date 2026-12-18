@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { BaseConfig, NoteSummary } from '@shared/types';
 import {
   collectPropertiesFromBases,
+  createEmptyPipelineContext,
   findMatchingNotesInBases,
+  getAvailableOutputVars,
   noteMatchesPropertyRule,
+  recordStepOutput,
+  resolveActionParams,
   resolveFolderNameTemplate,
   sanitizeActionButton,
 } from '@/lib/actionButtons';
@@ -158,5 +162,51 @@ describe('actionButtons', () => {
     expect(btn.icon).toBe('⚡');
     expect(btn.confirmBeforeRun).toBe(true);
     expect(btn.actions).toEqual([]);
+  });
+
+  it('records and resolves pipeline parameters across steps', () => {
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, { count: 4 });
+    recordStepOutput(ctx, 2, {
+      folder: 'Sprints/Sprint 12',
+      noteId: 'Sprints/Sprint 12/Plan.md',
+      noteTitle: 'Plan',
+    });
+
+    expect(
+      resolveActionParams(
+        '{{step1.count}} silindi, {{prev.folder}} içine {{prev.noteTitle}} açıldı',
+        ctx
+      )
+    ).toBe('4 silindi, Sprints/Sprint 12 içine Plan açıldı');
+  });
+
+  it('exposes available output variables from previous steps', () => {
+    const vars = getAvailableOutputVars(
+      [
+        {
+          id: 'a1',
+          type: 'delete-base-records',
+          baseIds: ['b1'],
+          propertyKey: 'status',
+          operator: 'equals',
+          value: 'Done',
+        },
+        {
+          id: 'a2',
+          type: 'create-folder-with-templates',
+          parentFolder: '',
+          folderName: 'Sprint {{date}}',
+          templateIds: ['t1'],
+        },
+      ],
+      'tr'
+    );
+
+    const tokens = vars.map((v) => v.token);
+    expect(tokens).toContain('{{step1.count}}');
+    expect(tokens).toContain('{{prev.folder}}');
+    expect(tokens).toContain('{{step2.folder}}');
+    expect(tokens).toContain('{{prev.noteTitle}}');
   });
 });

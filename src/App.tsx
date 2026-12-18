@@ -122,9 +122,13 @@ import { ButtonEditorModal } from '@/components/buttons/ButtonEditorModal';
 import { ButtonRunModal } from '@/components/buttons/ButtonRunModal';
 import {
   createActionId,
+  createEmptyPipelineContext,
   findMatchingNotesInBases,
   loadActionButtons,
   PREV_FOLDER_TOKEN,
+  PREV_NOTE_TOKEN,
+  recordStepOutput,
+  resolveActionParams,
   resolveFolderNameTemplate,
   saveActionButtons,
   type ActionButtonConfig,
@@ -3240,59 +3244,81 @@ export const App: React.FC = () => {
       let updatedCount = 0;
       let createdFoldersCount = 0;
       let createdNotesCount = 0;
-      let lastCreatedFolder: string | undefined;
+      const pipelineCtx = createEmptyPipelineContext();
       let customToastMessage: string | undefined;
       let currentNotes = vaultRef.current.notes;
       const currentBases = vaultRef.current.databases;
 
       try {
-        for (const action of button.actions) {
+        for (let stepIdx = 0; stepIdx < button.actions.length; stepIdx++) {
+          const action = button.actions[stepIdx];
+          const stepNum = stepIdx + 1;
+
           if (action.type === 'delete-base-records') {
+            const resolvedValue = resolveActionParams(action.value, pipelineCtx);
             const matched = findMatchingNotesInBases(
               currentBases,
               currentNotes,
               action.baseIds,
               action.propertyKey,
               action.operator,
-              action.value
+              resolvedValue
             );
             for (const note of matched) {
               await handleDeleteNote(note.id);
               deletedCount += 1;
             }
+            recordStepOutput(pipelineCtx, stepNum, {
+              count: matched.length,
+            });
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
           } else if (action.type === 'update-base-property') {
+            const resolvedFilterVal = resolveActionParams(action.value, pipelineCtx);
+            const resolvedTargetVal = resolveActionParams(
+              action.targetValue,
+              pipelineCtx
+            );
             const matched = findMatchingNotesInBases(
               currentBases,
               currentNotes,
               action.baseIds,
               action.propertyKey,
               action.operator,
-              action.value
+              resolvedFilterVal
             );
             for (const note of matched) {
               await handleUpdateRecordFrontmatter(note.id, {
-                [action.targetPropertyKey]: action.targetValue,
+                [action.targetPropertyKey]: resolvedTargetVal,
               });
               updatedCount += 1;
             }
+            recordStepOutput(pipelineCtx, stepNum, {
+              count: matched.length,
+            });
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
           } else if (action.type === 'create-folder-with-templates') {
-            const resolvedName = (
+            const resolvedParent =
+              action.parentFolder === PREV_FOLDER_TOKEN
+                ? pipelineCtx.prev.folder || ''
+                : resolveActionParams(action.parentFolder, pipelineCtx);
+            const rawFolderName =
               folderOverrides?.[action.id] ??
-              resolveFolderNameTemplate(action.folderName)
-            ).trim();
+              resolveActionParams(action.folderName, pipelineCtx);
+            const resolvedName = resolveFolderNameTemplate(rawFolderName).trim();
             if (!resolvedName) continue;
-            await client.createFolder(action.parentFolder || '', resolvedName);
+            await client.createFolder(resolvedParent, resolvedName);
             createdFoldersCount += 1;
-            const targetFolder = action.parentFolder
-              ? `${action.parentFolder}/${resolvedName}`
+            const targetFolder = resolvedParent
+              ? `${resolvedParent}/${resolvedName}`
               : resolvedName;
-            lastCreatedFolder = targetFolder;
+
+            let lastCreatedNoteId: string | undefined;
+            let lastCreatedNoteTitle: string | undefined;
+            let stepCreatedNotes = 0;
 
             for (const tplId of action.templateIds) {
               const tpl = templateSettings.templates.find((t) => t.id === tplId);
@@ -3314,6 +3340,9 @@ export const App: React.FC = () => {
                 content: rendered.content,
               });
               createdNotesCount += 1;
+              stepCreatedNotes += 1;
+              lastCreatedNoteId = created.id;
+              lastCreatedNoteTitle = created.title;
               setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
               if (action.openCreatedNotes !== false) {
                 const targetGroup = isSplitOpenRef.current
@@ -3330,6 +3359,12 @@ export const App: React.FC = () => {
                 );
               }
             }
+            recordStepOutput(pipelineCtx, stepNum, {
+              folder: targetFolder,
+              noteId: lastCreatedNoteId,
+              noteTitle: lastCreatedNoteTitle,
+              count: stepCreatedNotes,
+            });
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
@@ -3337,18 +3372,55 @@ export const App: React.FC = () => {
             if (!action.templateId) continue;
             const resolvedFolder =
               action.folderOverride === PREV_FOLDER_TOKEN
-                ? lastCreatedFolder
-                : action.folderOverride || undefined;
+                ? pipelineCtx.prev.folder
+                : resolveActionParams(action.folderOverride, pipelineCtx) || undefined;
+            const resolvedTitle =
+              resolveActionParams(action.titleOverride, pipelineCtx).trim() || undefined;
+            const tpl = templateSettings.templates.find(
+              (t) => t.id === action.templateId
+            );
             await handleCreateNoteFromTemplate(action.templateId, {
               folderOverride: resolvedFolder,
+              titleOverride: resolvedTitle,
             });
             createdNotesCount += 1;
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+            const newest = refreshed.notes.find(
+              (n) =>
+                (!resolvedFolder || n.folder === resolvedFolder) &&
+                (!resolvedTitle || n.title === resolvedTitle)
+            );
+            recordStepOutput(pipelineCtx, stepNum, {
+              folder: resolvedFolder ?? newest?.folder,
+              noteId: newest?.id,
+              noteTitle: resolvedTitle ?? newest?.title ?? tpl?.name,
+              count: 1,
+            });
           } else if (action.type === 'open-base') {
-            if (action.baseId) openDatabase(action.baseId);
+            if (action.baseId) {
+              openDatabase(action.baseId);
+              const b = currentBases.find((item) => item.id === action.baseId);
+              recordStepOutput(pipelineCtx, stepNum, { baseName: b?.name });
+            }
           } else if (action.type === 'open-note') {
-            if (action.noteId) openNote(action.noteId);
+            const targetNoteId =
+              action.noteId === PREV_NOTE_TOKEN
+                ? pipelineCtx.prev.noteId
+                : action.noteId;
+            if (targetNoteId) {
+              openNote(targetNoteId);
+              const n = currentNotes.find((item) => item.id === targetNoteId);
+              recordStepOutput(pipelineCtx, stepNum, {
+                noteId: targetNoteId,
+                noteTitle: n?.title,
+                folder: n?.folder,
+              });
+            }
           } else if (action.type === 'show-toast') {
-            if (action.message?.trim()) customToastMessage = action.message.trim();
+            const msg = resolveActionParams(action.message, pipelineCtx).trim();
+            if (msg) customToastMessage = msg;
           }
         }
 

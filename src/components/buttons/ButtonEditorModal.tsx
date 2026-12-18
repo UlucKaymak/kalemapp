@@ -14,8 +14,10 @@ import {
   createActionId,
   createDefaultAction,
   findMatchingNotesInBases,
+  getAvailableOutputVars,
   getButtonColorHex,
   PREV_FOLDER_TOKEN,
+  PREV_NOTE_TOKEN,
   type ActionButtonConfig,
   type BasePropertyOperator,
   type ButtonAction,
@@ -478,9 +480,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                     index={idx}
                     total={actions.length}
                     action={action}
-                    hasPrevFolderStep={actions
-                      .slice(0, idx)
-                      .some((a) => a.type === 'create-folder-with-templates')}
+                    previousActions={actions.slice(0, idx)}
                     bases={bases}
                     notes={sortedNotes}
                     folders={sortedFolders}
@@ -590,7 +590,7 @@ interface ActionCardEditorProps {
   index: number;
   total: number;
   action: ButtonAction;
-  hasPrevFolderStep: boolean;
+  previousActions: ButtonAction[];
   bases: BaseConfig[];
   notes: NoteSummary[];
   folders: string[];
@@ -606,7 +606,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
   index,
   total,
   action,
-  hasPrevFolderStep,
+  previousActions,
   bases,
   notes,
   folders,
@@ -619,6 +619,47 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
 }) => {
   const isEn = locale === 'en';
   const catalogMeta = ACTION_CATALOG.find((c) => c.type === action.type);
+
+  const availableVars = useMemo(
+    () => getAvailableOutputVars(previousActions, locale),
+    [previousActions, locale]
+  );
+
+  const hasPrevFolderStep = previousActions.some(
+    (a) =>
+      a.type === 'create-folder-with-templates' ||
+      a.type === 'create-note-from-template'
+  );
+  const hasPrevNoteStep = previousActions.some(
+    (a) =>
+      a.type === 'create-folder-with-templates' ||
+      a.type === 'create-note-from-template' ||
+      a.type === 'open-note'
+  );
+
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  const insertVariableToken = (token: string) => {
+    const field =
+      focusedField ??
+      (action.type === 'show-toast'
+        ? 'message'
+        : action.type === 'create-folder-with-templates'
+          ? 'folderName'
+          : action.type === 'create-note-from-template'
+            ? 'titleOverride'
+            : action.type === 'update-base-property'
+              ? 'targetValue'
+              : action.type === 'delete-base-records'
+                ? 'value'
+                : null);
+    if (!field) return;
+    const current = String(
+      (action as unknown as Record<string, unknown>)[field] ?? ''
+    );
+    const nextVal = current ? `${current} ${token}` : token;
+    onChange({ [field]: nextVal } as Partial<ButtonAction>);
+  };
 
   const isBaseAction =
     action.type === 'delete-base-records' ||
@@ -826,6 +867,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   <input
                     type="text"
                     value={action.value}
+                    onFocus={() => setFocusedField('value')}
                     onChange={(e) => onChange({ value: e.target.value })}
                     placeholder={isEn ? 'e.g. Done' : 'örn. Tamamlandı'}
                     list={`prop-opts-${action.id}`}
@@ -905,6 +947,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   <input
                     type="text"
                     value={action.targetValue}
+                    onFocus={() => setFocusedField('targetValue')}
                     onChange={(e) => onChange({ targetValue: e.target.value })}
                     placeholder={isEn ? 'e.g. Archived' : 'örn. Arşiv'}
                     className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
@@ -942,6 +985,11 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                   <option value="">
                     {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
                   </option>
+                  {hasPrevFolderStep && (
+                    <option value={PREV_FOLDER_TOKEN}>
+                      ⚡ {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                    </option>
+                  )}
                   {folders.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -957,6 +1005,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 <input
                   type="text"
                   value={action.folderName}
+                  onFocus={() => setFocusedField('folderName')}
                   onChange={(e) => onChange({ folderName: e.target.value })}
                   placeholder="Sprint {{date}}"
                   className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
@@ -1032,7 +1081,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-4 pt-1">
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={Boolean(action.askFolderNameOnRun)}
@@ -1048,7 +1097,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 </span>
               </label>
 
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={action.openCreatedNotes !== false}
@@ -1114,6 +1163,23 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
                 </select>
               </div>
             </div>
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Note Title Override (optional)' : 'Not Başlığı (isteğe bağlı)'}
+              </label>
+              <input
+                type="text"
+                value={action.titleOverride || ''}
+                onFocus={() => setFocusedField('titleOverride')}
+                onChange={(e) => onChange({ titleOverride: e.target.value })}
+                placeholder={
+                  isEn
+                    ? 'Leave empty for template default, or use {{prev.folder}}'
+                    : 'Boşsa şablon başlığı kullanılır, veya {{prev.folder}} yaz'
+                }
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+              />
+            </div>
             <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1163,6 +1229,11 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
               <option value="">
                 {isEn ? 'Select a Note...' : 'Bir Not seç...'}
               </option>
+              {hasPrevNoteStep && (
+                <option value={PREV_NOTE_TOKEN}>
+                  ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                </option>
+              )}
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.folder ? `${n.folder}/${n.title}` : n.title}
@@ -1180,6 +1251,7 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
             <input
               type="text"
               value={action.message}
+              onFocus={() => setFocusedField('message')}
               onChange={(e) => onChange({ message: e.target.value })}
               placeholder={
                 isEn ? 'e.g. Sprint setup complete!' : 'örn. Sprint kurulumu hazır!'
@@ -1188,6 +1260,29 @@ const ActionCardEditor: React.FC<ActionCardEditorProps> = ({
             />
           </div>
         )}
+
+        {/* Magic Variables from Previous Steps */}
+        {availableVars.length > 0 &&
+          action.type !== 'open-base' && (
+            <div className="pt-2 border-t border-[var(--vsc-border)]/70 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-medium text-[var(--accent)] flex items-center gap-1">
+                <Zap size={10} />
+                {isEn ? 'From previous steps:' : 'Önceki adımlardan:'}
+              </span>
+              {availableVars.map((v) => (
+                <button
+                  key={v.token}
+                  type="button"
+                  onClick={() => insertVariableToken(v.token)}
+                  title={v.token}
+                  className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[10px] font-medium text-[var(--text-primary)] hover:brightness-110 cursor-pointer transition"
+                >
+                  {v.label}{' '}
+                  <span className="font-mono-code opacity-75">{v.token}</span>
+                </button>
+              ))}
+            </div>
+          )}
       </div>
     </div>
   );
