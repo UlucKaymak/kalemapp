@@ -890,87 +890,61 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         )}
 
       {/* Current Build & Commit Metadata Card */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           {isEn ? 'Current Build & Commit' : 'Mevcut Derleme & Commit'}
         </div>
-        <div className="space-y-1 text-[13px]">
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">Commit ID</span>
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                title={effectiveInfo?.commitHash || ''}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] font-mono text-[11.5px] text-[var(--text-primary)]"
-              >
-                <GitCommitHorizontal size={12} className="text-[var(--accent)]" />
-                <span>{effectiveInfo?.shortHash || '—'}</span>
-              </span>
-              {effectiveInfo?.commitHash && effectiveInfo.commitHash !== 'unknown' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={copyCommitHash}
-                    title={isEn ? 'Copy full commit SHA' : 'Tam commit SHA kopyala'}
-                    className="p-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    {copiedSha ? (
-                      <Check size={12} className="text-emerald-500" />
-                    ) : (
-                      <Copy size={12} />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenExternalUrl(commitUrl)}
-                    title={isEn ? 'View commit on GitHub' : "Commit'i GitHub'da görüntüle"}
-                    className="p-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <ExternalLink size={12} />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">
-              {isEn ? 'Version & Branch' : 'Sürüm & Dal (Branch)'}
+        <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/60 px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] flex items-center justify-center shrink-0">
+              <GitCommitHorizontal size={15} />
             </span>
-            <div className="flex items-center gap-2 font-mono text-[11.5px] text-[var(--text-primary)]">
-              <span>v{effectiveInfo?.version || '0.1.0'}</span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[11px] text-[var(--text-secondary)]">
-                <GitBranch size={11} />
-                <span>{effectiveInfo?.branch || 'main'}</span>
-              </span>
-              {effectiveInfo?.dirty && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10.5px] font-sans font-medium">
-                  {isEn ? 'modified' : 'değiştirildi'}
-                </span>
-              )}
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                Commit ID
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate font-mono">
+                {effectiveInfo?.commitHash && effectiveInfo.commitHash !== 'unknown'
+                  ? effectiveInfo.commitHash
+                  : isEn
+                    ? 'Active build commit'
+                    : 'Aktif derleme commit bilgisi'}
+              </div>
             </div>
           </div>
 
-          {effectiveInfo?.commitMessage && (
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-              <span className="text-[var(--text-muted)] shrink-0">
-                {isEn ? 'Last Commit' : 'Son Commit'}
-              </span>
-              <span className="text-[var(--text-secondary)] truncate text-right">
-                {effectiveInfo.commitMessage}
-              </span>
-            </div>
-          )}
-
-          {effectiveInfo?.commitDate && (
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-              <span className="text-[var(--text-muted)]">
-                {isEn ? 'Commit Date' : 'Commit Tarihi'}
-              </span>
-              <span className="text-[var(--text-secondary)]">
-                {formatShortDate(effectiveInfo.commitDate, locale)}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              title={effectiveInfo?.commitHash || ''}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)] font-mono text-xs font-semibold text-[var(--text-primary)]"
+            >
+              <span>{effectiveInfo?.shortHash || '—'}</span>
+            </span>
+            {effectiveInfo?.commitHash && effectiveInfo.commitHash !== 'unknown' && (
+              <>
+                <button
+                  type="button"
+                  onClick={copyCommitHash}
+                  title={isEn ? 'Copy full commit SHA' : 'Tam commit SHA kopyala'}
+                  className="p-1.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                >
+                  {copiedSha ? (
+                    <Check size={13} className="text-emerald-500" />
+                  ) : (
+                    <Copy size={13} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenExternalUrl(commitUrl)}
+                  title={isEn ? 'View commit on GitHub' : "Commit'i GitHub'da görüntüle"}
+                  className="p-1.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                >
+                  <ExternalLink size={13} />
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
