@@ -124,6 +124,7 @@ import {
   createActionId,
   createEmptyPipelineContext,
   findMatchingNotesInBases,
+  formatMemberMentions,
   loadActionButtons,
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
@@ -3436,6 +3437,78 @@ export const App: React.FC = () => {
             recordStepOutput(pipelineCtx, stepNum, { input: val });
           } else if (action.type === 'comment') {
             // Comment blocks are documentation-only and skipped at runtime.
+          } else if (action.type === 'mention-members') {
+            const targetId =
+              action.targetNoteId === PREV_NOTE_TOKEN
+                ? pipelineCtx.prev.noteId
+                : action.targetNoteId;
+            if (!targetId) continue;
+            const doc = await client.readNote(targetId);
+            if (!doc) continue;
+            const mentionsStr = formatMemberMentions(
+              vaultRef.current?.members || [],
+              action.includeAll,
+              action.memberHandles
+            );
+            const msg = resolveActionParams(action.message, pipelineCtx).trim();
+            const rawLine = [mentionsStr, msg].filter(Boolean).join(' ');
+            const formattedLine =
+              action.asTask !== false ? `- [ ] ${rawLine}` : rawLine;
+            const existing = doc.content || '';
+            const nextContent =
+              action.position === 'prepend'
+                ? existing.trim()
+                  ? `${formattedLine}\n\n${existing}`
+                  : formattedLine
+                : existing.trim()
+                  ? `${existing.trimEnd()}\n${formattedLine}`
+                  : formattedLine;
+            const saved = await client.writeNote(targetId, {
+              content: nextContent,
+              frontmatter: doc.frontmatter,
+            });
+            setLoadedNotes((prev) => ({ ...prev, [targetId]: saved }));
+            recordStepOutput(pipelineCtx, stepNum, {
+              noteId: targetId,
+              noteTitle: saved.title,
+              folder: saved.folder,
+            });
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+          } else if (action.type === 'append-to-note') {
+            const targetId =
+              action.targetNoteId === PREV_NOTE_TOKEN
+                ? pipelineCtx.prev.noteId
+                : action.targetNoteId;
+            if (!targetId) continue;
+            const doc = await client.readNote(targetId);
+            if (!doc) continue;
+            const text = resolveActionParams(action.content, pipelineCtx).trim();
+            if (!text) continue;
+            const formattedLine = action.asTask ? `- [ ] ${text}` : text;
+            const existing = doc.content || '';
+            const nextContent =
+              action.position === 'prepend'
+                ? existing.trim()
+                  ? `${formattedLine}\n\n${existing}`
+                  : formattedLine
+                : existing.trim()
+                  ? `${existing.trimEnd()}\n${formattedLine}`
+                  : formattedLine;
+            const saved = await client.writeNote(targetId, {
+              content: nextContent,
+              frontmatter: doc.frontmatter,
+            });
+            setLoadedNotes((prev) => ({ ...prev, [targetId]: saved }));
+            recordStepOutput(pipelineCtx, stepNum, {
+              noteId: targetId,
+              noteTitle: saved.title,
+              folder: saved.folder,
+            });
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
           }
         }
 
@@ -7312,6 +7385,7 @@ export const App: React.FC = () => {
           notes={vault.notes}
           folders={vaultFolderPaths}
           templates={templateSettings.templates}
+          members={vault.members}
           locale={locale}
           onSave={handleSaveActionButton}
           onClose={() => setButtonEditorModal(null)}

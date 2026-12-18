@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
+  MemberProfile,
   NoteSummary,
   ResolvedLocale,
 } from '@shared/types';
@@ -27,6 +28,7 @@ import {
   AlignLeft,
   ArrowDown,
   ArrowUp,
+  AtSign,
   Bell,
   Check,
   ChevronRight,
@@ -36,6 +38,7 @@ import {
   FileText,
   FolderPlus,
   Layers,
+  ListPlus,
   MessageSquarePlus,
   PencilLine,
   Search,
@@ -52,6 +55,7 @@ interface ButtonEditorModalProps {
   notes: NoteSummary[];
   folders: string[];
   templates: NoteTemplate[];
+  members?: MemberProfile[];
   locale: ResolvedLocale;
   onSave: (button: ActionButtonConfig) => void;
   onClose: () => void;
@@ -147,6 +151,26 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     icon: <FileText size={14} className="text-white" />,
   },
   {
+    type: 'mention-members',
+    category: 'templates',
+    titleTr: 'Üyeleri Mentionla (@all)',
+    titleEn: 'Mention Members (@all)',
+    descTr: 'Nota @all veya seçili üyelerle mention/görev ekle',
+    descEn: 'Add @all or member mentions/tasks to a note',
+    badgeBg: '#DB2777',
+    icon: <AtSign size={14} className="text-white" />,
+  },
+  {
+    type: 'append-to-note',
+    category: 'templates',
+    titleTr: 'Nota İçerik / Görev Ekle',
+    titleEn: 'Append to Note',
+    descTr: 'Seçili notun başına veya sonuna satır/görev ekle',
+    descEn: 'Append or prepend a line or task to a note',
+    badgeBg: '#0D9488',
+    icon: <ListPlus size={14} className="text-white" />,
+  },
+  {
     type: 'ask-input',
     category: 'scripting',
     titleTr: 'Kullanıcıdan Değer Sor',
@@ -185,6 +209,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   notes,
   folders,
   templates,
+  members = [],
   locale,
   onSave,
   onClose,
@@ -314,6 +339,32 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     } else if (type === 'open-note' && sortedNotes[0]) {
       (next as Extract<ButtonAction, { type: 'open-note' }>).noteId =
         sortedNotes[0].id;
+    } else if (type === 'mention-members') {
+      const prevHasNote = actions.some(
+        (a) =>
+          a.type === 'create-folder-with-templates' ||
+          a.type === 'create-note-from-template'
+      );
+      if (prevHasNote) {
+        (next as Extract<ButtonAction, { type: 'mention-members' }>).targetNoteId =
+          PREV_NOTE_TOKEN;
+      } else if (sortedNotes[0]) {
+        (next as Extract<ButtonAction, { type: 'mention-members' }>).targetNoteId =
+          sortedNotes[0].id;
+      }
+    } else if (type === 'append-to-note') {
+      const prevHasNote = actions.some(
+        (a) =>
+          a.type === 'create-folder-with-templates' ||
+          a.type === 'create-note-from-template'
+      );
+      if (prevHasNote) {
+        (next as Extract<ButtonAction, { type: 'append-to-note' }>).targetNoteId =
+          PREV_NOTE_TOKEN;
+      } else if (sortedNotes[0]) {
+        (next as Extract<ButtonAction, { type: 'append-to-note' }>).targetNoteId =
+          sortedNotes[0].id;
+      }
     }
     setActions((prev) => [...prev, next]);
     setExpandedIds((prev) => ({ ...prev, [next.id]: true }));
@@ -491,6 +542,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                       notes={sortedNotes}
                       folders={sortedFolders}
                       templates={templates}
+                      members={members}
                       locale={locale}
                       onToggleExpand={() => toggleExpand(action.id)}
                       onChange={(patch) => updateAction(idx, patch)}
@@ -589,6 +641,7 @@ interface ShortcutStepRowProps {
   notes: NoteSummary[];
   folders: string[];
   templates: NoteTemplate[];
+  members: MemberProfile[];
   locale: ResolvedLocale;
   onToggleExpand: () => void;
   onChange: (patch: Partial<ButtonAction>) => void;
@@ -607,6 +660,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   notes,
   folders,
   templates,
+  members,
   locale,
   onToggleExpand,
   onChange,
@@ -651,7 +705,11 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 ? 'targetValue'
                 : action.type === 'delete-base-records'
                   ? 'value'
-                  : null);
+                  : action.type === 'mention-members'
+                    ? 'message'
+                    : action.type === 'append-to-note'
+                      ? 'content'
+                      : null);
     if (!field) return;
     const current = String(
       (action as unknown as Record<string, unknown>)[field] ?? ''
@@ -856,6 +914,48 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
             </span>
           </span>
         );
+      case 'mention-members': {
+        const targetNote = notes.find((n) => n.id === action.targetNoteId);
+        return (
+          <span>
+            {isEn ? 'Mention' : 'Mentionla:'}
+            <span className={pillClass}>
+              {action.includeAll
+                ? '@all'
+                : `${action.memberHandles.length} ${isEn ? 'member(s)' : 'üye'}`}
+            </span>
+            {isEn ? 'in' : '→'}
+            <span className={pillClass}>
+              {action.targetNoteId === PREV_NOTE_TOKEN
+                ? isEn
+                  ? 'Previous Note'
+                  : 'Önceki Not'
+                : targetNote?.title || (isEn ? 'Select Note' : 'Not seç')}
+            </span>
+          </span>
+        );
+      }
+      case 'append-to-note': {
+        const targetNote = notes.find((n) => n.id === action.targetNoteId);
+        return (
+          <span>
+            {action.asTask
+              ? isEn
+                ? 'Add task to'
+                : 'Görev ekle:'
+              : isEn
+                ? 'Append to'
+                : 'Nota ekle:'}
+            <span className={pillClass}>
+              {action.targetNoteId === PREV_NOTE_TOKEN
+                ? isEn
+                  ? 'Previous Note'
+                  : 'Önceki Not'
+                : targetNote?.title || (isEn ? 'Select Note' : 'Not seç')}
+            </span>
+          </span>
+        );
+      }
     }
   };
 
@@ -1467,6 +1567,228 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 }
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               />
+            </div>
+          )}
+
+          {action.type === 'mention-members' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Target Note' : 'Hedef Not'}
+                  </label>
+                  <select
+                    value={action.targetNoteId}
+                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? 'Select a Note...' : 'Bir Not seç...'}
+                    </option>
+                    {hasPrevNoteStep && (
+                      <option value={PREV_NOTE_TOKEN}>
+                        ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                      </option>
+                    )}
+                    {notes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.folder ? `${n.folder}/${n.title}` : n.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Placement' : 'Konum'}
+                  </label>
+                  <select
+                    value={action.position || 'append'}
+                    onChange={(e) =>
+                      onChange({
+                        position: e.target.value as 'append' | 'prepend',
+                      })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="append">
+                      {isEn ? 'Append to bottom' : 'Notun sonuna ekle'}
+                    </option>
+                    <option value="prepend">
+                      {isEn ? 'Prepend to top' : 'Notun başına ekle'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                  {isEn ? 'Members to Mention' : 'Mentionlanacak Üyeler'}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ includeAll: !action.includeAll })}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition ${
+                      action.includeAll
+                        ? 'bg-pink-500/20 border-pink-400 text-pink-300'
+                        : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
+                    }`}
+                  >
+                    <AtSign size={11} />
+                    <span>
+                      @all ({isEn ? 'All active members' : 'Tüm aktif üyeler'})
+                    </span>
+                    {action.includeAll && <Check size={11} />}
+                  </button>
+
+                  {!action.includeAll &&
+                    members
+                      .filter((m) => m.status !== 'archived')
+                      .map((m) => {
+                        const selected = action.memberHandles.includes(m.handle);
+                        return (
+                          <button
+                            key={m.handle}
+                            type="button"
+                            onClick={() => {
+                              const next = selected
+                                ? action.memberHandles.filter(
+                                    (h) => h !== m.handle
+                                  )
+                                : [...action.memberHandles, m.handle];
+                              onChange({ memberHandles: next });
+                            }}
+                            className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1 cursor-pointer transition ${
+                              selected
+                                ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                                : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)] hover:border-[var(--vsc-border-strong)]'
+                            }`}
+                          >
+                            <span>@{m.name || m.handle}</span>
+                            {selected && <Check size={11} />}
+                          </button>
+                        );
+                      })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Mention Message' : 'Mention Mesajı'}
+                </label>
+                <input
+                  type="text"
+                  value={action.message}
+                  onFocus={() => setFocusedField('message')}
+                  onChange={(e) => onChange({ message: e.target.value })}
+                  placeholder={
+                    isEn
+                      ? 'e.g. Please review {{prev.folder}}'
+                      : 'örn. Lütfen {{prev.folder}} klasörünü inceleyin'
+                  }
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={action.asTask !== false}
+                  onChange={(e) => onChange({ asTask: e.target.checked })}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {isEn
+                    ? 'Insert as task checkbox (- [ ])'
+                    : 'Görev kutucuğu olarak ekle (- [ ])'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {action.type === 'append-to-note' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Target Note' : 'Hedef Not'}
+                  </label>
+                  <select
+                    value={action.targetNoteId}
+                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? 'Select a Note...' : 'Bir Not seç...'}
+                    </option>
+                    {hasPrevNoteStep && (
+                      <option value={PREV_NOTE_TOKEN}>
+                        ⚡ {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                      </option>
+                    )}
+                    {notes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.folder ? `${n.folder}/${n.title}` : n.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Placement' : 'Konum'}
+                  </label>
+                  <select
+                    value={action.position || 'append'}
+                    onChange={(e) =>
+                      onChange({
+                        position: e.target.value as 'append' | 'prepend',
+                      })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="append">
+                      {isEn ? 'Append to bottom' : 'Notun sonuna ekle'}
+                    </option>
+                    <option value="prepend">
+                      {isEn ? 'Prepend to top' : 'Notun başına ekle'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Content / Task Text' : 'Eklenecek İçerik / Görev'}
+                </label>
+                <textarea
+                  value={action.content}
+                  onFocus={() => setFocusedField('content')}
+                  onChange={(e) => onChange({ content: e.target.value })}
+                  rows={2}
+                  placeholder={
+                    isEn
+                      ? 'e.g. Review {{prev.folder}} ({{prev.count}} items cleaned)'
+                      : 'örn. {{prev.folder}} kontrolü ({{prev.count}} dosya temizlendi)'
+                  }
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] resize-y"
+                />
+              </div>
+
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(action.asTask)}
+                  onChange={(e) => onChange({ asTask: e.target.checked })}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {isEn
+                    ? 'Insert as task checkbox (- [ ])'
+                    : 'Görev kutucuğu olarak ekle (- [ ])'}
+                </span>
+              </label>
             </div>
           )}
 

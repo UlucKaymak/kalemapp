@@ -4,6 +4,7 @@ import {
   collectPropertiesFromBases,
   createEmptyPipelineContext,
   findMatchingNotesInBases,
+  formatMemberMentions,
   getAvailableOutputVars,
   noteMatchesPropertyRule,
   recordStepOutput,
@@ -208,5 +209,20 @@ describe('actionButtons', () => {
     expect(tokens).toContain('{{prev.folder}}');
     expect(tokens).toContain('{{step2.folder}}');
     expect(tokens).toContain('{{prev.noteTitle}}');
+  });
+
+  it('formats member mentions for @all and selected handles, excluding archived', () => {
+    const members = [
+      { handle: 'alice', name: 'Alice', status: 'active' as const },
+      { handle: 'bob', name: 'Bob', status: 'active' as const },
+      { handle: 'old', name: 'Old User', status: 'archived' as const },
+    ];
+
+    expect(formatMemberMentions(members, true, [])).toBe(
+      '@[Alice](member:alice) @[Bob](member:bob)'
+    );
+    expect(formatMemberMentions(members, false, ['bob', 'old'])).toBe(
+      '@[Bob](member:bob)'
+    );
   });
 });

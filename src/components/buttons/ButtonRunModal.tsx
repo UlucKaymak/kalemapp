@@ -10,11 +10,13 @@ import {
 } from '@/lib/actionButtons';
 import {
   AlertTriangle,
+  AtSign,
   Bell,
   Database,
   FilePlus,
   FileText,
   FolderPlus,
+  ListPlus,
   MessageSquarePlus,
   PencilLine,
   Play,
@@ -370,6 +372,46 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                     className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
                     autoFocus
                   />
+                </div>
+              );
+            }
+
+            if (action.type === 'mention-members') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-pink-500/30 bg-pink-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-pink-400">
+                    <AtSign size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.includeAll
+                        ? isEn
+                          ? 'Mention @all members'
+                          : 'Tüm üyeleri mentionla (@all)'
+                        : isEn
+                          ? `Mention ${action.memberHandles.length} member(s)`
+                          : `${action.memberHandles.length} üyeyi mentionla`}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'append-to-note') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-teal-500/30 bg-teal-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-teal-400">
+                    <ListPlus size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn ? 'Append to note' : 'Nota içerik ekle'}
+                    </span>
+                  </div>
                 </div>
               );
             }

@@ -4,6 +4,7 @@ import type {
   BaseOption,
   BasePropertyDef,
   FrontmatterValue,
+  MemberProfile,
   NoteSummary,
   ResolvedLocale,
 } from '@shared/types';
@@ -96,6 +97,27 @@ export interface CommentAction {
   id: string;
   type: 'comment';
   text: string;
+}
+
+export interface MentionMembersAction {
+  id: string;
+  type: 'mention-members';
+  /** Target note ID or PREV_NOTE_TOKEN ('__prev_note__'). */
+  targetNoteId: string;
+  includeAll: boolean;
+  memberHandles: string[];
+  message: string;
+  asTask?: boolean;
+  position?: 'append' | 'prepend';
+}
+
+export interface AppendToNoteAction {
+  id: string;
+  type: 'append-to-note';
+  targetNoteId: string;
+  content: string;
+  asTask?: boolean;
+  position?: 'append' | 'prepend';
 }
 
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
@@ -219,7 +241,9 @@ export type ButtonAction =
   | OpenNoteAction
   | ShowToastAction
   | AskInputAction
-  | CommentAction;
+  | CommentAction
+  | MentionMembersAction
+  | AppendToNoteAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -333,6 +357,26 @@ export function createDefaultAction(
         id: createActionId('cmt'),
         type: 'comment',
         text: '',
+      };
+    case 'mention-members':
+      return {
+        id: createActionId('mnt'),
+        type: 'mention-members',
+        targetNoteId: '',
+        includeAll: true,
+        memberHandles: [],
+        message: 'Lütfen kontrol edin',
+        asTask: true,
+        position: 'append',
+      };
+    case 'append-to-note':
+      return {
+        id: createActionId('app'),
+        type: 'append-to-note',
+        targetNoteId: '',
+        content: '',
+        asTask: false,
+        position: 'append',
       };
   }
 }
@@ -572,5 +616,32 @@ export function getActionSummaryLabel(
       return isEn ? 'Ask for input' : 'Değer sor';
     case 'comment':
       return isEn ? 'Comment' : 'Açıklama';
+    case 'mention-members':
+      return action.includeAll
+        ? isEn
+          ? 'Mention @all members'
+          : 'Tüm üyeleri mentionla (@all)'
+        : isEn
+          ? `Mention ${action.memberHandles.length} member(s)`
+          : `${action.memberHandles.length} üyeyi mentionla`;
+    case 'append-to-note':
+      return isEn ? 'Append to note' : 'Nota içerik ekle';
   }
+}
+
+export function formatMemberMentions(
+  members: Pick<MemberProfile, 'handle' | 'name' | 'status'>[],
+  includeAll: boolean,
+  selectedHandles: string[]
+): string {
+  const active = members.filter((m) => m.status !== 'archived');
+  const targets = includeAll
+    ? active
+    : active.filter((m) => selectedHandles.includes(m.handle));
+  if (targets.length === 0) {
+    return includeAll ? '@all' : selectedHandles.map((h) => `@${h}`).join(' ');
+  }
+  return targets
+    .map((m) => `@[${m.name || m.handle}](member:${m.handle})`)
+    .join(' ');
 }
