@@ -228,7 +228,6 @@ const PdfPageView: React.FC<PdfPageViewProps> = React.memo(
           const transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined;
           renderTask = pageProxy.render({
             canvasContext: ctx,
-            canvas,
             viewport,
             transform,
           });
@@ -364,7 +363,6 @@ const PdfThumbnailItem: React.FC<PdfThumbnailProps> = React.memo(
         if (!ctx) return;
         task = page.render({
           canvasContext: ctx,
-          canvas,
           viewport,
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
         });
