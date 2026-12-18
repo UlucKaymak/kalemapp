@@ -109,7 +109,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
       : []),
     { id: 'tags', label: t('activity.tags'), icon: Hash },
     { id: 'databases', label: t('activity.bases'), icon: Database },
-    { id: 'buttons', label: t('activity.buttons'), icon: Zap },
   ];
 
   return (
@@ -214,6 +213,23 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
           )}
           <Network size={20} strokeWidth={1.7} />
+        </button>
+
+        {/* Buttons (Shortcuts) Panel */}
+        <button
+          type="button"
+          onClick={() => onSelectPanel('buttons')}
+          title={t('activity.buttons')}
+          className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
+            sidebarOpen && activePanel === 'buttons'
+              ? 'text-[var(--text-primary)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {sidebarOpen && activePanel === 'buttons' && (
+            <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
+          )}
+          <Zap size={20} strokeWidth={1.7} />
         </button>
 
         {/* Team Members Quick Launch (Team Vaults only) */}
