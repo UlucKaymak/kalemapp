@@ -948,6 +948,7 @@ export const SideBar: React.FC<SideBarProps> = ({
             type: itemType,
             id: node.id,
             path: node.path,
+            name: node.name,
           };
           setDraggedItem(payload);
           e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(payload));

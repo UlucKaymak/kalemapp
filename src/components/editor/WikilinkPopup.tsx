@@ -18,6 +18,100 @@ import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useI18n } from '@/lib/i18n';
 import { PlusCircle, TableProperties } from 'lucide-react';
 
+export const TREE_DRAG_MIME = 'application/x-kalem-tree-item';
+
+export interface DroppedTreeItemPayload {
+  type: 'note' | 'base' | 'canvas' | 'file' | 'folder';
+  id: string;
+  path?: string;
+  name?: string;
+}
+
+/**
+ * Resolves TipTap WikilinkNode attributes for a file/note/base/canvas dragged
+ * from the left sidebar file browser into an editor.
+ */
+export function resolveTreeItemDropWikilinkAttrs(
+  payload: DroppedTreeItemPayload,
+  notes: NoteSummary[],
+  bases: BaseConfig[],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'folder' | 'path'>[] = [],
+  locale: ResolvedLocale = 'tr'
+): { target: string; label: string } | null {
+  if (!payload || !payload.id || payload.type === 'folder') return null;
+
+  if (payload.type === 'base') {
+    const foundBase =
+      bases.find((b) => b.id === payload.id) ||
+      resolveBaseByTarget(bases, payload.id);
+    if (foundBase) {
+      const label =
+        foundBase.systemKind === 'members'
+          ? locale === 'en'
+            ? 'Members'
+            : 'Üyeler'
+          : foundBase.name;
+      return { target: foundBase.id, label };
+    }
+    const fallbackLabel = (
+      payload.name ||
+      payload.id.split('/').pop() ||
+      payload.id
+    ).replace(/\.base$/i, '');
+    return { target: payload.id, label: fallbackLabel };
+  }
+
+  if (payload.type === 'canvas') {
+    const foundCanvas =
+      canvases.find((c) => c.id === payload.id) ||
+      resolveCanvasByTarget(canvases, payload.id);
+    if (foundCanvas) {
+      const key = normalizeNoteMatchKey(foundCanvas.name);
+      const dupCount = canvases.filter(
+        (c) => normalizeNoteMatchKey(c.name) === key
+      ).length;
+      const target =
+        dupCount > 1
+          ? foundCanvas.id.replace(/\.canvas$/i, '')
+          : foundCanvas.name;
+      return {
+        target,
+        label: foundCanvas.name.replace(/\.canvas$/i, ''),
+      };
+    }
+    const rawNoExt = payload.id.replace(/\.canvas$/i, '');
+    const fallbackLabel = (
+      payload.name ||
+      rawNoExt.split('/').pop() ||
+      rawNoExt
+    ).replace(/\.canvas$/i, '');
+    return { target: rawNoExt, label: fallbackLabel };
+  }
+
+  if (payload.type === 'file') {
+    const label = payload.name || payload.id.split('/').pop() || payload.id;
+    return { target: payload.id, label };
+  }
+
+  // payload.type === 'note'
+  const foundNote =
+    notes.find((n) => n.id === payload.id) ||
+    resolveNoteByTarget(notes, payload.id);
+  if (foundNote) {
+    const key = normalizeNoteMatchKey(foundNote.name);
+    const dupCount = notes.filter(
+      (n) => normalizeNoteMatchKey(n.name) === key
+    ).length;
+    const target =
+      dupCount > 1 ? foundNote.id.replace(/\.md$/i, '') : foundNote.name;
+    const label = stripInlineLinksToPlainText(foundNote.title) || foundNote.name;
+    return { target, label };
+  }
+  const rawNoExt = payload.id.replace(/\.md$/i, '');
+  const fallbackLabel = payload.name || rawNoExt.split('/').pop() || rawNoExt;
+  return { target: rawNoExt, label: fallbackLabel };
+}
+
 export interface WikilinkHeadingItem {
   level: number;
   text: string;

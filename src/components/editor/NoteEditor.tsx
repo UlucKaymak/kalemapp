@@ -89,8 +89,11 @@ import {
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
   WikilinkPopup,
+  TREE_DRAG_MIME,
   getWikilinkChoices,
+  resolveTreeItemDropWikilinkAttrs,
   resolveWikilinkInsertAttrs,
+  type DroppedTreeItemPayload,
   type WikilinkChoice,
 } from './WikilinkPopup';
 import {
@@ -1653,7 +1656,47 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         return false;
       },
-      handleDrop: (_view, event) => {
+      handleDOMEvents: {
+        dragover: (_view, event) => {
+          if (event.dataTransfer?.types?.includes(TREE_DRAG_MIME)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            return true;
+          }
+          return false;
+        },
+      },
+      handleDrop: (view, event) => {
+        const treeRaw = event.dataTransfer?.getData(TREE_DRAG_MIME);
+        if (treeRaw) {
+          try {
+            const payload = JSON.parse(treeRaw) as DroppedTreeItemPayload;
+            const attrs = resolveTreeItemDropWikilinkAttrs(
+              payload,
+              allNotesRef.current,
+              basesRef.current,
+              canvasesRef.current,
+              localeRef.current
+            );
+            const currentEditor = editorRef.current;
+            if (attrs && currentEditor && !currentEditor.isDestroyed) {
+              event.preventDefault();
+              event.stopPropagation();
+              const coords = view.posAtCoords({
+                left: event.clientX,
+                top: event.clientY,
+              });
+              const chain = currentEditor.chain().focus();
+              if (coords) {
+                chain.setTextSelection(coords.pos);
+              }
+              chain.insertWikilink(attrs).run();
+              return true;
+            }
+          } catch {
+            // ignore malformed tree drag payload
+          }
+        }
         const files = event.dataTransfer?.files;
         if (!files || files.length === 0) return false;
         // Let folders and Vault-native documents (.md/.canvas/.base) bubble up to the Vault importer

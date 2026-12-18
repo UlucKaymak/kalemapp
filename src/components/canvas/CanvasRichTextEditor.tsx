@@ -46,8 +46,11 @@ import {
 import { handleBackspaceAfterProtectedBlock } from '@/components/editor/blockOps';
 import {
   WikilinkPopup,
+  TREE_DRAG_MIME,
   getWikilinkChoices,
+  resolveTreeItemDropWikilinkAttrs,
   resolveWikilinkInsertAttrs,
+  type DroppedTreeItemPayload,
   type WikilinkChoice,
 } from '@/components/editor/WikilinkPopup';
 import {
@@ -342,6 +345,48 @@ const CanvasActiveRichEditor: React.FC<{
         class: `outline-none w-full h-full text-[13px] leading-snug text-[var(--text-primary)] ${
           centered ? 'text-center font-medium' : ''
         }`,
+      },
+      handleDOMEvents: {
+        dragover: (_view, event) => {
+          if (event.dataTransfer?.types?.includes(TREE_DRAG_MIME)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            return true;
+          }
+          return false;
+        },
+      },
+      handleDrop: (view, event) => {
+        const treeRaw = event.dataTransfer?.getData(TREE_DRAG_MIME);
+        if (!treeRaw) return false;
+        try {
+          const payload = JSON.parse(treeRaw) as DroppedTreeItemPayload;
+          const attrs = resolveTreeItemDropWikilinkAttrs(
+            payload,
+            notesRef.current,
+            basesRef.current,
+            canvasesRef.current,
+            locale
+          );
+          const currentEditor = editorRef.current;
+          if (attrs && currentEditor && !currentEditor.isDestroyed) {
+            event.preventDefault();
+            event.stopPropagation();
+            const coords = view.posAtCoords({
+              left: event.clientX,
+              top: event.clientY,
+            });
+            const chain = currentEditor.chain().focus();
+            if (coords) {
+              chain.setTextSelection(coords.pos);
+            }
+            chain.insertWikilink(attrs).run();
+            return true;
+          }
+        } catch {
+          // ignore malformed tree drag payload
+        }
+        return false;
       },
       handlePaste: (_view, event) => {
         const imgs = extractClipboardFiles(event.clipboardData, { imagesOnly: true });

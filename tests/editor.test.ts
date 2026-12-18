@@ -26,6 +26,7 @@ import {
 } from '../src/lib/markdown';
 import {
   getWikilinkChoices,
+  resolveTreeItemDropWikilinkAttrs,
   resolveWikilinkInsertAttrs,
 } from '../src/components/editor/WikilinkPopup';
 import { formatInlineLinkToken } from '../src/components/common/InlineLinkAutocomplete';
@@ -663,5 +664,86 @@ describe('Pasted wikilinks & mentions conversion', () => {
         item: aliasChoices[0],
       })
     ).toBe('[[Work/Meeting#Agenda|Weekly Sync]]');
+  });
+
+  it('resolves wikilink attrs for note, base, canvas, and generic file dragged from file browser', () => {
+    const notes = [
+      {
+        id: 'Projects/Roadmap.md',
+        path: 'Projects/Roadmap.md',
+        folder: 'Projects',
+        name: 'Roadmap',
+        title: 'Q1 Roadmap',
+        tags: [],
+        outgoingLinks: [],
+        headings: [],
+        wordCount: 5,
+        excerpt: '',
+        frontmatter: {},
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    const bases = [
+      {
+        id: 'Tasks.base',
+        name: 'Tasks',
+        properties: [],
+        views: [],
+      } as any,
+    ];
+    const canvases = [
+      {
+        id: 'Design/System.canvas',
+        path: 'Design/System.canvas',
+        folder: 'Design',
+        name: 'System',
+      },
+    ];
+
+    expect(
+      resolveTreeItemDropWikilinkAttrs(
+        { type: 'note', id: 'Projects/Roadmap.md', name: 'Roadmap' },
+        notes,
+        bases,
+        canvases
+      )
+    ).toEqual({ target: 'Roadmap', label: 'Q1 Roadmap' });
+
+    expect(
+      resolveTreeItemDropWikilinkAttrs(
+        { type: 'base', id: 'Tasks.base', name: 'Tasks.base' },
+        notes,
+        bases,
+        canvases
+      )
+    ).toEqual({ target: 'Tasks.base', label: 'Tasks' });
+
+    expect(
+      resolveTreeItemDropWikilinkAttrs(
+        { type: 'canvas', id: 'Design/System.canvas', name: 'System.canvas' },
+        notes,
+        bases,
+        canvases
+      )
+    ).toEqual({ target: 'System', label: 'System' });
+
+    expect(
+      resolveTreeItemDropWikilinkAttrs(
+        { type: 'file', id: 'docs/Spec.pdf', name: 'Spec.pdf' },
+        notes,
+        bases,
+        canvases
+      )
+    ).toEqual({ target: 'docs/Spec.pdf', label: 'Spec.pdf' });
+
+    expect(
+      resolveTreeItemDropWikilinkAttrs(
+        { type: 'folder', id: 'Projects', name: 'Projects' },
+        notes,
+        bases,
+        canvases
+      )
+    ).toBeNull();
   });
 });
