@@ -1630,6 +1630,9 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
 }
 
 /* Canvas Card Rich Text Typography */
+.terracota-canvas-richtext .ProseMirror {
+  outline: none;
+}
 .terracota-canvas-richtext h1 {
   font-size: 2.35rem;
   font-weight: 800;

@@ -753,7 +753,9 @@ const CanvasActiveRichEditor: React.FC<{
 
   return (
     <div
-      className={`terracota-canvas-richtext terracota-editor w-full ${
+      className={`terracota-canvas-richtext w-full text-[13px] leading-snug text-[var(--text-primary)] ${
+        centered ? 'font-medium' : ''
+      } ${
         autoGrow
           ? 'overflow-y-hidden'
           : centered
