@@ -1,0 +1,71 @@
+/* Scoped PDF.js TextLayer styles for Kalemlique Open-Source PDF Reader */
+.pdf-reader-root .textLayer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 2;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-reader-root .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pdf-reader-root .textLayer > :not(.markedContent),
+.pdf-reader-root .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x))
+    scale(var(--min-font-size-inv));
+}
+
+.pdf-reader-root .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-reader-root .textLayer span[role='img'] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.pdf-reader-root .textLayer ::selection {
+  background: color-mix(in srgb, var(--accent, #c45c3e), transparent 68%);
+}
+
+.pdf-reader-root .textLayer .pdf-search-match {
+  background-color: rgba(250, 204, 21, 0.38);
+  border-radius: 2px;
+}
+
+.pdf-reader-root .textLayer .pdf-search-match-active {
+  background-color: rgba(249, 115, 22, 0.55);
+  outline: 1.5px solid rgba(249, 115, 22, 0.9);
+  border-radius: 2px;
+}
+
+.pdf-reader-page-dark canvas {
+  filter: invert(0.88) hue-rotate(180deg) contrast(0.95);
+}

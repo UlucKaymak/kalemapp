@@ -2109,7 +2109,8 @@ function installProductionCSP() {
     "media-src 'self' data: blob: kalem-asset: terracota-asset: https:",
     "frame-src 'self' blob: kalem-asset: terracota-asset: https:",
     "object-src 'self' blob: kalem-asset: terracota-asset:",
-    "connect-src 'self' https: wss:",
+    "connect-src 'self' data: blob: kalem-asset: terracota-asset: https: wss:",
+    "worker-src 'self' blob:",
     "base-uri 'self'",
     "frame-ancestors 'none'",
   ].join('; ');

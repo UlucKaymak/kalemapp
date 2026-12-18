@@ -16,6 +16,7 @@ import {
   type VaultFileKind,
 } from '@shared/fileKinds';
 import { RawSourceEditor } from '@/components/common/RawSourceEditor';
+import { PdfReader } from '@/components/pdf/PdfReader';
 import { useI18n } from '@/lib/i18n';
 
 interface FileViewerProps {
@@ -241,10 +242,10 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     return (
       <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
         {headerBar}
-        <iframe
-          src={assetUrl}
+        <PdfReader
+          url={assetUrl}
           title={fileName}
-          className="flex-1 w-full h-full border-0 bg-white"
+          onOpenExternal={onOpenExternal ? () => void onOpenExternal(filePath) : undefined}
         />
       </div>
     );

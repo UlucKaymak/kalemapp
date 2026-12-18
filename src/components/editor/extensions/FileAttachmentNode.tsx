@@ -9,6 +9,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { isPdfSource, normalizeWebUrl } from '@/lib/embeds';
 import { openExternalHref } from '@/lib/vaultClient';
+import { PdfReader } from '@/components/pdf/PdfReader';
 import {
   ChevronDown,
   ChevronUp,
@@ -291,12 +292,18 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
             </div>
           </div>
 
-          {/* Embedded PDF Frame */}
-          <div className="relative w-full" style={{ height }}>
-            <iframe
-              src={resolvedUrl}
+          {/* Embedded PDF Reader */}
+          <div
+            className="relative w-full flex flex-col"
+            style={{ height }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <PdfReader
+              url={resolvedUrl}
               title={name}
-              className="w-full h-full border-0 block bg-[var(--bg-primary)]"
+              compact
+              onOpenExternal={handleOpen}
             />
             {resizing && <div className="absolute inset-0 z-10 cursor-ns-resize" />}
           </div>
