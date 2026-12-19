@@ -60,6 +60,15 @@ export interface CreateFolderWithTemplatesAction {
   openCreatedNotes?: boolean;
 }
 
+export interface CreateNoteAction {
+  id: string;
+  type: 'create-note';
+  title: string;
+  folder: string;
+  content?: string;
+  openInTab?: boolean;
+}
+
 export interface CreateNoteFromTemplateAction {
   id: string;
   type: 'create-note-from-template';
@@ -278,6 +287,10 @@ export function getAvailableOutputVars(
       if (act.templateIds.length > 0) {
         add('{{prev.noteTitle}}', isEn ? 'Last note title' : 'Son not başlığı');
       }
+    } else if (act.type === 'create-note') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.noteTitle}}`, isEn ? `Step ${stepNum} note` : `${stepNum}. adım notu`);
     } else if (act.type === 'create-note-from-template') {
       add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
       add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
@@ -315,6 +328,7 @@ export type ButtonAction =
   | DeleteBaseRecordsAction
   | UpdateBasePropertyAction
   | CreateFolderWithTemplatesAction
+  | CreateNoteAction
   | CreateNoteFromTemplateAction
   | OpenBaseAction
   | OpenNoteAction
@@ -402,6 +416,15 @@ export function createDefaultAction(
         askFolderNameOnRun: false,
         templateIds: [],
         openCreatedNotes: true,
+      };
+    case 'create-note':
+      return {
+        id: createActionId('not'),
+        type: 'create-note',
+        title: 'Yeni Not {{date}}',
+        folder: '',
+        content: '',
+        openInTab: true,
       };
     case 'create-note-from-template':
       return {
@@ -741,6 +764,8 @@ export function getActionSummaryLabel(
       return isEn
         ? `New folder + ${action.templateIds.length} template(s)`
         : `Yeni klasör + ${action.templateIds.length} template`;
+    case 'create-note':
+      return isEn ? 'Create blank note' : 'Boş not oluştur';
     case 'create-note-from-template':
       return isEn ? 'Create note from template' : "Template'ten not oluştur";
     case 'open-base':

@@ -283,6 +283,24 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
               );
             }
 
+            if (action.type === 'create-note') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-blue-400">
+                    <FileText size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn ? 'Create blank note' : 'Boş not oluştur'}:{' '}
+                      {resolveFolderNameTemplate(action.title || 'Yeni Not')}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             if (action.type === 'create-note-from-template') {
               const tpl = templates.find((t) => t.id === action.templateId);
               return (

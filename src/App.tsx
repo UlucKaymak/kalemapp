@@ -3423,6 +3423,50 @@ export const App: React.FC = () => {
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
+          } else if (action.type === 'create-note') {
+            const resolvedFolder =
+              action.folder === PREV_FOLDER_TOKEN
+                ? pipelineCtx.prev.folder || ''
+                : resolveActionParams(action.folder, pipelineCtx);
+            const rawTitle = resolveActionParams(action.title, pipelineCtx);
+            const resolvedTitle = resolveFolderNameTemplate(rawTitle || 'Yeni Not');
+            const resolvedContent = resolveActionParams(action.content, pipelineCtx);
+            const stampedFrontmatter = applyAutoAuthorOnCreate(
+              {},
+              effectiveAuthorHandle,
+              autoAuthorEnabled
+            );
+            const created = await client.createNote({
+              folder: resolvedFolder,
+              title: resolvedTitle,
+              frontmatter: stampedFrontmatter,
+              content: resolvedContent,
+            });
+            createdNotesCount += 1;
+            setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+            if (action.openInTab !== false) {
+              const targetGroup = isSplitOpenRef.current
+                ? focusedGroupRef.current
+                : 'primary';
+              openTabInGroup(
+                {
+                  id: `note:${created.id}`,
+                  kind: 'note',
+                  title: created.title,
+                  icon: created.icon,
+                },
+                targetGroup
+              );
+            }
+            recordStepOutput(pipelineCtx, stepNum, {
+              folder: resolvedFolder,
+              noteId: created.id,
+              noteTitle: created.title,
+              count: 1,
+            });
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
           } else if (action.type === 'create-note-from-template') {
             if (!action.templateId) continue;
             const resolvedFolder =

@@ -140,6 +140,16 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     icon: <FolderPlus size={14} className="text-white" />,
   },
   {
+    type: 'create-note',
+    category: 'templates',
+    titleTr: 'Boş Not Oluştur',
+    titleEn: 'Create Blank Note',
+    descTr: 'İsteğe bağlı başlık ve klasörle yeni boş not aç',
+    descEn: 'Create a new blank Markdown note',
+    badgeBg: '#3B82F6',
+    icon: <FileText size={14} className="text-white" />,
+  },
+  {
     type: 'create-note-from-template',
     category: 'templates',
     titleTr: "Template'ten Not Oluştur",
@@ -446,6 +456,18 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const addAction = (type: ButtonAction['type']) => {
     const next = createDefaultAction(type);
+    const prevHasFolder = actions.some(
+      (a) =>
+        a.type === 'create-folder-with-templates' ||
+        a.type === 'create-note' ||
+        a.type === 'create-note-from-template'
+    );
+    const prevHasNote = actions.some(
+      (a) =>
+        a.type === 'create-folder-with-templates' ||
+        a.type === 'create-note' ||
+        a.type === 'create-note-from-template'
+    );
     if (
       (next.type === 'delete-base-records' ||
         next.type === 'update-base-property') &&
@@ -458,10 +480,9 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
           next.targetPropertyKey = bases[0].properties[0].key;
         }
       }
+    } else if (next.type === 'create-note' && prevHasFolder) {
+      next.folder = PREV_FOLDER_TOKEN;
     } else if (type === 'create-note-from-template' && templates[0]) {
-      const prevHasFolder = actions.some(
-        (a) => a.type === 'create-folder-with-templates'
-      );
       (next as Extract<ButtonAction, { type: 'create-note-from-template' }>).templateId =
         templates[0].id;
       if (prevHasFolder) {
@@ -472,13 +493,8 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
       (next as Extract<ButtonAction, { type: 'open-base' }>).baseId = bases[0].id;
     } else if (type === 'open-note' && sortedNotes[0]) {
       (next as Extract<ButtonAction, { type: 'open-note' }>).noteId =
-        sortedNotes[0].id;
+        prevHasNote ? PREV_NOTE_TOKEN : sortedNotes[0].id;
     } else if (type === 'mention-members') {
-      const prevHasNote = actions.some(
-        (a) =>
-          a.type === 'create-folder-with-templates' ||
-          a.type === 'create-note-from-template'
-      );
       if (prevHasNote) {
         (next as Extract<ButtonAction, { type: 'mention-members' }>).targetNoteId =
           PREV_NOTE_TOKEN;
@@ -487,11 +503,6 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
           sortedNotes[0].id;
       }
     } else if (type === 'append-to-note') {
-      const prevHasNote = actions.some(
-        (a) =>
-          a.type === 'create-folder-with-templates' ||
-          a.type === 'create-note-from-template'
-      );
       if (prevHasNote) {
         (next as Extract<ButtonAction, { type: 'append-to-note' }>).targetNoteId =
           PREV_NOTE_TOKEN;
@@ -500,11 +511,6 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
           sortedNotes[0].id;
       }
     } else if (type === 'collect-links') {
-      const prevHasNote = actions.some(
-        (a) =>
-          a.type === 'create-folder-with-templates' ||
-          a.type === 'create-note-from-template'
-      );
       if (prevHasNote) {
         (next as Extract<ButtonAction, { type: 'collect-links' }>).targetNoteId =
           PREV_NOTE_TOKEN;
@@ -888,11 +894,13 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   const hasPrevFolderStep = previousActions.some(
     (a) =>
       a.type === 'create-folder-with-templates' ||
+      a.type === 'create-note' ||
       a.type === 'create-note-from-template'
   );
   const hasPrevNoteStep = previousActions.some(
     (a) =>
       a.type === 'create-folder-with-templates' ||
+      a.type === 'create-note' ||
       a.type === 'create-note-from-template' ||
       a.type === 'open-note'
   );
@@ -906,8 +914,10 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
         ? 'message'
         : action.type === 'ask-input'
           ? 'prompt'
-          : action.type === 'create-folder-with-templates'
-            ? 'folderName'
+          : action.type === 'create-note'
+            ? 'title'
+            : action.type === 'create-folder-with-templates'
+              ? 'folderName'
             : action.type === 'create-note-from-template'
               ? 'titleOverride'
               : action.type === 'update-base-property'
@@ -1386,6 +1396,25 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
               {action.templateIds.length}{' '}
               {isEn ? 'template(s)' : 'şablon'}
             </span>
+          </span>
+        );
+      case 'create-note':
+        return (
+          <span>
+            {isEn ? 'Create blank note' : 'Boş not oluştur:'}
+            <span className={pillClass}>{action.title || (isEn ? 'Untitled' : 'Yeni Not')}</span>
+            {action.folder && (
+              <>
+                {isEn ? 'in' : 'konum:'}
+                <span className={pillClass}>
+                  {action.folder === PREV_FOLDER_TOKEN
+                    ? isEn
+                      ? 'Previous Folder'
+                      : 'Önceki Klasör'
+                    : action.folder}
+                </span>
+              </>
+            )}
           </span>
         );
       case 'create-note-from-template': {
@@ -1992,6 +2021,74 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 </label>
               </div>
             </>
+          )}
+
+          {action.type === 'create-note' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Note Title' : 'Not Başlığı'}
+                  </label>
+                  <input
+                    type="text"
+                    value={action.title}
+                    onFocus={() => setFocusedField('title')}
+                    onChange={(e) => onChange({ title: e.target.value })}
+                    placeholder={isEn ? 'New Note {{date}}' : 'Yeni Not {{date}}'}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Folder' : 'Klasör'}
+                  </label>
+                  <select
+                    value={action.folder}
+                    onChange={(e) => onChange({ folder: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">
+                      {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
+                    </option>
+                    {hasPrevFolderStep && (
+                      <option value={PREV_FOLDER_TOKEN}>
+                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
+                      </option>
+                    )}
+                    {folders.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Initial Content (optional)' : 'Başlangıç İçeriği (isteğe bağlı)'}
+                </label>
+                <textarea
+                  value={action.content || ''}
+                  onFocus={() => setFocusedField('content')}
+                  onChange={(e) => onChange({ content: e.target.value })}
+                  rows={2}
+                  placeholder={isEn ? 'Leave empty for blank note' : 'Boş not için boş bırak'}
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] resize-y"
+                />
+              </div>
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={action.openInTab !== false}
+                  onChange={(e) => onChange({ openInTab: e.target.checked })}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {isEn ? 'Open created note in tab' : 'Oluşturulan notu sekmede aç'}
+                </span>
+              </label>
+            </div>
           )}
 
           {action.type === 'create-note-from-template' && (
