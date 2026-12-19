@@ -33,7 +33,6 @@ export const KALEM_PROPERTY_TYPES: KalemPropertyTypeMeta[] = [
   { type: 'created_by', label: 'Oluşturan', enLabel: 'Created by', keywords: ['created', 'olusturan', 'yazar'] },
   { type: 'last_edited_time', label: 'Son düzenleme zamanı', enLabel: 'Last edited time', keywords: ['edited', 'guncelleme', 'duzenleme'] },
   { type: 'last_edited_by', label: 'Son düzenleyen', enLabel: 'Last edited by', keywords: ['edited', 'duzenleyen'] },
-  { type: 'button', label: 'Düğme', enLabel: 'Button', keywords: ['button', 'dugme', 'buton', 'aksiyon'] },
   { type: 'place', label: 'Konum', enLabel: 'Place', keywords: ['place', 'konum', 'yer', 'adres', 'location'] },
   { type: 'id', label: 'ID', enLabel: 'ID', keywords: ['id', 'no', 'numara'] },
   { type: 'tags', label: 'Etiketler', enLabel: 'Tags', keywords: ['tags', 'tag', 'etiket', 'etiketler', '#'] },

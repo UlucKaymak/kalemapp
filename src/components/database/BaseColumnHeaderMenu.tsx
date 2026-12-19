@@ -127,7 +127,6 @@ const PROPERTY_TYPE_LIST: { value: BasePropertyType; label: string; enLabel: str
   { value: 'created_by', label: 'Oluşturan', enLabel: 'Created by' },
   { value: 'last_edited_time', label: 'Son Düzenleme Zamanı', enLabel: 'Last edited time' },
   { value: 'last_edited_by', label: 'Son Düzenleyen', enLabel: 'Last edited by' },
-  { value: 'button', label: 'Düğme', enLabel: 'Button' },
   { value: 'place', label: 'Konum', enLabel: 'Place' },
   { value: 'id', label: 'ID', enLabel: 'ID' },
   { value: 'tags', label: 'Etiketler', enLabel: 'Tags' },

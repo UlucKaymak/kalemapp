@@ -70,7 +70,6 @@ export const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string; enL
   { type: 'created_by', label: 'Oluşturan', enLabel: 'Created by' },
   { type: 'last_edited_time', label: 'Son düzenleme zamanı', enLabel: 'Last edited time' },
   { type: 'last_edited_by', label: 'Son düzenleyen', enLabel: 'Last edited by' },
-  { type: 'button', label: 'Düğme (Button)', enLabel: 'Button' },
   { type: 'place', label: 'Konum (Place)', enLabel: 'Place' },
   { type: 'id', label: 'ID', enLabel: 'ID' },
   { type: 'tags', label: 'Etiketler (#tags)', enLabel: 'Tags (#tags)' },
