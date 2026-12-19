@@ -23,6 +23,9 @@ import {
   type BasePropertyOperator,
   type ButtonAction,
   type ButtonColorId,
+  type IfConditionAction,
+  type LogicCondition,
+  type LogicOperator,
 } from '@/lib/actionButtons';
 import {
   AlignLeft,
@@ -37,11 +40,14 @@ import {
   FilePlus,
   FileText,
   FolderPlus,
+  GitBranch,
   Layers,
   Link2,
   ListPlus,
   MessageSquarePlus,
+  OctagonX,
   PencilLine,
+  Plus,
   Search,
   Sparkles,
   Trash2,
@@ -76,7 +82,7 @@ const OPERATOR_OPTIONS: {
   { value: 'is_false', labelTr: 'İşaretsiz (false)', labelEn: 'Unchecked (false)', needsValue: false },
 ];
 
-type CatalogCategory = 'all' | 'bases' | 'templates' | 'scripting';
+type CatalogCategory = 'all' | 'bases' | 'templates' | 'logic' | 'scripting';
 
 interface ActionCatalogItem {
   type: ButtonAction['type'];
@@ -200,6 +206,42 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     badgeBg: '#CA8A04',
     icon: <AlignLeft size={14} className="text-white" />,
   },
+  {
+    type: 'if-condition',
+    category: 'logic',
+    titleTr: 'Eğer / Koşul (AND · OR)',
+    titleEn: 'If (AND · OR)',
+    descTr: 'VE / VEYA koşullarına göre akışı dallandır',
+    descEn: 'Branch workflow based on AND / OR conditions',
+    badgeBg: '#475569',
+    icon: <GitBranch size={14} className="text-white" />,
+  },
+  {
+    type: 'stop-flow',
+    category: 'logic',
+    titleTr: 'Akışı Durdur',
+    titleEn: 'Stop Shortcut',
+    descTr: 'Akışı bu noktada sonlandır',
+    descEn: 'Stop executing further steps here',
+    badgeBg: '#64748B',
+    icon: <OctagonX size={14} className="text-white" />,
+  },
+];
+
+const LOGIC_OPERATOR_OPTIONS: {
+  value: LogicOperator;
+  labelTr: string;
+  labelEn: string;
+  needsRight: boolean;
+}[] = [
+  { value: 'equals', labelTr: 'Eşittir (=)', labelEn: 'is', needsRight: true },
+  { value: 'not_equals', labelTr: 'Eşit değildir (≠)', labelEn: 'is not', needsRight: true },
+  { value: 'greater_than', labelTr: 'Büyüktür (>)', labelEn: 'is greater than', needsRight: true },
+  { value: 'less_than', labelTr: 'Küçüktür (<)', labelEn: 'is less than', needsRight: true },
+  { value: 'contains', labelTr: 'İçerir', labelEn: 'contains', needsRight: true },
+  { value: 'not_contains', labelTr: 'İçermez', labelEn: 'does not contain', needsRight: true },
+  { value: 'is_empty', labelTr: 'Boş', labelEn: 'is empty', needsRight: false },
+  { value: 'is_not_empty', labelTr: 'Boş değil', labelEn: 'is not empty', needsRight: false },
 ];
 
 export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
@@ -279,6 +321,10 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const [actionSearch, setActionSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<CatalogCategory>('all');
+  const [insertTarget, setInsertTarget] = useState<{
+    parentId: string;
+    branch: 'then' | 'else';
+  } | null>(null);
 
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement>(null);
@@ -405,7 +451,33 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
           sortedNotes[0].id;
       }
     }
-    setActions((prev) => [...prev, next]);
+    const appendToBranch = (
+      list: ButtonAction[],
+      parentId: string,
+      branch: 'then' | 'else',
+      item: ButtonAction
+    ): ButtonAction[] =>
+      list.map((act) => {
+        if (act.type !== 'if-condition') return act;
+        if (act.id === parentId) {
+          return branch === 'then'
+            ? { ...act, thenActions: [...act.thenActions, item] }
+            : { ...act, elseActions: [...act.elseActions, item] };
+        }
+        return {
+          ...act,
+          thenActions: appendToBranch(act.thenActions, parentId, branch, item),
+          elseActions: appendToBranch(act.elseActions, parentId, branch, item),
+        };
+      });
+
+    if (insertTarget) {
+      setActions((prev) =>
+        appendToBranch(prev, insertTarget.parentId, insertTarget.branch, next)
+      );
+    } else {
+      setActions((prev) => [...prev, next]);
+    }
     setExpandedIds((prev) => ({ ...prev, [next.id]: true }));
   };
 
@@ -431,6 +503,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const categories: { id: CatalogCategory; labelTr: string; labelEn: string }[] = [
     { id: 'all', labelTr: 'Tümü', labelEn: 'All Actions' },
+    { id: 'logic', labelTr: 'Mantık (AND/OR)', labelEn: 'Logic (AND/OR)' },
     { id: 'bases', labelTr: 'Bases', labelEn: 'Bases' },
     { id: 'templates', labelTr: 'Klasör & Not', labelEn: 'Folders & Notes' },
     { id: 'scripting', labelTr: 'Scripting', labelEn: 'Scripting' },
@@ -583,6 +656,10 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                       templates={templates}
                       members={members}
                       locale={locale}
+                      expandedIds={expandedIds}
+                      insertTarget={insertTarget}
+                      onSetInsertTarget={setInsertTarget}
+                      onToggleExpandId={toggleExpand}
                       onToggleExpand={() => toggleExpand(action.id)}
                       onChange={(patch) => updateAction(idx, patch)}
                       onMove={(delta) => moveAction(idx, delta)}
@@ -603,6 +680,26 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
           {/* RIGHT: Apple Shortcuts-style Action Library Sidebar */}
           <aside className="w-72 sm:w-80 shrink-0 border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] flex flex-col min-h-0">
             <div className="p-3 border-b border-[var(--vsc-border)] space-y-2.5">
+              {insertTarget && (
+                <div className="px-2.5 py-2 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-[var(--text-primary)] truncate">
+                    {insertTarget.branch === 'then'
+                      ? isEn
+                        ? 'Adding to: If (True)'
+                        : 'Ekleniyor: Eğer (Doğruysa)'
+                      : isEn
+                        ? 'Adding to: Otherwise (Else)'
+                        : 'Ekleniyor: Değilse (Else)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInsertTarget(null)}
+                    className="shrink-0 px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] text-[10px] font-semibold text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                  >
+                    {isEn ? 'Root' : 'Ana Akış'}
+                  </button>
+                </div>
+              )}
               <div className="relative">
                 <Search
                   size={13}
@@ -682,6 +779,12 @@ interface ShortcutStepRowProps {
   templates: NoteTemplate[];
   members: MemberProfile[];
   locale: ResolvedLocale;
+  expandedIds: Record<string, boolean>;
+  insertTarget: { parentId: string; branch: 'then' | 'else' } | null;
+  onSetInsertTarget: (
+    target: { parentId: string; branch: 'then' | 'else' } | null
+  ) => void;
+  onToggleExpandId: (id: string) => void;
   onToggleExpand: () => void;
   onChange: (patch: Partial<ButtonAction>) => void;
   onMove: (delta: -1 | 1) => void;
@@ -701,6 +804,10 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   templates,
   members,
   locale,
+  expandedIds,
+  insertTarget,
+  onSetInsertTarget,
+  onToggleExpandId,
   onToggleExpand,
   onChange,
   onMove,
@@ -786,6 +893,336 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   const operatorMeta = isBaseAction
     ? OPERATOR_OPTIONS.find((o) => o.value === action.operator)
     : undefined;
+
+  // Special Apple Shortcuts If / AND / OR / Else / End If Block
+  if (action.type === 'if-condition') {
+    const updateCondition = (condIdx: number, patch: Partial<LogicCondition>) => {
+      const next = action.conditions.map((c, i) =>
+        i === condIdx ? { ...c, ...patch } : c
+      );
+      onChange({ conditions: next } as Partial<IfConditionAction>);
+    };
+    const addCondition = () => {
+      const newCond: LogicCondition = {
+        id: createActionId('cnd'),
+        leftValue: availableVars[0]?.token || '{{prev.count}}',
+        operator: 'equals',
+        rightValue: '',
+      };
+      onChange({
+        conditions: [...action.conditions, newCond],
+      } as Partial<IfConditionAction>);
+    };
+    const removeCondition = (condIdx: number) => {
+      if (action.conditions.length <= 1) return;
+      onChange({
+        conditions: action.conditions.filter((_, i) => i !== condIdx),
+      } as Partial<IfConditionAction>);
+    };
+
+    const updateBranchAction = (
+      branch: 'then' | 'else',
+      childIdx: number,
+      patch: Partial<ButtonAction>
+    ) => {
+      const list = branch === 'then' ? action.thenActions : action.elseActions;
+      const next = list.map((a, i) =>
+        i === childIdx ? ({ ...a, ...patch } as ButtonAction) : a
+      );
+      onChange(
+        (branch === 'then'
+          ? { thenActions: next }
+          : { elseActions: next }) as Partial<IfConditionAction>
+      );
+    };
+    const removeBranchAction = (branch: 'then' | 'else', childIdx: number) => {
+      const list = branch === 'then' ? action.thenActions : action.elseActions;
+      const next = list.filter((_, i) => i !== childIdx);
+      onChange(
+        (branch === 'then'
+          ? { thenActions: next }
+          : { elseActions: next }) as Partial<IfConditionAction>
+      );
+    };
+    const moveBranchAction = (
+      branch: 'then' | 'else',
+      childIdx: number,
+      delta: -1 | 1
+    ) => {
+      const list = branch === 'then' ? action.thenActions : action.elseActions;
+      const target = childIdx + delta;
+      if (target < 0 || target >= list.length) return;
+      const next = [...list];
+      const [item] = next.splice(childIdx, 1);
+      next.splice(target, 0, item);
+      onChange(
+        (branch === 'then'
+          ? { thenActions: next }
+          : { elseActions: next }) as Partial<IfConditionAction>
+      );
+    };
+
+    const renderBranch = (branch: 'then' | 'else', list: ButtonAction[]) => {
+      const isTargetingThis =
+        insertTarget?.parentId === action.id && insertTarget?.branch === branch;
+      return (
+        <div className="pl-4 ml-3 border-l-2 border-slate-500/35 space-y-2 py-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+              {branch === 'then'
+                ? isEn
+                  ? 'If True (Then)'
+                  : 'Doğruysa (Then)'
+                : isEn
+                  ? 'Otherwise (Else)'
+                  : 'Değilse (Else)'}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onSetInsertTarget(
+                  isTargetingThis ? null : { parentId: action.id, branch }
+                )
+              }
+              className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium flex items-center gap-1 cursor-pointer transition border ${
+                isTargetingThis
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                  : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] border-[var(--vsc-border)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <Plus size={10} />
+              <span>
+                {isTargetingThis
+                  ? isEn
+                    ? 'Click action on right →'
+                    : 'Sağdan aksiyon seç →'
+                  : isEn
+                    ? 'Add step'
+                    : 'Adım ekle'}
+              </span>
+            </button>
+          </div>
+
+          {list.length === 0 ? (
+            <div className="text-[11px] text-[var(--text-faint)] italic py-1">
+              {isEn ? 'No steps in this branch.' : 'Bu dalda henüz adım yok.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {list.map((child, cIdx) => (
+                <ShortcutStepRow
+                  key={child.id}
+                  index={cIdx}
+                  total={list.length}
+                  action={child}
+                  isExpanded={Boolean(expandedIds[child.id])}
+                  previousActions={[...previousActions, ...list.slice(0, cIdx)]}
+                  bases={bases}
+                  notes={notes}
+                  folders={folders}
+                  templates={templates}
+                  members={members}
+                  locale={locale}
+                  expandedIds={expandedIds}
+                  insertTarget={insertTarget}
+                  onSetInsertTarget={onSetInsertTarget}
+                  onToggleExpandId={onToggleExpandId}
+                  onToggleExpand={() => onToggleExpandId(child.id)}
+                  onChange={(patch) => updateBranchAction(branch, cIdx, patch)}
+                  onMove={(delta) => moveBranchAction(branch, cIdx, delta)}
+                  onDuplicate={() => {
+                    const copy = {
+                      ...child,
+                      id: createActionId('act'),
+                    } as ButtonAction;
+                    const next = [...list];
+                    next.splice(cIdx + 1, 0, copy);
+                    onChange(
+                      (branch === 'then'
+                        ? { thenActions: next }
+                        : { elseActions: next }) as Partial<IfConditionAction>
+                    );
+                  }}
+                  onRemove={() => removeBranchAction(branch, cIdx)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    return (
+      <div className="group rounded-xl border border-slate-500/40 bg-[var(--vsc-sidebar-bg)] shadow-sm overflow-hidden">
+        {/* If Header */}
+        <div className="px-3 py-2.5 bg-slate-500/10 border-b border-slate-500/25 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg bg-slate-600 flex items-center justify-center shrink-0">
+              <GitBranch size={14} className="text-white" />
+            </span>
+            <span className="text-xs font-semibold text-[var(--text-primary)]">
+              {isEn ? 'If' : 'Eğer'}
+            </span>
+            {/* AND / OR segmented toggle */}
+            <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ logicMode: 'and' } as Partial<IfConditionAction>)
+                }
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${
+                  action.logicMode === 'and'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {isEn ? 'AND' : 'VE (AND)'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ logicMode: 'or' } as Partial<IfConditionAction>)
+                }
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${
+                  action.logicMode === 'or'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {isEn ? 'OR' : 'VEYA (OR)'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={index === 0}
+              onClick={() => onMove(-1)}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-25 cursor-pointer"
+            >
+              <ArrowUp size={12} />
+            </button>
+            <button
+              type="button"
+              disabled={index === total - 1}
+              onClick={() => onMove(1)}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-25 cursor-pointer"
+            >
+              <ArrowDown size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
+        </div>
+
+        {/* Conditions List */}
+        <div className="p-3 space-y-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/45">
+          {action.conditions.map((cond, cIdx) => {
+            const opMeta = LOGIC_OPERATOR_OPTIONS.find(
+              (o) => o.value === cond.operator
+            );
+            return (
+              <div key={cond.id} className="space-y-1">
+                {cIdx > 0 && (
+                  <div className="text-[10px] font-bold uppercase text-[var(--accent)] pl-1">
+                    {action.logicMode === 'or'
+                      ? isEn
+                        ? 'OR'
+                        : 'VEYA'
+                      : isEn
+                        ? 'AND'
+                        : 'VE'}
+                  </div>
+                )}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={cond.leftValue}
+                    onChange={(e) =>
+                      updateCondition(cIdx, { leftValue: e.target.value })
+                    }
+                    placeholder="{{prev.count}}"
+                    list={`logic-vars-${cond.id}`}
+                    className="flex-1 min-w-[110px] px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+                  />
+                  {availableVars.length > 0 && (
+                    <datalist id={`logic-vars-${cond.id}`}>
+                      {availableVars.map((v) => (
+                        <option key={v.token} value={v.token}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </datalist>
+                  )}
+                  <select
+                    value={cond.operator}
+                    onChange={(e) =>
+                      updateCondition(cIdx, {
+                        operator: e.target.value as LogicOperator,
+                      })
+                    }
+                    className="px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    {LOGIC_OPERATOR_OPTIONS.map((op) => (
+                      <option key={op.value} value={op.value}>
+                        {isEn ? op.labelEn : op.labelTr}
+                      </option>
+                    ))}
+                  </select>
+                  {opMeta?.needsRight && (
+                    <input
+                      type="text"
+                      value={cond.rightValue}
+                      onChange={(e) =>
+                        updateCondition(cIdx, { rightValue: e.target.value })
+                      }
+                      placeholder={isEn ? 'Value' : 'Değer'}
+                      className="flex-1 min-w-[90px] px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                    />
+                  )}
+                  {action.conditions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeCondition(cIdx)}
+                      className="p-1 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            onClick={addCondition}
+            className="text-[11px] font-medium text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer pt-0.5"
+          >
+            <Plus size={11} />
+            <span>{isEn ? 'Add condition' : 'Koşul ekle'}</span>
+          </button>
+        </div>
+
+        {/* Nested Branches */}
+        <div className="p-2.5 space-y-2 bg-[var(--vsc-editor-bg)]/25">
+          {renderBranch('then', action.thenActions)}
+          {renderBranch('else', action.elseActions)}
+        </div>
+
+        {/* End If Footer */}
+        <div className="px-3 py-1.5 bg-slate-500/10 border-t border-slate-500/25 flex items-center gap-2 text-[11px] font-semibold text-[var(--text-muted)]">
+          <GitBranch size={11} />
+          <span>{isEn ? 'End If' : 'Eğer Sonu (End If)'}</span>
+        </div>
+      </div>
+    );
+  }
 
   // Special Apple Shortcuts Comment Card
   if (action.type === 'comment') {
@@ -995,6 +1432,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
           </span>
         );
       }
+      case 'stop-flow':
+        return (
+          <span>
+            {isEn ? 'Stop shortcut' : 'Akışı durdur'}
+            {action.message && (
+              <span className={pillClass}>{action.message}</span>
+            )}
+          </span>
+        );
     }
   };
 
@@ -1612,6 +2058,23 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 onChange={(e) => onChange({ message: e.target.value })}
                 placeholder={
                   isEn ? 'e.g. Sprint setup complete!' : 'örn. Sprint kurulumu hazır!'
+                }
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+              />
+            </div>
+          )}
+
+          {action.type === 'stop-flow' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Stop Message (optional)' : 'Durdurma Mesajı (isteğe bağlı)'}
+              </label>
+              <input
+                type="text"
+                value={action.message || ''}
+                onChange={(e) => onChange({ message: e.target.value })}
+                placeholder={
+                  isEn ? 'e.g. Nothing to clean up' : 'örn. Silinecek dosya bulunamadı'
                 }
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               />

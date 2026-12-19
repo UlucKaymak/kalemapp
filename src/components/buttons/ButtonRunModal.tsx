@@ -16,8 +16,10 @@ import {
   FilePlus,
   FileText,
   FolderPlus,
+  GitBranch,
   ListPlus,
   MessageSquarePlus,
+  OctagonX,
   PencilLine,
   Play,
   Trash2,
@@ -410,6 +412,50 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                     <span>
                       #{idx + 1}{' '}
                       {isEn ? 'Append to note' : 'Nota içerik ekle'}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'if-condition') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-slate-500/35 bg-slate-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                    <GitBranch size={14} className="text-slate-400" />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.logicMode === 'or'
+                        ? isEn
+                          ? `If (${action.conditions.length} OR conditions)`
+                          : `Eğer (${action.conditions.length} VEYA koşulu)`
+                        : isEn
+                          ? `If (${action.conditions.length} AND conditions)`
+                          : `Eğer (${action.conditions.length} VE koşulu)`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {isEn
+                      ? `Then: ${action.thenActions.length} step(s) · Else: ${action.elseActions.length} step(s)`
+                      : `Doğruysa: ${action.thenActions.length} adım · Değilse: ${action.elseActions.length} adım`}
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'stop-flow') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-slate-500/35 bg-slate-500/10 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-slate-300">
+                    <OctagonX size={14} />
+                    <span>
+                      #{idx + 1} {isEn ? 'Stop shortcut' : 'Akışı durdur'}
                     </span>
                   </div>
                 </div>

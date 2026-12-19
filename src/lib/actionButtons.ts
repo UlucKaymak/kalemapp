@@ -120,6 +120,38 @@ export interface AppendToNoteAction {
   position?: 'append' | 'prepend';
 }
 
+export type LogicOperator =
+  | 'equals'
+  | 'not_equals'
+  | 'contains'
+  | 'not_contains'
+  | 'greater_than'
+  | 'less_than'
+  | 'is_empty'
+  | 'is_not_empty';
+
+export interface LogicCondition {
+  id: string;
+  leftValue: string;
+  operator: LogicOperator;
+  rightValue: string;
+}
+
+export interface IfConditionAction {
+  id: string;
+  type: 'if-condition';
+  logicMode: 'and' | 'or';
+  conditions: LogicCondition[];
+  thenActions: ButtonAction[];
+  elseActions: ButtonAction[];
+}
+
+export interface StopFlowAction {
+  id: string;
+  type: 'stop-flow';
+  message?: string;
+}
+
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
 export const PREV_NOTE_TOKEN = '__prev_note__';
 
@@ -243,7 +275,9 @@ export type ButtonAction =
   | AskInputAction
   | CommentAction
   | MentionMembersAction
-  | AppendToNoteAction;
+  | AppendToNoteAction
+  | IfConditionAction
+  | StopFlowAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -377,6 +411,28 @@ export function createDefaultAction(
         content: '',
         asTask: false,
         position: 'append',
+      };
+    case 'if-condition':
+      return {
+        id: createActionId('if'),
+        type: 'if-condition',
+        logicMode: 'and',
+        conditions: [
+          {
+            id: createActionId('cnd'),
+            leftValue: '{{prev.count}}',
+            operator: 'greater_than',
+            rightValue: '0',
+          },
+        ],
+        thenActions: [],
+        elseActions: [],
+      };
+    case 'stop-flow':
+      return {
+        id: createActionId('stp'),
+        type: 'stop-flow',
+        message: 'Akış durduruldu.',
       };
   }
 }
@@ -629,7 +685,72 @@ export function getActionSummaryLabel(
           : `${action.memberHandles.length} üyeyi mentionla`;
     case 'append-to-note':
       return isEn ? 'Append to note' : 'Nota içerik ekle';
+    case 'if-condition':
+      return action.logicMode === 'or'
+        ? isEn
+          ? `If (${action.conditions.length} OR)`
+          : `Eğer (${action.conditions.length} VEYA)`
+        : isEn
+          ? `If (${action.conditions.length} AND)`
+          : `Eğer (${action.conditions.length} VE)`;
+    case 'stop-flow':
+      return isEn ? 'Stop shortcut' : 'Akışı durdur';
   }
+}
+
+export function evaluateLogicCondition(
+  cond: LogicCondition,
+  ctx: PipelineContext
+): boolean {
+  const left = resolveActionParams(cond.leftValue, ctx).trim();
+  const right = resolveActionParams(cond.rightValue, ctx).trim();
+  const leftLower = left.toLowerCase();
+  const rightLower = right.toLowerCase();
+
+  switch (cond.operator) {
+    case 'is_empty':
+      return left.length === 0;
+    case 'is_not_empty':
+      return left.length > 0;
+    case 'equals':
+      return leftLower === rightLower;
+    case 'not_equals':
+      return leftLower !== rightLower;
+    case 'contains':
+      return rightLower.length > 0 && leftLower.includes(rightLower);
+    case 'not_contains':
+      return rightLower.length === 0 || !leftLower.includes(rightLower);
+    case 'greater_than': {
+      const ln = Number(left);
+      const rn = Number(right);
+      if (Number.isFinite(ln) && Number.isFinite(rn) && left !== '' && right !== '') {
+        return ln > rn;
+      }
+      return left > right;
+    }
+    case 'less_than': {
+      const ln = Number(left);
+      const rn = Number(right);
+      if (Number.isFinite(ln) && Number.isFinite(rn) && left !== '' && right !== '') {
+        return ln < rn;
+      }
+      return left < right;
+    }
+    default:
+      return false;
+  }
+}
+
+export function evaluateLogicGroup(
+  logicMode: 'and' | 'or',
+  conditions: LogicCondition[],
+  ctx: PipelineContext
+): boolean {
+  if (!conditions.length) return true;
+  if (logicMode === 'or') {
+    return conditions.some((c) => evaluateLogicCondition(c, ctx));
+  }
+  return conditions.every((c) => evaluateLogicCondition(c, ctx));
 }
 
 export function formatMemberMentions(

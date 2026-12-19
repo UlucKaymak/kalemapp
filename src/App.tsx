@@ -123,6 +123,7 @@ import { ButtonRunModal } from '@/components/buttons/ButtonRunModal';
 import {
   createActionId,
   createEmptyPipelineContext,
+  evaluateLogicGroup,
   findMatchingNotesInBases,
   formatMemberMentions,
   loadActionButtons,
@@ -3296,12 +3297,14 @@ export const App: React.FC = () => {
       let createdNotesCount = 0;
       const pipelineCtx = createEmptyPipelineContext();
       let customToastMessage: string | undefined;
+      let stopped = false;
       let currentNotes = vaultRef.current.notes;
       const currentBases = vaultRef.current.databases;
 
-      try {
-        for (let stepIdx = 0; stepIdx < button.actions.length; stepIdx++) {
-          const action = button.actions[stepIdx];
+      const runActionList = async (list: ButtonAction[]): Promise<void> => {
+        for (let stepIdx = 0; stepIdx < list.length; stepIdx++) {
+          if (stopped) return;
+          const action = list[stepIdx];
           const stepNum = stepIdx + 1;
 
           if (action.type === 'delete-base-records') {
@@ -3550,8 +3553,27 @@ export const App: React.FC = () => {
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
+          } else if (action.type === 'if-condition') {
+            const passed = evaluateLogicGroup(
+              action.logicMode,
+              action.conditions,
+              pipelineCtx
+            );
+            const branch = passed ? action.thenActions : action.elseActions;
+            if (branch.length > 0) {
+              await runActionList(branch);
+            }
+          } else if (action.type === 'stop-flow') {
+            const msg = resolveActionParams(action.message, pipelineCtx).trim();
+            if (msg) customToastMessage = msg;
+            stopped = true;
+            return;
           }
         }
+      };
+
+      try {
+        await runActionList(button.actions);
 
         const parts: string[] = [];
         if (deletedCount > 0) {

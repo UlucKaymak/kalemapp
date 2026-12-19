@@ -3,6 +3,8 @@ import type { BaseConfig, NoteSummary } from '@shared/types';
 import {
   collectPropertiesFromBases,
   createEmptyPipelineContext,
+  evaluateLogicCondition,
+  evaluateLogicGroup,
   findMatchingNotesInBases,
   formatMemberMentions,
   getAvailableOutputVars,
@@ -224,5 +226,45 @@ describe('actionButtons', () => {
     expect(formatMemberMentions(members, false, ['bob', 'old'])).toBe(
       '@[Bob](member:bob)'
     );
+  });
+
+  it('evaluates logic conditions with AND and OR', () => {
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, { count: 3, folder: 'Sprints/Sprint 12', input: 'Release' });
+
+    expect(
+      evaluateLogicCondition(
+        { id: 'c1', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '0' },
+        ctx
+      )
+    ).toBe(true);
+    expect(
+      evaluateLogicCondition(
+        { id: 'c2', leftValue: '{{prev.folder}}', operator: 'contains', rightValue: 'sprint' },
+        ctx
+      )
+    ).toBe(true);
+
+    expect(
+      evaluateLogicGroup(
+        'and',
+        [
+          { id: 'a', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '2' },
+          { id: 'b', leftValue: '{{prev.input}}', operator: 'equals', rightValue: 'Other' },
+        ],
+        ctx
+      )
+    ).toBe(false);
+
+    expect(
+      evaluateLogicGroup(
+        'or',
+        [
+          { id: 'a', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '2' },
+          { id: 'b', leftValue: '{{prev.input}}', operator: 'equals', rightValue: 'Other' },
+        ],
+        ctx
+      )
+    ).toBe(true);
   });
 });
