@@ -85,11 +85,11 @@ const OPERATOR_OPTIONS: {
   { value: 'is_false', labelTr: 'İşaretsiz (false)', labelEn: 'Unchecked (false)', needsValue: false },
 ];
 
-type CatalogCategory = 'all' | 'bases' | 'templates' | 'links' | 'logic' | 'scripting';
+type CatalogCategory = 'bases' | 'templates' | 'links' | 'logic';
 
 interface ActionCatalogItem {
   type: ButtonAction['type'];
-  category: Exclude<CatalogCategory, 'all'>;
+  category: CatalogCategory;
   titleTr: string;
   titleEn: string;
   descTr: string;
@@ -181,7 +181,7 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
   },
   {
     type: 'ask-input',
-    category: 'scripting',
+    category: 'logic',
     titleTr: 'Kullanıcıdan Değer Sor',
     titleEn: 'Ask for Input',
     descTr: 'Çalışırken değer sor ve sonraki adımlara aktar',
@@ -191,7 +191,7 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
   },
   {
     type: 'show-toast',
-    category: 'scripting',
+    category: 'logic',
     titleTr: 'Bildirim Göster',
     titleEn: 'Show Notification',
     descTr: 'Özel toast bildirimi göster',
@@ -201,7 +201,7 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
   },
   {
     type: 'comment',
-    category: 'scripting',
+    category: 'logic',
     titleTr: 'Açıklama (Comment)',
     titleEn: 'Comment',
     descTr: 'Akış içine not / açıklama bloğu ekle',
@@ -369,7 +369,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   });
 
   const [actionSearch, setActionSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<CatalogCategory>('all');
+  const [activeCategory, setActiveCategory] = useState<CatalogCategory | null>(null);
   const [insertTarget, setInsertTarget] = useState<{
     parentId: string;
     branch: 'then' | 'else';
@@ -392,7 +392,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const filteredCatalog = useMemo(() => {
     const q = actionSearch.trim().toLowerCase();
     return ACTION_CATALOG.filter((item) => {
-      if (activeCategory !== 'all' && item.category !== activeCategory) {
+      if (activeCategory !== null && item.category !== activeCategory) {
         return false;
       }
       if (!q) return true;
@@ -564,12 +564,10 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const colorHex = getButtonColorHex(color);
 
   const categories: { id: CatalogCategory; labelTr: string; labelEn: string }[] = [
-    { id: 'all', labelTr: 'Tümü', labelEn: 'All Actions' },
-    { id: 'links', labelTr: 'Bağlantılar', labelEn: 'Links' },
-    { id: 'logic', labelTr: 'Mantık (AND/OR)', labelEn: 'Logic (AND/OR)' },
     { id: 'bases', labelTr: 'Bases', labelEn: 'Bases' },
     { id: 'templates', labelTr: 'Klasör & Not', labelEn: 'Folders & Notes' },
-    { id: 'scripting', labelTr: 'Scripting', labelEn: 'Scripting' },
+    { id: 'links', labelTr: 'Bağlantılar', labelEn: 'Links' },
+    { id: 'logic', labelTr: 'Mantık & Akış', labelEn: 'Logic & Flow' },
   ];
 
   return (
@@ -782,7 +780,9 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setActiveCategory(cat.id)}
+                    onClick={() =>
+                      setActiveCategory((prev) => (prev === cat.id ? null : cat.id))
+                    }
                     className={`px-2.5 py-1.5 rounded-md text-[11px] font-medium text-left flex items-center gap-1.5 cursor-pointer transition ${
                       activeCategory === cat.id
                         ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
