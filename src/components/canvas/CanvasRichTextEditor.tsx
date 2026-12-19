@@ -134,6 +134,7 @@ const CanvasActiveRichEditor: React.FC<{
     onOpenNote,
     onOpenBase,
     onOpenCanvas,
+    onCreateRecord,
     onOpenMembers,
     onOpenMemberPage,
     pickAssetFile,
@@ -261,7 +262,11 @@ const CanvasActiveRichEditor: React.FC<{
   );
 
   const applyWikilinkChoice = useCallback(
-    (ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
+    (
+      ed: ReturnType<typeof useEditor>,
+      choice: WikilinkChoice,
+      options?: { embedInline?: boolean }
+    ) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
       let deleteTo = active.rangeTo;
@@ -282,11 +287,25 @@ const CanvasActiveRichEditor: React.FC<{
         .deleteRange({ from: active.rangeFrom, to: deleteTo })
         .insertWikilink(resolveWikilinkInsertAttrs(choice))
         .run();
+      if (choice.isNew && onCreateRecord && choice.target.trim()) {
+        void onCreateRecord('', choice.target.trim(), {}, { openPeek: false }).then(
+          (created) => {
+            if (created && options?.embedInline) {
+              onOpenNote(created.id);
+            }
+          }
+        );
+      } else if (options?.embedInline && !choice.isHeading && choice.target.trim()) {
+        navigateTarget(choice.target);
+      }
       setTrigger(null);
       setSelectedIndex(0);
     },
-    []
+    [onCreateRecord, onOpenNote, navigateTarget]
   );
+
+  const applyWikilinkChoiceRef = useRef(applyWikilinkChoice);
+  applyWikilinkChoiceRef.current = applyWikilinkChoice;
 
   const applyTagChoice = useCallback(
     (ed: ReturnType<typeof useEditor>, tag: string) => {
@@ -551,7 +570,11 @@ const CanvasActiveRichEditor: React.FC<{
                   membersRef.current,
                   canvasesRef.current
                 );
-                if (choices[idx]) applyWikilinkChoice(editor, choices[idx]);
+                if (choices[idx]) {
+                  applyWikilinkChoiceRef.current(editor, choices[idx], {
+                    embedInline: event.shiftKey || event.altKey,
+                  });
+                }
               }
               return true;
             }
@@ -809,7 +832,7 @@ const CanvasActiveRichEditor: React.FC<{
                 position={trigger.position}
                 selectedIndex={selectedIndex}
                 onHoverIndex={setSelectedIndex}
-                onSelect={(choice) => applyWikilinkChoice(editor, choice)}
+                onSelect={(choice, opts) => applyWikilinkChoice(editor, choice, opts)}
               />
             )}
             {trigger.type === 'mention' && (
@@ -1219,6 +1242,7 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
     onOpenNote,
     onOpenBase,
     onOpenCanvas,
+    onCreateRecord,
     onOpenMembers,
     onOpenMemberPage,
     resolveAssetUrl,

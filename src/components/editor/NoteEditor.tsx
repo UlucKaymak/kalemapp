@@ -933,12 +933,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
           .insertWikilink(resolveWikilinkInsertAttrs(choice))
           .run();
+        if (options?.embedInline && !choice.isBase && !choice.isHeading && choice.target.trim()) {
+          onNavigateWikilink(choice.target);
+        }
       }
       setTrigger(null);
       setSelectedIndex(0);
     },
-    [embedBaseInlineAtRange, onCreateRecord, note.folder, onOpenNote]
+    [embedBaseInlineAtRange, onCreateRecord, note.folder, onOpenNote, onNavigateWikilink]
   );
+
+  const applySlashCommandRef = useRef(applySlashCommand);
+  applySlashCommandRef.current = applySlashCommand;
+  const applyMentionChoiceRef = useRef(applyMentionChoice);
+  applyMentionChoiceRef.current = applyMentionChoice;
+  const applyWikilinkChoiceRef = useRef(applyWikilinkChoice);
+  applyWikilinkChoiceRef.current = applyWikilinkChoice;
 
   const applyTagChoice = useCallback(
     (ed: ReturnType<typeof useEditor>, choice: TagChoice) => {
@@ -1459,7 +1469,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (active.type === 'slash') {
             const cmds = filterSlashCommands(active.query);
             const chosen = cmds[selectedIndexRef.current] || cmds[0];
-            if (chosen) void applySlashCommand(currentEditor, chosen);
+            if (chosen) void applySlashCommandRef.current(currentEditor, chosen);
           } else if (active.type === 'wikilink') {
             const choices = getWikilinkChoices(
               allNotesRef.current,
@@ -1472,7 +1482,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) {
-              applyWikilinkChoice(currentEditor, chosen, {
+              applyWikilinkChoiceRef.current(currentEditor, chosen, {
                 embedInline: event.shiftKey || event.altKey,
               });
             }
@@ -1490,7 +1500,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) {
-              applyMentionChoice(currentEditor, chosen, {
+              applyMentionChoiceRef.current(currentEditor, chosen, {
                 embedInline: event.shiftKey || event.altKey,
               });
             }
