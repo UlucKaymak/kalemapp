@@ -7,6 +7,7 @@ import type {
 } from '@shared/types';
 import type { NoteTemplate } from '@/lib/noteTemplates';
 import { AppIcon } from '@/components/common/AppIcon';
+import { AppSelect } from '@/components/common/AppFormControls';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -390,13 +391,37 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   useDismissable(iconPickerOpen, () => setIconPickerOpen(false), iconPickerRef);
 
   const sortedFolders = useMemo(
-    () => [...folders].filter(Boolean).sort((a, b) => a.localeCompare(b)),
+    () =>
+      [...folders]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),
     [folders]
   );
 
   const sortedNotes = useMemo(
-    () => [...notes].sort((a, b) => a.title.localeCompare(b.title)),
+    () =>
+      [...notes].sort((a, b) => {
+        const la = a.folder ? `${a.folder}/${a.title}` : a.title;
+        const lb = b.folder ? `${b.folder}/${b.title}` : b.title;
+        return la.localeCompare(lb, undefined, { sensitivity: 'base' });
+      }),
     [notes]
+  );
+
+  const sortedBases = useMemo(
+    () =>
+      [...bases].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      ),
+    [bases]
+  );
+
+  const sortedTemplates = useMemo(
+    () =>
+      [...templates].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      ),
+    [templates]
   );
 
   const filteredCatalog = useMemo(() => {
@@ -717,10 +742,10 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                       action={action}
                       isExpanded={Boolean(expandedIds[action.id])}
                       previousActions={actions.slice(0, idx)}
-                      bases={bases}
+                      bases={sortedBases}
                       notes={sortedNotes}
                       folders={sortedFolders}
-                      templates={templates}
+                      templates={sortedTemplates}
                       members={members}
                       locale={locale}
                       expandedIds={expandedIds}
@@ -943,7 +968,9 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
 
   const availableProps = useMemo(() => {
     if (!isBaseAction) return [];
-    return collectPropertiesFromBases(bases, action.baseIds);
+    return collectPropertiesFromBases(bases, action.baseIds).sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
+    );
   }, [isBaseAction, bases, isBaseAction ? action.baseIds : undefined]);
 
   const selectedPropDef = useMemo(() => {
@@ -1233,21 +1260,20 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                       ))}
                     </datalist>
                   )}
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={cond.operator}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       updateCondition(cIdx, {
-                        operator: e.target.value as LogicOperator,
+                        operator: val as LogicOperator,
                       })
                     }
-                    className="px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {LOGIC_OPERATOR_OPTIONS.map((op) => (
-                      <option key={op.value} value={op.value}>
-                        {isEn ? op.labelEn : op.labelTr}
-                      </option>
-                    ))}
-                  </select>
+                    options={LOGIC_OPERATOR_OPTIONS.map((op) => ({
+                      value: op.value,
+                      label: isEn ? op.labelEn : op.labelTr,
+                    }))}
+                    className="min-w-[140px]"
+                  />
                   {opMeta?.needsRight && (
                     <input
                       type="text"
@@ -1714,28 +1740,19 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     {isEn ? 'Property' : 'Özellik'}
                   </label>
                   {availableProps.length > 0 ? (
-                    <select
+                    <AppSelect
+                      size="xs"
                       value={
                         availableProps.some((p) => p.key === action.propertyKey)
                           ? action.propertyKey
-                          : '__custom__'
+                          : availableProps[0].key
                       }
-                      onChange={(e) => {
-                        if (e.target.value !== '__custom__') {
-                          onChange({ propertyKey: e.target.value });
-                        }
-                      }}
-                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                    >
-                      {availableProps.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.label} ({p.key})
-                        </option>
-                      ))}
-                      {!availableProps.some((p) => p.key === action.propertyKey) && (
-                        <option value="__custom__">{action.propertyKey}</option>
-                      )}
-                    </select>
+                      onChange={(val) => onChange({ propertyKey: val })}
+                      options={availableProps.map((p) => ({
+                        value: p.key,
+                        label: `${p.label} (${p.key})`,
+                      }))}
+                    />
                   ) : (
                     <input
                       type="text"
@@ -1751,21 +1768,19 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Condition' : 'Koşul'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.operator}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onChange({
-                        operator: e.target.value as BasePropertyOperator,
+                        operator: val as BasePropertyOperator,
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {OPERATOR_OPTIONS.map((op) => (
-                      <option key={op.value} value={op.value}>
-                        {isEn ? op.labelEn : op.labelTr}
-                      </option>
-                    ))}
-                  </select>
+                    options={OPERATOR_OPTIONS.map((op) => ({
+                      value: op.value,
+                      label: isEn ? op.labelEn : op.labelTr,
+                    }))}
+                  />
                 </div>
 
                 {operatorMeta?.needsValue && (
@@ -1825,19 +1840,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                       {isEn ? 'Target Property to Set' : 'Güncellenecek Özellik'}
                     </label>
                     {availableProps.length > 0 ? (
-                      <select
+                      <AppSelect
+                        size="xs"
                         value={action.targetPropertyKey}
-                        onChange={(e) =>
-                          onChange({ targetPropertyKey: e.target.value })
-                        }
-                        className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                      >
-                        {availableProps.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.label} ({p.key})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => onChange({ targetPropertyKey: val })}
+                        options={availableProps.map((p) => ({
+                          value: p.key,
+                          label: `${p.label} (${p.key})`,
+                        }))}
+                      />
                     ) : (
                       <input
                         type="text"
@@ -1884,25 +1895,28 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Parent Folder' : 'Üst Klasör'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.parentFolder}
-                    onChange={(e) => onChange({ parentFolder: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="">
-                      {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
-                    </option>
-                    {hasPrevFolderStep && (
-                      <option value={PREV_FOLDER_TOKEN}>
-                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
-                      </option>
-                    )}
-                    {folders.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => onChange({ parentFolder: val })}
+                    options={[
+                      {
+                        value: '',
+                        label: isEn ? '/ (Vault Root)' : '/ (Ana Dizin)',
+                      },
+                      ...(hasPrevFolderStep
+                        ? [
+                            {
+                              value: PREV_FOLDER_TOKEN,
+                              label: isEn
+                                ? 'Folder from previous step'
+                                : 'Önceki adımdaki klasör',
+                            },
+                          ]
+                        : []),
+                      ...folders.map((f) => ({ value: f, label: f })),
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -2043,25 +2057,28 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Folder' : 'Klasör'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.folder}
-                    onChange={(e) => onChange({ folder: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="">
-                      {isEn ? '/ (Vault Root)' : '/ (Ana Dizin)'}
-                    </option>
-                    {hasPrevFolderStep && (
-                      <option value={PREV_FOLDER_TOKEN}>
-                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
-                      </option>
-                    )}
-                    {folders.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => onChange({ folder: val })}
+                    options={[
+                      {
+                        value: '',
+                        label: isEn ? '/ (Vault Root)' : '/ (Ana Dizin)',
+                      },
+                      ...(hasPrevFolderStep
+                        ? [
+                            {
+                              value: PREV_FOLDER_TOKEN,
+                              label: isEn
+                                ? 'Folder from previous step'
+                                : 'Önceki adımdaki klasör',
+                            },
+                          ]
+                        : []),
+                      ...folders.map((f) => ({ value: f, label: f })),
+                    ]}
+                  />
                 </div>
               </div>
               <div>
@@ -2098,46 +2115,46 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Template' : 'Template'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.templateId || templates[0]?.id || ''}
-                    onChange={(e) => onChange({ templateId: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {templates.length === 0 && (
-                      <option value="">
-                        {isEn ? 'No templates' : 'Template yok'}
-                      </option>
-                    )}
-                    {templates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.icon} {tpl.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => onChange({ templateId: val })}
+                    options={
+                      templates.length === 0
+                        ? [{ value: '', label: isEn ? 'No templates' : 'Template yok' }]
+                        : templates.map((tpl) => ({
+                            value: tpl.id,
+                            label: `${tpl.icon} ${tpl.name}`,
+                          }))
+                    }
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Target Folder' : 'Hedef Klasör'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.folderOverride || ''}
-                    onChange={(e) => onChange({ folderOverride: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="">
-                      {isEn ? "Template's default folder" : 'Template varsayılanı'}
-                    </option>
-                    {hasPrevFolderStep && (
-                      <option value={PREV_FOLDER_TOKEN}>
-                        {isEn ? 'Folder from previous step' : 'Önceki adımdaki klasör'}
-                      </option>
-                    )}
-                    {folders.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => onChange({ folderOverride: val })}
+                    options={[
+                      {
+                        value: '',
+                        label: isEn ? "Template's default folder" : 'Template varsayılanı',
+                      },
+                      ...(hasPrevFolderStep
+                        ? [
+                            {
+                              value: PREV_FOLDER_TOKEN,
+                              label: isEn
+                                ? 'Folder from previous step'
+                                : 'Önceki adımdaki klasör',
+                            },
+                          ]
+                        : []),
+                      ...folders.map((f) => ({ value: f, label: f })),
+                    ]}
+                  />
                 </div>
               </div>
               <div>
@@ -2176,22 +2193,16 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
               <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                 {isEn ? 'Base to Open' : 'Açılacak Base'}
               </label>
-              <select
+              <AppSelect
+                size="xs"
                 value={action.baseId || bases[0]?.id || ''}
-                onChange={(e) => onChange({ baseId: e.target.value })}
-                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-              >
-                {bases.length === 0 && (
-                  <option value="">
-                    {isEn ? 'No Bases' : 'Base yok'}
-                  </option>
-                )}
-                {bases.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => onChange({ baseId: val })}
+                options={
+                  bases.length === 0
+                    ? [{ value: '', label: isEn ? 'No Bases' : 'Base yok' }]
+                    : bases.map((b) => ({ value: b.id, label: b.name }))
+                }
+              />
             </div>
           )}
 
@@ -2200,30 +2211,34 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
               <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                 {isEn ? 'Note to Open' : 'Açılacak Not'}
               </label>
-              <select
+              <AppSelect
+                size="xs"
                 value={
                   action.noteId ||
                   (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
                 }
-                onChange={(e) => onChange({ noteId: e.target.value })}
-                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-              >
-                {!hasPrevNoteStep && notes.length === 0 && (
-                  <option value="">
-                    {isEn ? 'No Notes' : 'Not yok'}
-                  </option>
-                )}
-                {hasPrevNoteStep && (
-                  <option value={PREV_NOTE_TOKEN}>
-                    {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
-                  </option>
-                )}
-                {notes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.folder ? `${n.folder}/${n.title}` : n.title}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => onChange({ noteId: val })}
+                options={
+                  !hasPrevNoteStep && notes.length === 0
+                    ? [{ value: '', label: isEn ? 'No Notes' : 'Not yok' }]
+                    : [
+                        ...(hasPrevNoteStep
+                          ? [
+                              {
+                                value: PREV_NOTE_TOKEN,
+                                label: isEn
+                                  ? 'Note from previous step'
+                                  : 'Önceki adımdaki not',
+                              },
+                            ]
+                          : []),
+                        ...notes.map((n) => ({
+                          value: n.id,
+                          label: n.folder ? `${n.folder}/${n.title}` : n.title,
+                        })),
+                      ]
+                }
+              />
             </div>
           )}
 
@@ -2299,49 +2314,56 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Link Type' : 'Bağlantı Tipi'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.linkFilter}
-                    onChange={(e) =>
-                      onChange({ linkFilter: e.target.value as ActionLinkFilter })
+                    onChange={(val) =>
+                      onChange({ linkFilter: val as ActionLinkFilter })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {LINK_FILTER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {isEn ? opt.labelEn : opt.labelTr}
-                      </option>
-                    ))}
-                  </select>
+                    options={[...LINK_FILTER_OPTIONS]
+                      .sort((a, b) =>
+                        (isEn ? a.labelEn : a.labelTr).localeCompare(
+                          isEn ? b.labelEn : b.labelTr,
+                          undefined,
+                          { sensitivity: 'base' }
+                        )
+                      )
+                      .map((opt) => ({
+                        value: opt.value,
+                        label: isEn ? opt.labelEn : opt.labelTr,
+                      }))}
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Target Note' : 'Hedef Not'}
                   </label>
-                  <select
-                    value={
-                      action.targetNoteId ||
-                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                  <AppSelect
+                    size="xs"
+                    value={action.targetNoteId || (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')}
+                    onChange={(val) => onChange({ targetNoteId: val })}
+                    options={
+                      !hasPrevNoteStep && notes.length === 0
+                        ? [{ value: '', label: isEn ? 'No Notes' : 'Not yok' }]
+                        : [
+                            ...(hasPrevNoteStep
+                              ? [
+                                  {
+                                    value: PREV_NOTE_TOKEN,
+                                    label: isEn
+                                      ? 'Note from previous step'
+                                      : 'Önceki adımdaki not',
+                                  },
+                                ]
+                              : []),
+                            ...notes.map((n) => ({
+                              value: n.id,
+                              label: n.folder ? `${n.folder}/${n.title}` : n.title,
+                            })),
+                          ]
                     }
-                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {!hasPrevNoteStep && notes.length === 0 && (
-                      <option value="">
-                        {isEn ? 'No Notes' : 'Not yok'}
-                      </option>
-                    )}
-                    {hasPrevNoteStep && (
-                      <option value={PREV_NOTE_TOKEN}>
-                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
-                      </option>
-                    )}
-                    {notes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.folder ? `${n.folder}/${n.title}` : n.title}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -2350,45 +2372,60 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Scope' : 'Kapsam'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.scope}
-                    onChange={(e) =>
-                      onChange({ scope: e.target.value as 'vault' | 'bases' })
+                    onChange={(val) =>
+                      onChange({ scope: val as 'vault' | 'bases' })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="vault">
-                      {isEn ? 'Entire Vault' : 'Tüm Vault'}
-                    </option>
-                    <option value="bases">
-                      {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'vault',
+                        label: isEn ? 'Entire Vault' : 'Tüm Vault',
+                      },
+                      {
+                        value: 'bases',
+                        label: isEn
+                          ? 'Selected Bases Only'
+                          : "Sadece Seçili Base'ler",
+                      },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Output Format' : 'Liste Formatı'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.format}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onChange({
-                        format: e.target.value as 'list' | 'tasks' | 'plain',
+                        format: val as 'list' | 'tasks' | 'plain',
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="list">
-                      {isEn ? 'Bullet list with source (- link — source)' : 'Kaynaklı liste (- link — kaynak)'}
-                    </option>
-                    <option value="tasks">
-                      {isEn ? 'Task checkboxes (- [ ] link — source)' : 'Görev listesi (- [ ] link — kaynak)'}
-                    </option>
-                    <option value="plain">
-                      {isEn ? 'Simple list (- target)' : 'Sade liste (- hedef)'}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'list',
+                        label: isEn
+                          ? 'Bullet list with source (- link — source)'
+                          : 'Kaynaklı liste (- link — kaynak)',
+                      },
+                      {
+                        value: 'tasks',
+                        label: isEn
+                          ? 'Task checkboxes (- [ ] link — source)'
+                          : 'Görev listesi (- [ ] link — kaynak)',
+                      },
+                      {
+                        value: 'plain',
+                        label: isEn
+                          ? 'Simple list (- target)'
+                          : 'Sade liste (- hedef)',
+                      },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2441,63 +2478,77 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Link Type' : 'Bağlantı Tipi'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.linkFilter}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onChange({
-                        linkFilter: e.target.value as Exclude<ActionLinkFilter, 'unlinked'>,
+                        linkFilter: val as Exclude<ActionLinkFilter, 'unlinked'>,
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {LINK_FILTER_OPTIONS.filter((o) => o.value !== 'unlinked').map(
-                      (opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {isEn ? opt.labelEn : opt.labelTr}
-                        </option>
+                    options={LINK_FILTER_OPTIONS.filter((o) => o.value !== 'unlinked')
+                      .sort((a, b) =>
+                        (isEn ? a.labelEn : a.labelTr).localeCompare(
+                          isEn ? b.labelEn : b.labelTr,
+                          undefined,
+                          { sensitivity: 'base' }
+                        )
                       )
-                    )}
-                  </select>
+                      .map((opt) => ({
+                        value: opt.value,
+                        label: isEn ? opt.labelEn : opt.labelTr,
+                      }))}
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Action Mode' : 'Temizleme Modu'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.mode}
-                    onChange={(e) =>
-                      onChange({ mode: e.target.value as 'unlink' | 'remove' })
+                    onChange={(val) =>
+                      onChange({ mode: val as 'unlink' | 'remove' })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="unlink">
-                      {isEn ? 'Unlink (keep text)' : 'Bağlantıyı kaldır (metni koru)'}
-                    </option>
-                    <option value="remove">
-                      {isEn ? 'Delete completely' : 'Tamamen sil'}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'unlink',
+                        label: isEn
+                          ? 'Unlink (keep text)'
+                          : 'Bağlantıyı kaldır (metni koru)',
+                      },
+                      {
+                        value: 'remove',
+                        label: isEn ? 'Delete completely' : 'Tamamen sil',
+                      },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Scope' : 'Kapsam'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.scope}
-                    onChange={(e) =>
-                      onChange({ scope: e.target.value as 'vault' | 'bases' })
+                    onChange={(val) =>
+                      onChange({ scope: val as 'vault' | 'bases' })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="vault">
-                      {isEn ? 'Entire Vault' : 'Tüm Vault'}
-                    </option>
-                    <option value="bases">
-                      {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'vault',
+                        label: isEn ? 'Entire Vault' : 'Tüm Vault',
+                      },
+                      {
+                        value: 'bases',
+                        label: isEn
+                          ? 'Selected Bases Only'
+                          : "Sadece Seçili Base'ler",
+                      },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2537,20 +2588,25 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                   {isEn ? 'Scope' : 'Kapsam'}
                 </label>
-                <select
+                <AppSelect
+                  size="xs"
                   value={action.scope}
-                  onChange={(e) =>
-                    onChange({ scope: e.target.value as 'vault' | 'bases' })
+                  onChange={(val) =>
+                    onChange({ scope: val as 'vault' | 'bases' })
                   }
-                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                >
-                  <option value="vault">
-                    {isEn ? 'Entire Vault' : 'Tüm Vault'}
-                  </option>
-                  <option value="bases">
-                    {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'vault',
+                      label: isEn ? 'Entire Vault' : 'Tüm Vault',
+                    },
+                    {
+                      value: 'bases',
+                      label: isEn
+                        ? 'Selected Bases Only'
+                        : "Sadece Seçili Base'ler",
+                    },
+                  ]}
+                />
               </div>
 
               {action.scope === 'bases' && bases.length > 0 && (
@@ -2590,52 +2646,56 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Target Note' : 'Hedef Not'}
                   </label>
-                  <select
-                    value={
-                      action.targetNoteId ||
-                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                  <AppSelect
+                    size="xs"
+                    value={action.targetNoteId || (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')}
+                    onChange={(val) => onChange({ targetNoteId: val })}
+                    options={
+                      !hasPrevNoteStep && notes.length === 0
+                        ? [{ value: '', label: isEn ? 'No Notes' : 'Not yok' }]
+                        : [
+                            ...(hasPrevNoteStep
+                              ? [
+                                  {
+                                    value: PREV_NOTE_TOKEN,
+                                    label: isEn
+                                      ? 'Note from previous step'
+                                      : 'Önceki adımdaki not',
+                                  },
+                                ]
+                              : []),
+                            ...notes.map((n) => ({
+                              value: n.id,
+                              label: n.folder ? `${n.folder}/${n.title}` : n.title,
+                            })),
+                          ]
                     }
-                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {!hasPrevNoteStep && notes.length === 0 && (
-                      <option value="">
-                        {isEn ? 'No Notes' : 'Not yok'}
-                      </option>
-                    )}
-                    {hasPrevNoteStep && (
-                      <option value={PREV_NOTE_TOKEN}>
-                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
-                      </option>
-                    )}
-                    {notes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.folder ? `${n.folder}/${n.title}` : n.title}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Placement' : 'Konum'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.position || 'append'}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onChange({
-                        position: e.target.value as 'append' | 'prepend',
+                        position: val as 'append' | 'prepend',
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="append">
-                      {isEn ? 'Append to bottom' : 'Notun sonuna ekle'}
-                    </option>
-                    <option value="prepend">
-                      {isEn ? 'Prepend to top' : 'Notun başına ekle'}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'append',
+                        label: isEn ? 'Append to bottom' : 'Notun sonuna ekle',
+                      },
+                      {
+                        value: 'prepend',
+                        label: isEn ? 'Prepend to top' : 'Notun başına ekle',
+                      },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2732,52 +2792,56 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Target Note' : 'Hedef Not'}
                   </label>
-                  <select
-                    value={
-                      action.targetNoteId ||
-                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                  <AppSelect
+                    size="xs"
+                    value={action.targetNoteId || (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')}
+                    onChange={(val) => onChange({ targetNoteId: val })}
+                    options={
+                      !hasPrevNoteStep && notes.length === 0
+                        ? [{ value: '', label: isEn ? 'No Notes' : 'Not yok' }]
+                        : [
+                            ...(hasPrevNoteStep
+                              ? [
+                                  {
+                                    value: PREV_NOTE_TOKEN,
+                                    label: isEn
+                                      ? 'Note from previous step'
+                                      : 'Önceki adımdaki not',
+                                  },
+                                ]
+                              : []),
+                            ...notes.map((n) => ({
+                              value: n.id,
+                              label: n.folder ? `${n.folder}/${n.title}` : n.title,
+                            })),
+                          ]
                     }
-                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    {!hasPrevNoteStep && notes.length === 0 && (
-                      <option value="">
-                        {isEn ? 'No Notes' : 'Not yok'}
-                      </option>
-                    )}
-                    {hasPrevNoteStep && (
-                      <option value={PREV_NOTE_TOKEN}>
-                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
-                      </option>
-                    )}
-                    {notes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.folder ? `${n.folder}/${n.title}` : n.title}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                     {isEn ? 'Placement' : 'Konum'}
                   </label>
-                  <select
+                  <AppSelect
+                    size="xs"
                     value={action.position || 'append'}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       onChange({
-                        position: e.target.value as 'append' | 'prepend',
+                        position: val as 'append' | 'prepend',
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
-                  >
-                    <option value="append">
-                      {isEn ? 'Append to bottom' : 'Notun sonuna ekle'}
-                    </option>
-                    <option value="prepend">
-                      {isEn ? 'Prepend to top' : 'Notun başına ekle'}
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'append',
+                        label: isEn ? 'Append to bottom' : 'Notun sonuna ekle',
+                      },
+                      {
+                        value: 'prepend',
+                        label: isEn ? 'Prepend to top' : 'Notun başına ekle',
+                      },
+                    ]}
+                  />
                 </div>
               </div>
 
