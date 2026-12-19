@@ -235,6 +235,32 @@ export const AutoPairsExtension = Extension.create({
                 }
               }
 
+              // If user just overtyped the closing `)` of `[text](url)`, convert into a live Link mark
+              if (text === ')' && !inCodeBlock && !inInlineCode) {
+                const linkMarkType = state.schema.marks.link;
+                if (linkMarkType) {
+                  const $after = tr.doc.resolve(nextPos);
+                  const afterBefore = $after.parent.textBetween(
+                    0,
+                    $after.parentOffset,
+                    undefined,
+                    '\ufffc'
+                  );
+                  const linkMatch = afterBefore.match(/(?:^|[^!])(\[([^\]\n]+)\]\(([^)\s\n]+)\))$/);
+                  if (linkMatch && linkMatch[1] && linkMatch[2] && linkMatch[3]) {
+                    const fullToken = linkMatch[1];
+                    const label = linkMatch[2];
+                    const href = linkMatch[3];
+                    const replaceFrom = nextPos - fullToken.length;
+                    const linkTextNode = state.schema.text(label, [linkMarkType.create({ href })]);
+                    tr.replaceWith(replaceFrom, nextPos, linkTextNode);
+                    const endPos = replaceFrom + label.length;
+                    tr.setSelection(TextSelection.create(tr.doc, endPos));
+                    tr.removeStoredMark(linkMarkType);
+                  }
+                }
+              }
+
               view.dispatch(tr.scrollIntoView());
               return true;
             }

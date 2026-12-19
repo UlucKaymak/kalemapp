@@ -14,7 +14,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { resolveMemberByRef } from '@/lib/memberUtils';
 import { getVaultClient } from '@/lib/vaultClient';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { BADGE_STYLES, BasePropertyCell, getOptionColors } from './BasePropertyCell';
 import {
@@ -740,7 +740,7 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                             <div className="w-full min-w-0 flex items-center gap-1">
                               <AppIcon
                                 icon={item.icon}
-                                fallback="file-text"
+                                fallback={getNoteFallbackIcon(item)}
                                 size={10.5}
                                 className="opacity-75 shrink-0"
                               />

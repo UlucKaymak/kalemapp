@@ -20,6 +20,7 @@ import {
 import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/KalemShortcuts';
 import {
   convertPastedKalemMarkdownToHtml,
+  convertPastedMarkdownToHtml,
   flattenListsToBlocksHtml,
   markdownToKalemHtml,
   tiptapDocToMarkdown,
@@ -459,7 +460,7 @@ describe('Pasted wikilinks & mentions conversion', () => {
     const enChoices = getWikilinkChoices([], [], 'Oğuzhandan Gelen', 'en');
     const enNew = enChoices.find((c) => c.isNew);
     expect(enNew).toBeDefined();
-    expect(enNew!.label).toBe('Create link "Oğuzhandan Gelen"');
+    expect(enNew!.label).toBe('Create "Oğuzhandan Gelen"');
     expect(resolveWikilinkInsertAttrs(enNew!)).toEqual({
       target: 'Oğuzhandan Gelen',
       label: 'Oğuzhandan Gelen',
@@ -745,5 +746,54 @@ describe('Pasted wikilinks & mentions conversion', () => {
         canvases
       )
     ).toBeNull();
+  });
+});
+
+describe('Pasted standard Markdown conversion', () => {
+  it('converts single-line inline markdown without wrapping in <p>', () => {
+    const html = convertPastedMarkdownToHtml('**Kalemlique** is a *local-first* `note` app');
+    expect(html).toBe(
+      '<strong>Kalemlique</strong> is a <em>local-first</em> <code>note</code> app'
+    );
+  });
+
+  it('converts multi-line markdown blocks (headings, lists, tasks, callouts, links) into Kalemlique HTML', () => {
+    const md = [
+      '# Title',
+      '',
+      '- Item one',
+      '- [x] Done task',
+      '',
+      '> [!note] Callout body',
+      '',
+      'See [Docs](https://example.com)',
+    ].join('\n');
+    const html = convertPastedMarkdownToHtml(md, '', { flatLists: true });
+    expect(html).not.toBeNull();
+    expect(html).toContain('<h1>Title</h1>');
+    expect(html).toContain('data-type="bullet-item"');
+    expect(html).toContain('data-type="todo-item"');
+    expect(html).toContain('data-checked="true"');
+    expect(html).toContain('data-type="callout"');
+    expect(html).toContain('href="https://example.com"');
+  });
+
+  it('returns null for plain text without markdown syntax and for semantic HTML clipboards', () => {
+    expect(convertPastedMarkdownToHtml('Just regular plain text')).toBeNull();
+    expect(convertPastedMarkdownToHtml('2 * 3 = 6')).toBeNull();
+    expect(
+      convertPastedMarkdownToHtml(
+        '**Kalemlique** is local-first',
+        '<p><strong>Kalemlique</strong> is local-first</p>'
+      )
+    ).toBeNull();
+  });
+
+  it('still converts plainText markdown when clipboard html is only non-semantic editor spans', () => {
+    const html = convertPastedMarkdownToHtml(
+      '**Kalemlique** is local-first',
+      '<div style="font-family: monospace"><span>**Kalemlique** is local-first</span></div>'
+    );
+    expect(html).toBe('<strong>Kalemlique</strong> is local-first');
   });
 });

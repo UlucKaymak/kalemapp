@@ -10,8 +10,10 @@ import type {
 } from '@shared/types';
 import { THEME_STYLES } from '@/lib/themeEngine';
 import type { NoteTemplate } from '@/lib/noteTemplates';
+import type { ActionButtonConfig } from '@/lib/actionButtons';
+import { getActionSummaryLabel } from '@/lib/actionButtons';
 import { useI18n } from '@/lib/i18n';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import {
   buildNoteSearchIndex,
@@ -37,6 +39,7 @@ import {
   Sparkles,
   Sun,
   CornerDownLeft,
+  MousePointerClick,
 } from 'lucide-react';
 
 interface CommandPaletteProps {
@@ -47,6 +50,9 @@ interface CommandPaletteProps {
   canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
   templates?: NoteTemplate[];
+  actionButtons?: ActionButtonConfig[];
+  onRunActionButton?: (button: ActionButtonConfig) => void;
+  onOpenButtonsPanel?: () => void;
   theme: ThemeMode;
   appearanceMode?: AppearanceMode;
   themeStyle?: ThemeStyleId;
@@ -93,6 +99,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   canvases = [],
   databases,
   templates = [],
+  actionButtons = [],
+  onRunActionButton,
+  onOpenButtonsPanel,
   theme,
   appearanceMode,
   themeStyle,
@@ -205,7 +214,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   .join(' ')}`
               : ''
           }`,
-          icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
+          icon: <AppIcon icon={note.icon} fallback={getNoteFallbackIcon(note)} size={14} />,
           run: () => {
             onSelectNote(note.id);
             onClose();
@@ -281,6 +290,46 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               onCreateNoteFromTemplate(tpl.id);
             },
           }))
+        : []),
+      ...(onRunActionButton
+        ? actionButtons.map((btn) => ({
+            id: `action:button:${btn.id}`,
+            kind: 'action' as const,
+            title:
+              locale === 'en'
+                ? `Button: ${btn.name}`
+                : `Buton: ${btn.name}`,
+            subtitle:
+              btn.description ||
+              btn.actions.map((a) => getActionSummaryLabel(a, locale)).join(', ') ||
+              (locale === 'en' ? 'Run action button' : 'Aksiyon butonunu çalıştır'),
+            icon: <MousePointerClick size={14} className="text-[var(--accent)]" />,
+            run: () => {
+              onClose();
+              onRunActionButton(btn);
+            },
+          }))
+        : []),
+      ...(onOpenButtonsPanel
+        ? [
+            {
+              id: 'action:open-buttons',
+              kind: 'action' as const,
+              title:
+                locale === 'en'
+                  ? 'View: Open Buttons Panel'
+                  : 'Görünüm: Butonlar Panelini Aç',
+              subtitle:
+                locale === 'en'
+                  ? 'Manage and run custom multi-action buttons'
+                  : 'Özel çoklu aksiyon butonlarını yönet ve çalıştır',
+              icon: <MousePointerClick size={14} className="text-[var(--accent)]" />,
+              run: () => {
+                onClose();
+                onOpenButtonsPanel();
+              },
+            },
+          ]
         : []),
       ...(onOpenTemplateSettings
         ? [
@@ -519,6 +568,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     canvases,
     databases,
     templates,
+    actionButtons,
+    onRunActionButton,
+    onOpenButtonsPanel,
     isDrawActive,
     onSelectCanvas,
     onCreateCanvas,

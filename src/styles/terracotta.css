@@ -354,6 +354,10 @@
   box-sizing: border-box;
 }
 
+html {
+  font-size: 17.5px;
+}
+
 html,
 body,
 #root {
@@ -559,20 +563,20 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
   outline: none;
   min-height: 440px;
   padding-bottom: 180px;
-  font-size: 14.5px;
-  line-height: 1.56;
+  font-size: 15.5px;
+  line-height: 1.62;
   letter-spacing: -0.002em;
   color: var(--text-primary);
   caret-color: var(--text-primary);
 }
 
 .terracota-editor.kalem-small-text .ProseMirror {
-  font-size: 13px;
-  line-height: 1.52;
+  font-size: 14px;
+  line-height: 1.56;
 }
 
 .kalem-font-serif .terracota-editor .ProseMirror {
-  font-size: 16.5px;
+  font-size: 17.5px;
   line-height: 1.68;
   letter-spacing: 0;
 }

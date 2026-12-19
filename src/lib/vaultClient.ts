@@ -1499,6 +1499,26 @@ function createBrowserFallbackAPI(): KalemAPI {
       saveBrowserInkStore(all);
       return doc;
     },
+    readActionButtons: async () => {
+      try {
+        const raw = localStorage.getItem('kalem_browser_buttons_json_v1');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    },
+    writeActionButtons: async (buttons: unknown[]) => {
+      try {
+        localStorage.setItem(
+          'kalem_browser_buttons_json_v1',
+          JSON.stringify(Array.isArray(buttons) ? buttons : [])
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
     saveAsset: async ({ fileName, base64Data }) => {
       const rel = `_assets/${Date.now().toString(36)}-${sanitizeName(fileName)}`;
       const dataUrl = base64Data.startsWith('data:')

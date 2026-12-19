@@ -164,6 +164,8 @@ import {
   moveDatabase,
   moveFolder,
   moveNote,
+  ACTION_BUTTONS_REL_PATH,
+  readActionButtonsFile,
   readCanvas,
   readInk,
   readNote,
@@ -186,6 +188,7 @@ import {
   readVaultTextFile,
   renameVaultFile,
   writeVaultTextFile,
+  writeActionButtonsFile,
   writeInk,
   writeMembersBase,
   writeNote,
@@ -3180,6 +3183,16 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       return result;
     }
   );
+
+  ipcMain.handle('buttons:read', async () =>
+    readActionButtonsFile(activeVaultPath)
+  );
+
+  ipcMain.handle('buttons:write', async (_event, buttons: unknown[]) => {
+    const ok = await writeActionButtonsFile(activeVaultPath, buttons);
+    if (ok) scheduleTeamspaceFilePush(ACTION_BUTTONS_REL_PATH, false);
+    return ok;
+  });
 
   const resolveAuthorizedVaultPath = async (targetPath?: string): Promise<string> => {
     const trimmed = targetPath?.trim();

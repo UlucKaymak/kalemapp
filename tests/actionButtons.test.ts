@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import type { BaseConfig, NoteSummary } from '@shared/types';
+import {
+  cleanLinksInMarkdown,
+  collectPropertiesFromBases,
+  createEmptyPipelineContext,
+  evaluateLogicCondition,
+  evaluateLogicGroup,
+  extractMatchingLinksFromMarkdown,
+  findMatchingNotesInBases,
+  formatMemberMentions,
+  getAvailableOutputVars,
+  noteMatchesPropertyRule,
+  recordStepOutput,
+  resolveActionParams,
+  resolveFolderNameTemplate,
+  sanitizeActionButton,
+} from '@/lib/actionButtons';
+
+function makeBase(id: string, name: string, sourceFolder: string): BaseConfig {
+  return {
+    id,
+    name,
+    sourceFolder,
+    properties: [
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'select',
+        options: [
+          { value: 'Todo' },
+          { value: 'Done' },
+        ],
+      },
+      {
+        key: 'archived',
+        label: 'Archived',
+        type: 'checkbox',
+      },
+    ],
+    views: [
+      {
+        id: 'v1',
+        name: 'Table',
+        type: 'table',
+        filters: [],
+        sorts: [],
+        visibleProperties: ['status'],
+      },
+    ],
+  };
+}
+
+function makeNote(
+  id: string,
+  folder: string,
+  frontmatter: Record<string, unknown>
+): NoteSummary {
+  return {
+    id,
+    title: id,
+    name: id,
+    folder,
+    path: `${folder}/${id}.md`,
+    updatedAt: 1000,
+    createdAt: 1000,
+    tags: [],
+    wordCount: 10,
+    excerpt: '',
+    frontmatter: frontmatter as NoteSummary['frontmatter'],
+  };
+}
+
+describe('actionButtons', () => {
+  it('matches property rules across operators', () => {
+    const doneNote = makeNote('n1', 'Tasks', {
+      status: 'Done',
+      archived: true,
+      tags: ['sprint', 'qa'],
+    });
+    const emptyNote = makeNote('n2', 'Tasks', {
+      status: '',
+      archived: false,
+    });
+
+    expect(noteMatchesPropertyRule(doneNote, 'status', 'equals', 'done')).toBe(true);
+    expect(noteMatchesPropertyRule(doneNote, 'status', 'not_equals', 'todo')).toBe(true);
+    expect(noteMatchesPropertyRule(doneNote, 'tags', 'contains', 'spr')).toBe(true);
+    expect(noteMatchesPropertyRule(doneNote, 'archived', 'is_true', '')).toBe(true);
+    expect(noteMatchesPropertyRule(emptyNote, 'status', 'is_empty', '')).toBe(true);
+    expect(noteMatchesPropertyRule(doneNote, 'status', 'is_not_empty', '')).toBe(true);
+    expect(noteMatchesPropertyRule(emptyNote, 'archived', 'is_false', '')).toBe(true);
+  });
+
+  it('finds matching notes across multiple selected bases without duplicates', () => {
+    const baseTasks = makeBase('b1', 'Tasks', 'Tasks');
+    const baseProjects = makeBase('b2', 'Projects', 'Projects');
+    const baseNotes = makeBase('b3', 'Notes', 'Notes');
+
+    const notes = [
+      makeNote('t1', 'Tasks', { status: 'Done' }),
+      makeNote('t2', 'Tasks', { status: 'Todo' }),
+      makeNote('p1', 'Projects', { status: 'Done' }),
+      makeNote('o1', 'Notes', { status: 'Done' }),
+    ];
+
+    const matched = findMatchingNotesInBases(
+      [baseTasks, baseProjects, baseNotes],
+      notes,
+      ['b1', 'b2'],
+      'status',
+      'equals',
+      'Done'
+    );
+
+    expect(matched.map((n) => n.id)).toEqual(['t1', 'p1']);
+  });
+
+  it('resolves folder name placeholders and sanitizes invalid characters', () => {
+    const fixedDate = new Date(2026, 11, 19, 9, 5); // 2026-12-19 09:05
+    expect(resolveFolderNameTemplate('Sprint {{date}}', fixedDate)).toBe(
+      'Sprint 2026-12-19'
+    );
+    expect(resolveFolderNameTemplate('Log {{YYYY-MM}} {{time}}', fixedDate)).toBe(
+      'Log 2026-12 09-05'
+    );
+    expect(resolveFolderNameTemplate('Bad:Name*Here?', fixedDate)).toBe(
+      'Bad-Name-Here-'
+    );
+  });
+
+  it('collects and merges properties from selected bases', () => {
+    const b1 = makeBase('b1', 'Tasks', 'Tasks');
+    const b2: BaseConfig = {
+      ...makeBase('b2', 'Projects', 'Projects'),
+      properties: [
+        {
+          key: 'status',
+          label: 'Status',
+          type: 'select',
+          options: [{ value: 'Archived' }],
+        },
+        {
+          key: 'owner',
+          label: 'Owner',
+          type: 'text',
+        },
+      ],
+    };
+
+    const props = collectPropertiesFromBases([b1, b2], ['b1', 'b2']);
+    const status = props.find((p) => p.key === 'status');
+    expect(status?.options?.map((o) => o.value)).toEqual(['Todo', 'Done', 'Archived']);
+    expect(props.some((p) => p.key === 'owner')).toBe(true);
+  });
+
+  it('sanitizes action button config with safe defaults', () => {
+    const btn = sanitizeActionButton(
+      {
+        name: '  My Button  ',
+        color: 'invalid' as never,
+      },
+      'tr'
+    );
+    expect(btn.name).toBe('My Button');
+    expect(btn.color).toBe('terracotta');
+    expect(btn.icon).toBe('play_circle');
+    expect(btn.confirmBeforeRun).toBe(true);
+    expect(btn.actions).toEqual([]);
+  });
+
+  it('records and resolves pipeline parameters across steps', () => {
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, { count: 4 });
+    recordStepOutput(ctx, 2, {
+      folder: 'Sprints/Sprint 12',
+      noteId: 'Sprints/Sprint 12/Plan.md',
+      noteTitle: 'Plan',
+    });
+
+    expect(
+      resolveActionParams(
+        '{{step1.count}} silindi, {{prev.folder}} içine {{prev.noteTitle}} açıldı',
+        ctx
+      )
+    ).toBe('4 silindi, Sprints/Sprint 12 içine Plan açıldı');
+  });
+
+  it('exposes available output variables from previous steps', () => {
+    const vars = getAvailableOutputVars(
+      [
+        {
+          id: 'a1',
+          type: 'delete-base-records',
+          baseIds: ['b1'],
+          propertyKey: 'status',
+          operator: 'equals',
+          value: 'Done',
+        },
+        {
+          id: 'a2',
+          type: 'create-folder-with-templates',
+          parentFolder: '',
+          folderName: 'Sprint {{date}}',
+          templateIds: ['t1'],
+        },
+      ],
+      'tr'
+    );
+
+    const tokens = vars.map((v) => v.token);
+    expect(tokens).toContain('{{step1.count}}');
+    expect(tokens).toContain('{{prev.folder}}');
+    expect(tokens).toContain('{{step2.folder}}');
+    expect(tokens).toContain('{{prev.noteTitle}}');
+  });
+
+  it('formats member mentions for @all and selected handles, excluding archived', () => {
+    const members = [
+      { handle: 'alice', name: 'Alice', status: 'active' as const },
+      { handle: 'bob', name: 'Bob', status: 'active' as const },
+      { handle: 'old', name: 'Old User', status: 'archived' as const },
+    ];
+
+    expect(formatMemberMentions(members, true, [])).toBe(
+      '@[Alice](member:alice) @[Bob](member:bob)'
+    );
+    expect(formatMemberMentions(members, false, ['bob', 'old'])).toBe(
+      '@[Bob](member:bob)'
+    );
+  });
+
+  it('evaluates logic conditions with AND and OR', () => {
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, { count: 3, folder: 'Sprints/Sprint 12', input: 'Release' });
+
+    expect(
+      evaluateLogicCondition(
+        { id: 'c1', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '0' },
+        ctx
+      )
+    ).toBe(true);
+    expect(
+      evaluateLogicCondition(
+        { id: 'c2', leftValue: '{{prev.folder}}', operator: 'contains', rightValue: 'sprint' },
+        ctx
+      )
+    ).toBe(true);
+
+    expect(
+      evaluateLogicGroup(
+        'and',
+        [
+          { id: 'a', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '2' },
+          { id: 'b', leftValue: '{{prev.input}}', operator: 'equals', rightValue: 'Other' },
+        ],
+        ctx
+      )
+    ).toBe(false);
+
+    expect(
+      evaluateLogicGroup(
+        'or',
+        [
+          { id: 'a', leftValue: '{{prev.count}}', operator: 'greater_than', rightValue: '2' },
+          { id: 'b', leftValue: '{{prev.input}}', operator: 'equals', rightValue: 'Other' },
+        ],
+        ctx
+      )
+    ).toBe(true);
+  });
+
+  it('extracts and cleans unresolved and typed links in markdown', () => {
+    const notes = [makeNote('Existing Note', 'Notes', {})];
+    const md = [
+      'Check [[Existing Note]] and [[Missing Page|Missing]] and [[Ghost]].',
+      'Also visit [Google](https://google.com) and `[[IgnoredCode]]`.',
+      '![[EmbeddedImage.png]]',
+    ].join('\n');
+
+    const unresolved = extractMatchingLinksFromMarkdown(md, notes, 'unresolved');
+    expect(unresolved.map((l) => l.target)).toEqual(['Missing Page', 'Ghost']);
+
+    const webLinks = extractMatchingLinksFromMarkdown(md, notes, 'web');
+    expect(webLinks.map((l) => l.target)).toEqual(['https://google.com']);
+
+    const unlinked = cleanLinksInMarkdown(md, notes, 'unresolved', 'unlink');
+    expect(unlinked.count).toBe(2);
+    expect(unlinked.content).toContain('Check [[Existing Note]] and Missing and Ghost.');
+    expect(unlinked.content).toContain('`[[IgnoredCode]]`');
+
+    const removed = cleanLinksInMarkdown(md, notes, 'unresolved', 'remove');
+    expect(removed.count).toBe(2);
+    expect(removed.content).not.toContain('Missing');
+    expect(removed.content).not.toContain('Ghost');
+  });
+});

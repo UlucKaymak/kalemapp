@@ -324,8 +324,8 @@ export const InlineLinkAutocompleteMenu: React.FC<
 
   if (!trigger || !anchorRect) return null;
 
-  const width = 286;
-  const maxHeight = 276;
+  const width = 330;
+  const maxHeight = 310;
   const spaceBelow = window.innerHeight - anchorRect.bottom - 12;
   const top =
     spaceBelow >= 170 || spaceBelow >= anchorRect.top
@@ -411,7 +411,15 @@ export const InlineLinkAutocompleteMenu: React.FC<
                   ) : (
                     <AppIcon
                       icon={entry.item.icon}
-                      fallback={entry.item.isBase ? 'database' : 'file-text'}
+                      fallback={
+                        entry.item.isBase
+                          ? 'database'
+                          : entry.item.isCanvas
+                            ? 'layers'
+                            : entry.item.isEmpty
+                              ? 'file-empty'
+                              : 'file-text'
+                      }
                       size={12}
                       className="text-[var(--text-secondary)]"
                     />

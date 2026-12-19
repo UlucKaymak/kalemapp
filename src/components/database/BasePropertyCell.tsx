@@ -48,7 +48,7 @@ import {
   PropertyEditPopover,
 } from './PropertyEditPopover';
 import { slugifyPropertyKey } from './AddPropertyPopover';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
@@ -366,7 +366,7 @@ export const TagPill: React.FC<{
           ? { backgroundColor: colors.bg, color: colors.fg }
           : undefined
       }
-      className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap leading-tight ${
+      className={`inline-flex items-center gap-1.5 max-w-full overflow-hidden text-[11.5px] font-medium whitespace-nowrap leading-tight ${
         pill ? 'px-2 py-0.5 rounded-[4px]' : 'px-2 py-0.5 rounded-[4px]'
       } ${
         colors
@@ -383,7 +383,7 @@ export const TagPill: React.FC<{
       {hasInlineLinks(label) ? (
         <InlineLinkedText text={label} iconSize={11} />
       ) : (
-        <span>{label}</span>
+        <span className="truncate">{label}</span>
       )}
       {onRemove && (
         <button
@@ -695,7 +695,7 @@ export const PropertyOptionsEditor: React.FC<{
         )}
       </div>
 
-      <div className="max-h-52 overflow-y-auto space-y-0.5 pr-0.5">
+      <div className="max-h-64 overflow-y-auto space-y-1 pr-0.5">
         {effectiveOptions.map((opt, idx) => {
           const style = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
           const isEditing = editingIdx === idx;
@@ -734,7 +734,7 @@ export const PropertyOptionsEditor: React.FC<{
                   setDragIdx(null);
                   setOverIdx(null);
                 }}
-                className={`flex items-center gap-1 px-1 py-0.5 rounded-md hover:bg-[var(--vsc-hover)]/75 group/optrow transition ${
+                className={`flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)]/75 group/optrow transition ${
                   dragIdx === idx ? 'opacity-40' : ''
                 } ${
                   isDropTarget
@@ -782,7 +782,7 @@ export const PropertyOptionsEditor: React.FC<{
                       setEditingIdx(idx);
                       setRenameDraft(opt.value);
                     }}
-                    className="flex-1 min-w-0 text-left py-0.5 cursor-text outline-none flex items-center"
+                    className="flex-1 min-w-0 overflow-hidden text-left py-0.5 cursor-text outline-none flex items-center"
                   >
                     <TagPill label={opt.value} colors={style} pill={isStatus} />
                   </button>
@@ -799,7 +799,7 @@ export const PropertyOptionsEditor: React.FC<{
                       );
                     }}
                     title={isEn ? 'Assign group' : 'Grup ata'}
-                    className="max-w-[82px] px-1 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[10px] text-[var(--text-secondary)] outline-none cursor-pointer"
+                    className="shrink-0 max-w-[116px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-secondary)] outline-none cursor-pointer"
                   >
                     {!isStatus && (
                       <option value="">{isEn ? 'No group' : 'Grupsuz'}</option>
@@ -2248,7 +2248,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     <span className="flex items-center gap-1.5 min-w-0">
                       <AppIcon
                         icon={cand.icon}
-                        fallback="file-text"
+                        fallback={getNoteFallbackIcon(cand)}
                         size={12}
                         className="text-[var(--text-muted)]"
                       />

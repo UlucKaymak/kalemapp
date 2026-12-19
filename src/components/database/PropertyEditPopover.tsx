@@ -161,21 +161,21 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   }, [prop]);
 
   useEffect(() => {
-    const width = 278;
+    const width = 348;
     const update = () => {
       const rect = anchorEl ? anchorEl.getBoundingClientRect() : anchorRect;
       if (!rect) return;
       const left = Math.min(Math.max(10, rect.left), window.innerWidth - width - 10);
       const spaceBelow = window.innerHeight - rect.bottom - 14;
       const spaceAbove = rect.top - 14;
-      if (spaceBelow >= 260 || spaceBelow >= spaceAbove) {
+      if (spaceBelow >= 280 || spaceBelow >= spaceAbove) {
         setCoords({
           top: rect.bottom + 4,
           left,
-          maxHeight: Math.min(480, Math.max(220, spaceBelow)),
+          maxHeight: Math.min(640, Math.max(240, spaceBelow)),
         });
       } else {
-        const h = Math.min(440, Math.max(220, spaceAbove));
+        const h = Math.min(600, Math.max(240, spaceAbove));
         setCoords({
           top: Math.max(10, rect.top - h - 4),
           left,
@@ -291,7 +291,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
       style={{
         top: coords.top,
         left: coords.left,
-        width: 278,
+        width: 348,
         maxHeight: coords.maxHeight,
         boxShadow: 'var(--shadow-lg)',
       }}

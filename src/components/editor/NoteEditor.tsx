@@ -29,6 +29,7 @@ import { GoogleDrivePickerModal } from '@/components/common/GoogleDrivePickerMod
 import {
   containsMarkdownTable,
   convertPastedKalemMarkdownToHtml,
+  convertPastedMarkdownToHtml,
   flattenListsToBlocksHtml,
   markdownToKalemHtml,
   parseMarkdownTableHeaderPair,
@@ -109,7 +110,7 @@ import {
   resolveHdCoverUrl,
 } from './metMuseumCovers';
 import { PropertiesBar } from './PropertiesBar';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import {
@@ -277,6 +278,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reportInkStrokeCount,
     onPeekNote,
     onDeleteNote,
+    onCreateRecord,
     onOpenMembers,
     onOpenMemberPage,
     members: workspaceMembers = [],
@@ -774,9 +776,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setShowDrivePicker(true);
         return;
       }
+      if (item.id === 'page') {
+        const defaultTitle = localeRef.current === 'en' ? 'New Page' : 'Yeni Sayfa';
+        const created = onCreateRecord
+          ? await onCreateRecord(note.folder || '', defaultTitle, {}, { openPeek: false })
+          : undefined;
+        if (created) {
+          ed.chain()
+            .focus()
+            .insertWikilink({ target: created.name, label: created.title })
+            .run();
+          onOpenNote?.(created.id);
+        } else {
+          ed.chain().focus().insertContent('[[').run();
+        }
+        return;
+      }
       item.run(ed, localeRef.current);
     },
-    [pickAssetFile]
+    [pickAssetFile, onCreateRecord, note.folder, onOpenNote]
   );
 
   const titleAutocomplete = useInlineLinkAutocomplete({
@@ -894,18 +912,44 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       if (choice.isBase && (options?.embedInline || isBangEmbed)) {
         embedBaseInlineAtRange(ed, choice.target, deleteFrom, deleteTo);
+      } else if (choice.isNew) {
+        const attrs = resolveWikilinkInsertAttrs(choice);
+        ed.chain()
+          .focus()
+          .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
+          .insertWikilink(attrs)
+          .run();
+        if (onCreateRecord && choice.target.trim()) {
+          void onCreateRecord(note.folder || '', choice.target.trim(), {}, { openPeek: false }).then(
+            (created) => {
+              if (created && options?.embedInline) {
+                onOpenNote?.(created.id);
+              }
+            }
+          );
+        }
       } else {
         ed.chain()
           .focus()
           .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
           .insertWikilink(resolveWikilinkInsertAttrs(choice))
           .run();
+        if (options?.embedInline && !choice.isBase && !choice.isHeading && choice.target.trim()) {
+          onNavigateWikilink(choice.target);
+        }
       }
       setTrigger(null);
       setSelectedIndex(0);
     },
-    [embedBaseInlineAtRange]
+    [embedBaseInlineAtRange, onCreateRecord, note.folder, onOpenNote, onNavigateWikilink]
   );
+
+  const applySlashCommandRef = useRef(applySlashCommand);
+  applySlashCommandRef.current = applySlashCommand;
+  const applyMentionChoiceRef = useRef(applyMentionChoice);
+  applyMentionChoiceRef.current = applyMentionChoice;
+  const applyWikilinkChoiceRef = useRef(applyWikilinkChoice);
+  applyWikilinkChoiceRef.current = applyWikilinkChoice;
 
   const applyTagChoice = useCallback(
     (ed: ReturnType<typeof useEditor>, choice: TagChoice) => {
@@ -1426,7 +1470,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (active.type === 'slash') {
             const cmds = filterSlashCommands(active.query);
             const chosen = cmds[selectedIndexRef.current] || cmds[0];
-            if (chosen) void applySlashCommand(currentEditor, chosen);
+            if (chosen) void applySlashCommandRef.current(currentEditor, chosen);
           } else if (active.type === 'wikilink') {
             const choices = getWikilinkChoices(
               allNotesRef.current,
@@ -1439,7 +1483,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) {
-              applyWikilinkChoice(currentEditor, chosen, {
+              applyWikilinkChoiceRef.current(currentEditor, chosen, {
                 embedInline: event.shiftKey || event.altKey,
               });
             }
@@ -1457,7 +1501,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) {
-              applyMentionChoice(currentEditor, chosen, {
+              applyMentionChoiceRef.current(currentEditor, chosen, {
                 embedInline: event.shiftKey || event.altKey,
               });
             }
@@ -1608,6 +1652,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (linkHtml) {
             event.preventDefault();
             currentEditor.chain().focus().insertContent(linkHtml).run();
+            return true;
+          }
+        }
+
+        // Convert pasted standard Markdown (e.g. **bold**, headings, lists, code blocks, links) into live nodes
+        if (
+          currentEditor &&
+          !currentEditor.isDestroyed &&
+          plainText &&
+          !currentEditor.isActive('codeBlock')
+        ) {
+          const mdHtml = convertPastedMarkdownToHtml(plainText, htmlText, { flatLists: true });
+          if (mdHtml) {
+            event.preventDefault();
+            currentEditor.chain().focus().insertContent(mdHtml).run();
             return true;
           }
         }
@@ -1961,15 +2020,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setForcePropertyMenu(false);
 
     // Kalem UX: auto-focus title on brand-new untitled pages
-    if (
-      (note.title === 'Adsız' ||
-        note.title === 'Yeni Sayfa' ||
-        note.title === 'Untitled' ||
-        note.title === 'New Page') &&
-      !note.content.trim()
-    ) {
-      setTitleInput('');
-      window.setTimeout(() => titleInputRef.current?.focus(), 30);
+    const isUntitledName = (t: string) =>
+      ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(t.trim());
+    if (isUntitledName(note.title)) {
+      if (!note.content.trim()) {
+        setTitleInput('');
+      }
+      window.setTimeout(() => {
+        titleInputRef.current?.focus();
+        if (note.content.trim()) {
+          titleInputRef.current?.select();
+        }
+      }, 30);
     }
 
     if (editor && !activeCollabProvider) {
@@ -1998,7 +2060,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setFrontmatter(note.frontmatter);
     }
     if (document.activeElement !== titleInputRef.current) {
-      setTitleInput(note.title);
+      setTitleInput((prev) => {
+        const isUntitled = ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(
+          note.title.trim()
+        );
+        if (prev === '' && isUntitled && !note.content.trim()) {
+          return prev;
+        }
+        return note.title;
+      });
     }
     // For Teamspace Yjs notes, NEVER inject disk Markdown into the Y.Doc here —
     // doing so before yjs:sync arrives creates a separate local CRDT copy that merges
@@ -4416,7 +4486,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       >
                         <AppIcon
                           icon={iconStr}
-                          fallback="file-text"
+                          fallback={getNoteFallbackIcon(note)}
                           size={heroGlyphSize}
                           strokeWidth={1.5}
                           className={isImageIcon ? 'drop-shadow-sm' : ''}

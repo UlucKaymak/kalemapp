@@ -44,7 +44,7 @@ import {
 } from './BaseRecordContextMenu';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useContextMenu } from '@/context/ContextMenuContext';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
 import { normalizeTagToken, stripInlineLinksToPlainText } from '@shared/frontmatter';
@@ -1112,7 +1112,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     maxWidth: titleWidth,
                     ...(isTitleFrozen ? { left: titleFrozenLeft } : {}),
                   }}
-                  className={`border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
+                  className={`border-r border-[var(--vsc-border)]/75 py-2 px-3 align-middle transition-colors relative ${
                     isTitleFrozen
                       ? isValidDropTarget
                         ? 'sticky z-10 bg-[var(--accent-soft)]'
@@ -1239,7 +1239,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         {showPageIcon && (
                           <AppIcon
                             icon={rec.icon}
-                            fallback="file-text"
+                            fallback={getNoteFallbackIcon(rec)}
                             size={13}
                             className="text-[var(--text-muted)] shrink-0"
                           />
@@ -1299,7 +1299,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             >
                               <AppIcon
                                 icon={rec.icon}
-                                fallback="file-text"
+                                fallback={getNoteFallbackIcon(rec)}
                                 size={13}
                                 className="text-[var(--text-muted)]"
                               />
@@ -1429,7 +1429,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   maxWidth: w,
                   ...(isFrozen ? { left: frozenLeft } : {}),
                 }}
-                className={`py-1.5 px-2.5 align-middle border-r border-[var(--vsc-border)]/55 ${
+                className={`py-2 px-3 align-middle border-r border-[var(--vsc-border)]/55 ${
                   prop.wrap ? 'whitespace-normal break-words' : 'overflow-hidden whitespace-nowrap'
                 } ${
                   isFrozen
@@ -1660,7 +1660,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       ? 'Click or right-click to edit / calculate · Drag to reorder (even left of Title)'
                       : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
-              className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
+              className={`py-2 px-3 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
                 readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--kalem-hover)]'
               } transition-colors ${
                 dragColKey === colKey ? 'opacity-40' : ''

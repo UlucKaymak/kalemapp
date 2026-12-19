@@ -13,7 +13,7 @@ import {
   resolveNoteByTarget,
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, isNoteEmpty } from '@/components/common/AppIcon';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useI18n } from '@/lib/i18n';
 import { PlusCircle, TableProperties } from 'lucide-react';
@@ -125,9 +125,11 @@ export interface WikilinkChoice {
   subtitle: string;
   icon?: string;
   isBase?: boolean;
+  isCanvas?: boolean;
   isHeading?: boolean;
   isMember?: boolean;
   isNew?: boolean;
+  isEmpty?: boolean;
 }
 
 /**
@@ -267,6 +269,33 @@ export function getWikilinkChoices(
       };
     });
 
+  const matchedCanvases = canvases
+    .filter((c) => {
+      const cleanName = c.name.replace(/\.canvas$/i, '');
+      return (
+        !q ||
+        normalizeNoteMatchKey(cleanName).includes(q) ||
+        normalizeNoteMatchKey(c.id).includes(q) ||
+        normalizeNoteMatchKey(c.folder).includes(q) ||
+        'canvas'.includes(q)
+      );
+    })
+    .map<WikilinkChoice>((c) => {
+      const cleanName = c.name.replace(/\.canvas$/i, '');
+      const key = normalizeNoteMatchKey(c.name);
+      const dupCount = canvases.filter((x) => normalizeNoteMatchKey(x.name) === key).length;
+      const target = dupCount > 1 ? c.id.replace(/\.canvas$/i, '') : cleanName;
+      return {
+        target,
+        heading: headingQuery || undefined,
+        alias: aliasQuery || undefined,
+        label: aliasQuery || (headingQuery ? `${cleanName} › ${headingQuery}` : cleanName),
+        subtitle: c.folder ? `${c.folder} · Canvas` : 'Canvas',
+        icon: 'layers',
+        isCanvas: true,
+      };
+    });
+
   const matchedNotes = notes
     .filter(
       (n) =>
@@ -299,6 +328,7 @@ export function getWikilinkChoices(
             : 'Canvas'
           : n.folder || (isEn ? 'Root Vault' : 'Kök Vault'),
         icon: n.icon || (isCanvas ? 'layers' : undefined),
+        isEmpty: !isCanvas && isNoteEmpty(n),
       };
     });
 
@@ -328,7 +358,13 @@ export function getWikilinkChoices(
         }))
     : [];
 
-  const matched = [...matchedBases, ...matchedNotes, ...matchedMembers].slice(0, 10);
+  const matched = !q
+    ? [
+        ...matchedBases.slice(0, 3),
+        ...matchedCanvases.slice(0, 3),
+        ...matchedNotes.slice(0, 6),
+      ].slice(0, 12)
+    : [...matchedBases, ...matchedCanvases, ...matchedNotes, ...matchedMembers].slice(0, 12);
 
   const exactMember = q
     ? members.some(
@@ -352,11 +388,11 @@ export function getWikilinkChoices(
       heading: headingQuery || undefined,
       alias: aliasQuery || undefined,
       label: isEn
-        ? `Create link "${displayTarget}"`
-        : `"${displayTarget}" bağlantısı oluştur`,
+        ? `Create "${displayTarget}"`
+        : `"${displayTarget}" oluştur ve bağla`,
       subtitle: isEn
-        ? 'Creates a new note when clicked'
-        : 'Tıklandığında yeni not oluşturulur',
+        ? 'Creates a live page and links it here'
+        : 'Yeni sayfa oluşturur ve buraya bağlar',
       isNew: true,
     });
   }
@@ -409,13 +445,14 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
     [notes, bases, query, locale, headings, members, canvases]
   );
   const hasBaseChoice = allowInlineBase && choices.some((c) => c.isBase);
+  const hasNewChoice = choices.some((c) => c.isNew);
 
-  const clampedLeft = Math.min(position.left, window.innerWidth - 320);
-  const clampedTop = Math.min(position.top + 8, window.innerHeight - 300);
+  const clampedLeft = Math.min(position.left, window.innerWidth - 364);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 352);
 
   return (
     <div
-      className="fixed z-50 w-[305px] max-h-[290px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
+      className="fixed z-50 w-[348px] max-h-[340px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),
@@ -474,7 +511,15 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
                 ) : (
                   <AppIcon
                     icon={choice.icon}
-                    fallback={choice.isBase ? 'database' : 'file-text'}
+                    fallback={
+                      choice.isBase
+                        ? 'database'
+                        : choice.isCanvas
+                          ? 'layers'
+                          : choice.isEmpty
+                            ? 'file-empty'
+                            : 'file-text'
+                    }
                     size={13}
                     className="text-[var(--text-secondary)]"
                   />
@@ -506,28 +551,53 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
                   <span>Inline</span>
                 </button>
               )}
+              {choice.isNew && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect(choice, { embedInline: true });
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10px] font-medium transition cursor-pointer shrink-0"
+                  title={
+                    isEn
+                      ? 'Create and open page (Shift+Enter)'
+                      : 'Oluştur ve sayfayı aç (Shift+Enter)'
+                  }
+                >
+                  <span>{isEn ? 'Open' : 'Aç'}</span>
+                </button>
+              )}
             </div>
           );
         })
       )}
 
-      {hasBaseChoice && (
+      {(hasBaseChoice || hasNewChoice) && (
         <div className="mt-1 pt-1 px-2 border-t border-[var(--vsc-border)] flex items-center justify-between text-[10px] text-[var(--text-muted)]">
           <span>
-            {isEmbedSyntax
-              ? isEn
-                ? '↵ Embed Inline Base'
-                : '↵ Inline Base Göm'
+            {hasBaseChoice
+              ? isEmbedSyntax
+                ? isEn
+                  ? '↵ Embed Inline Base'
+                  : '↵ Inline Base Göm'
+                : isEn
+                  ? '↵ Link'
+                  : '↵ Bağla'
               : isEn
-                ? '↵ Link'
-                : '↵ Bağla'}
+                ? '↵ Create & link'
+                : '↵ Oluştur ve bağla'}
           </span>
           <span>
-            {isEmbedSyntax
-              ? '![[Base]]'
+            {hasBaseChoice
+              ? isEmbedSyntax
+                ? '![[Base]]'
+                : isEn
+                  ? '⇧↵ Embed Inline Base'
+                  : '⇧↵ Inline Base Göm'
               : isEn
-                ? '⇧↵ Embed Inline Base'
-                : '⇧↵ Inline Base Göm'}
+                ? '⇧↵ Create & open'
+                : '⇧↵ Oluştur ve aç'}
           </span>
         </div>
       )}

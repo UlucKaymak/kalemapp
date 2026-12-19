@@ -1,0 +1,1080 @@
+import { noteMatchesBase } from '@shared/baseEngine';
+import { resolveNoteByTarget } from '@shared/frontmatter';
+import { classifyHrefKind, type LinkKind } from '@shared/linkKind';
+import type {
+  BaseConfig,
+  BaseOption,
+  BasePropertyDef,
+  CanvasSummary,
+  FrontmatterValue,
+  MemberProfile,
+  NoteSummary,
+  ResolvedLocale,
+} from '@shared/types';
+
+export type ButtonColorId =
+  | 'terracotta'
+  | 'blue'
+  | 'green'
+  | 'amber'
+  | 'purple'
+  | 'rose'
+  | 'slate';
+
+export type BasePropertyOperator =
+  | 'equals'
+  | 'not_equals'
+  | 'contains'
+  | 'is_empty'
+  | 'is_not_empty'
+  | 'is_true'
+  | 'is_false';
+
+export interface DeleteBaseRecordsAction {
+  id: string;
+  type: 'delete-base-records';
+  baseIds: string[];
+  propertyKey: string;
+  operator: BasePropertyOperator;
+  value: string;
+}
+
+export interface UpdateBasePropertyAction {
+  id: string;
+  type: 'update-base-property';
+  baseIds: string[];
+  propertyKey: string;
+  operator: BasePropertyOperator;
+  value: string;
+  targetPropertyKey: string;
+  targetValue: string;
+}
+
+export interface CreateFolderWithTemplatesAction {
+  id: string;
+  type: 'create-folder-with-templates';
+  parentFolder: string;
+  folderName: string;
+  askFolderNameOnRun?: boolean;
+  templateIds: string[];
+  openCreatedNotes?: boolean;
+}
+
+export interface CreateNoteAction {
+  id: string;
+  type: 'create-note';
+  title: string;
+  folder: string;
+  content?: string;
+  openInTab?: boolean;
+}
+
+export interface CreateNoteFromTemplateAction {
+  id: string;
+  type: 'create-note-from-template';
+  templateId: string;
+  /** Use '__prev_folder__' or '{{prev.folder}}' to place the note inside the folder created by a previous step. */
+  folderOverride?: string;
+  /** Optional title override supporting {{prev.*}} and {{stepN.*}} variables. */
+  titleOverride?: string;
+  openInTab?: boolean;
+}
+
+export interface OpenBaseAction {
+  id: string;
+  type: 'open-base';
+  baseId: string;
+}
+
+export interface OpenNoteAction {
+  id: string;
+  type: 'open-note';
+  noteId: string;
+}
+
+export interface ShowToastAction {
+  id: string;
+  type: 'show-toast';
+  message: string;
+}
+
+export interface AskInputAction {
+  id: string;
+  type: 'ask-input';
+  prompt: string;
+  defaultValue?: string;
+}
+
+export interface CommentAction {
+  id: string;
+  type: 'comment';
+  text: string;
+}
+
+export interface MentionMembersAction {
+  id: string;
+  type: 'mention-members';
+  /** Target note ID or PREV_NOTE_TOKEN ('__prev_note__'). */
+  targetNoteId: string;
+  includeAll: boolean;
+  memberHandles: string[];
+  message: string;
+  asTask?: boolean;
+  position?: 'append' | 'prepend';
+}
+
+export interface AppendToNoteAction {
+  id: string;
+  type: 'append-to-note';
+  targetNoteId: string;
+  content: string;
+  asTask?: boolean;
+  position?: 'append' | 'prepend';
+}
+
+export type LogicOperator =
+  | 'equals'
+  | 'not_equals'
+  | 'contains'
+  | 'not_contains'
+  | 'greater_than'
+  | 'less_than'
+  | 'is_empty'
+  | 'is_not_empty';
+
+export interface LogicCondition {
+  id: string;
+  leftValue: string;
+  operator: LogicOperator;
+  rightValue: string;
+}
+
+export interface IfConditionAction {
+  id: string;
+  type: 'if-condition';
+  logicMode: 'and' | 'or';
+  conditions: LogicCondition[];
+  thenActions: ButtonAction[];
+  elseActions: ButtonAction[];
+}
+
+export interface StopFlowAction {
+  id: string;
+  type: 'stop-flow';
+  message?: string;
+}
+
+export type ActionLinkFilter =
+  | 'unresolved'
+  | 'unlinked'
+  | 'all'
+  | LinkKind;
+
+export interface CollectLinksAction {
+  id: string;
+  type: 'collect-links';
+  linkFilter: ActionLinkFilter;
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  targetNoteId: string;
+  format: 'list' | 'tasks' | 'plain';
+  deduplicate?: boolean;
+}
+
+export interface CleanLinksAction {
+  id: string;
+  type: 'clean-links';
+  linkFilter: Exclude<ActionLinkFilter, 'unlinked'>;
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  mode: 'unlink' | 'remove';
+}
+
+export interface LinkUnlinkedMentionsAction {
+  id: string;
+  type: 'link-unlinked-mentions';
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  targetNoteId?: string;
+}
+
+export const PREV_FOLDER_TOKEN = '__prev_folder__';
+export const PREV_NOTE_TOKEN = '__prev_note__';
+
+export interface StepOutputValues {
+  folder?: string;
+  noteId?: string;
+  noteTitle?: string;
+  baseName?: string;
+  count?: number;
+  input?: string;
+}
+
+export interface PipelineContext {
+  prev: StepOutputValues;
+  steps: Record<number, StepOutputValues>;
+}
+
+export function createEmptyPipelineContext(): PipelineContext {
+  return { prev: {}, steps: {} };
+}
+
+export function recordStepOutput(
+  ctx: PipelineContext,
+  stepIndexOneBased: number,
+  output: StepOutputValues
+): void {
+  ctx.steps[stepIndexOneBased] = output;
+  ctx.prev = {
+    ...ctx.prev,
+    ...Object.fromEntries(
+      Object.entries(output).filter(([, v]) => v !== undefined && v !== '')
+    ),
+  };
+}
+
+/**
+ * Resolves {{prev.folder}}, {{prev.count}}, {{prev.noteTitle}}, {{prev.noteId}},
+ * {{prev.baseName}}, and {{step1.folder}} style tokens from the pipeline context.
+ */
+export function resolveActionParams(
+  raw: string | undefined,
+  ctx: PipelineContext
+): string {
+  if (!raw) return '';
+  return raw.replace(
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count|input)\s*\}\}/gi,
+    (_match, scope: string, stepNumStr: string | undefined, field: string) => {
+      const source: StepOutputValues | undefined =
+        scope.toLowerCase() === 'prev'
+          ? ctx.prev
+          : ctx.steps[Number(stepNumStr)];
+      if (!source) return '';
+      const key = Object.keys(source).find(
+        (k) => k.toLowerCase() === field.toLowerCase()
+      ) as keyof StepOutputValues | undefined;
+      if (!key) return '';
+      const val = source[key];
+      return val === undefined || val === null ? '' : String(val);
+    }
+  );
+}
+
+export interface AvailablePipelineVar {
+  token: string;
+  label: string;
+}
+
+export function getAvailableOutputVars(
+  previousActions: ButtonAction[],
+  locale: ResolvedLocale
+): AvailablePipelineVar[] {
+  const isEn = locale === 'en';
+  const vars: AvailablePipelineVar[] = [];
+  const seen = new Set<string>();
+  const add = (token: string, label: string) => {
+    if (seen.has(token)) return;
+    seen.add(token);
+    vars.push({ token, label });
+  };
+
+  previousActions.forEach((act, idx) => {
+    const stepNum = idx + 1;
+    if (act.type === 'create-folder-with-templates') {
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.folder}}`, isEn ? `Step ${stepNum} folder` : `${stepNum}. adım klasör`);
+      add('{{prev.count}}', isEn ? 'Created count' : 'Oluşturulan sayısı');
+      if (act.templateIds.length > 0) {
+        add('{{prev.noteTitle}}', isEn ? 'Last note title' : 'Son not başlığı');
+      }
+    } else if (act.type === 'create-note') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.noteTitle}}`, isEn ? `Step ${stepNum} note` : `${stepNum}. adım notu`);
+    } else if (act.type === 'create-note-from-template') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+      add('{{prev.folder}}', isEn ? 'Previous folder' : 'Önceki klasör');
+      add(`{{step${stepNum}.noteTitle}}`, isEn ? `Step ${stepNum} note` : `${stepNum}. adım notu`);
+    } else if (act.type === 'delete-base-records') {
+      add('{{prev.count}}', isEn ? 'Deleted count' : 'Silinen dosya sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+    } else if (act.type === 'update-base-property') {
+      add('{{prev.count}}', isEn ? 'Updated count' : 'Güncellenen sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+    } else if (act.type === 'open-base') {
+      add('{{prev.baseName}}', isEn ? 'Previous Base name' : 'Önceki Base adı');
+    } else if (act.type === 'open-note') {
+      add('{{prev.noteTitle}}', isEn ? 'Previous note title' : 'Önceki not başlığı');
+    } else if (act.type === 'ask-input') {
+      add('{{prev.input}}', isEn ? 'Asked input' : 'Girilen değer');
+      add(`{{step${stepNum}.input}}`, isEn ? `Step ${stepNum} input` : `${stepNum}. adım girişi`);
+    } else if (
+      act.type === 'collect-links' ||
+      act.type === 'clean-links' ||
+      act.type === 'link-unlinked-mentions'
+    ) {
+      add('{{prev.count}}', isEn ? 'Matched links count' : 'Eşleşen bağlantı sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      if (act.type === 'collect-links') {
+        add('{{prev.noteTitle}}', isEn ? 'Target note title' : 'Hedef not başlığı');
+      }
+    }
+  });
+
+  return vars;
+}
+
+export type ButtonAction =
+  | DeleteBaseRecordsAction
+  | UpdateBasePropertyAction
+  | CreateFolderWithTemplatesAction
+  | CreateNoteAction
+  | CreateNoteFromTemplateAction
+  | OpenBaseAction
+  | OpenNoteAction
+  | ShowToastAction
+  | AskInputAction
+  | CommentAction
+  | MentionMembersAction
+  | AppendToNoteAction
+  | IfConditionAction
+  | StopFlowAction
+  | CollectLinksAction
+  | CleanLinksAction
+  | LinkUnlinkedMentionsAction;
+
+export interface ActionButtonConfig {
+  id: string;
+  name: string;
+  description?: string;
+  icon: string;
+  color: ButtonColorId;
+  confirmBeforeRun: boolean;
+  actions: ButtonAction[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const BUTTON_COLOR_OPTIONS: {
+  id: ButtonColorId;
+  labelTr: string;
+  labelEn: string;
+  hex: string;
+}[] = [
+  { id: 'terracotta', labelTr: 'Terracotta', labelEn: 'Terracotta', hex: '#D97757' },
+  { id: 'blue', labelTr: 'Mavi', labelEn: 'Blue', hex: '#3B82F6' },
+  { id: 'green', labelTr: 'Yeşil', labelEn: 'Green', hex: '#10B981' },
+  { id: 'amber', labelTr: 'Kehribar', labelEn: 'Amber', hex: '#F59E0B' },
+  { id: 'purple', labelTr: 'Mor', labelEn: 'Purple', hex: '#8B5CF6' },
+  { id: 'rose', labelTr: 'Gül', labelEn: 'Rose', hex: '#F43F5E' },
+  { id: 'slate', labelTr: 'Gri', labelEn: 'Slate', hex: '#64748B' },
+];
+
+export function getButtonColorHex(color?: ButtonColorId): string {
+  return (
+    BUTTON_COLOR_OPTIONS.find((c) => c.id === color)?.hex ??
+    BUTTON_COLOR_OPTIONS[0].hex
+  );
+}
+
+export function createActionId(prefix = 'act'): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+}
+
+export function createDefaultAction(
+  type: ButtonAction['type']
+): ButtonAction {
+  switch (type) {
+    case 'delete-base-records':
+      return {
+        id: createActionId('del'),
+        type: 'delete-base-records',
+        baseIds: [],
+        propertyKey: 'status',
+        operator: 'equals',
+        value: '',
+      };
+    case 'update-base-property':
+      return {
+        id: createActionId('upd'),
+        type: 'update-base-property',
+        baseIds: [],
+        propertyKey: 'status',
+        operator: 'equals',
+        value: '',
+        targetPropertyKey: 'status',
+        targetValue: '',
+      };
+    case 'create-folder-with-templates':
+      return {
+        id: createActionId('fld'),
+        type: 'create-folder-with-templates',
+        parentFolder: '',
+        folderName: 'Yeni Klasör {{date}}',
+        askFolderNameOnRun: false,
+        templateIds: [],
+        openCreatedNotes: true,
+      };
+    case 'create-note':
+      return {
+        id: createActionId('not'),
+        type: 'create-note',
+        title: 'Yeni Not {{date}}',
+        folder: '',
+        content: '',
+        openInTab: true,
+      };
+    case 'create-note-from-template':
+      return {
+        id: createActionId('tpl'),
+        type: 'create-note-from-template',
+        templateId: '',
+        folderOverride: '',
+        openInTab: true,
+      };
+    case 'open-base':
+      return {
+        id: createActionId('opb'),
+        type: 'open-base',
+        baseId: '',
+      };
+    case 'open-note':
+      return {
+        id: createActionId('opn'),
+        type: 'open-note',
+        noteId: '',
+      };
+    case 'show-toast':
+      return {
+        id: createActionId('msg'),
+        type: 'show-toast',
+        message: 'İşlem tamamlandı!',
+      };
+    case 'ask-input':
+      return {
+        id: createActionId('ask'),
+        type: 'ask-input',
+        prompt: 'Değer girin:',
+        defaultValue: '',
+      };
+    case 'comment':
+      return {
+        id: createActionId('cmt'),
+        type: 'comment',
+        text: '',
+      };
+    case 'mention-members':
+      return {
+        id: createActionId('mnt'),
+        type: 'mention-members',
+        targetNoteId: '',
+        includeAll: true,
+        memberHandles: [],
+        message: 'Lütfen kontrol edin',
+        asTask: true,
+        position: 'append',
+      };
+    case 'append-to-note':
+      return {
+        id: createActionId('app'),
+        type: 'append-to-note',
+        targetNoteId: '',
+        content: '',
+        asTask: false,
+        position: 'append',
+      };
+    case 'if-condition':
+      return {
+        id: createActionId('if'),
+        type: 'if-condition',
+        logicMode: 'and',
+        conditions: [
+          {
+            id: createActionId('cnd'),
+            leftValue: '{{prev.count}}',
+            operator: 'greater_than',
+            rightValue: '0',
+          },
+        ],
+        thenActions: [],
+        elseActions: [],
+      };
+    case 'stop-flow':
+      return {
+        id: createActionId('stp'),
+        type: 'stop-flow',
+        message: 'Akış durduruldu.',
+      };
+    case 'collect-links':
+      return {
+        id: createActionId('clk'),
+        type: 'collect-links',
+        linkFilter: 'unresolved',
+        scope: 'vault',
+        baseIds: [],
+        targetNoteId: '',
+        format: 'list',
+        deduplicate: true,
+      };
+    case 'clean-links':
+      return {
+        id: createActionId('cln'),
+        type: 'clean-links',
+        linkFilter: 'unresolved',
+        scope: 'vault',
+        baseIds: [],
+        mode: 'unlink',
+      };
+    case 'link-unlinked-mentions':
+      return {
+        id: createActionId('lnk'),
+        type: 'link-unlinked-mentions',
+        scope: 'vault',
+        baseIds: [],
+        targetNoteId: '',
+      };
+  }
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+export function resolveFolderNameTemplate(
+  rawPattern: string,
+  now: Date = new Date()
+): string {
+  const yyyy = String(now.getFullYear());
+  const mm = pad2(now.getMonth() + 1);
+  const dd = pad2(now.getDate());
+  const hh = pad2(now.getHours());
+  const min = pad2(now.getMinutes());
+  const dateStr = `${yyyy}-${mm}-${dd}`;
+  const timeStr = `${hh}-${min}`;
+
+  const resolved = (rawPattern || '')
+    .replace(/\{\{\s*date\s*\}\}/gi, dateStr)
+    .replace(/\{\{\s*time\s*\}\}/gi, timeStr)
+    .replace(/\{\{\s*yyyy-mm\s*\}\}/gi, `${yyyy}-${mm}`)
+    .replace(/\{\{\s*yyyy\s*\}\}/gi, yyyy)
+    .replace(/\{\{\s*mm\s*\}\}/gi, mm)
+    .replace(/\{\{\s*dd\s*\}\}/gi, dd)
+    .replace(/[<>:"\\|?*\x00-\x1f]/g, '-')
+    .replace(/\/+/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+    .trim();
+
+  return resolved || `Folder ${dateStr}`;
+}
+
+function normalizeFrontmatterValues(val: FrontmatterValue | undefined): string[] {
+  if (val === undefined || val === null) return [];
+  if (Array.isArray(val)) {
+    return val
+      .map((v) => String(v ?? '').trim())
+      .filter((v) => v.length > 0);
+  }
+  if (typeof val === 'boolean') {
+    return [val ? 'true' : 'false'];
+  }
+  const str = String(val).trim();
+  return str.length > 0 ? [str] : [];
+}
+
+export function noteMatchesPropertyRule(
+  note: Pick<NoteSummary, 'frontmatter'>,
+  propertyKey: string,
+  operator: BasePropertyOperator,
+  value: string
+): boolean {
+  const key = propertyKey.trim();
+  if (!key) return false;
+  const raw = note.frontmatter?.[key];
+  const values = normalizeFrontmatterValues(raw);
+  const needle = String(value ?? '').trim().toLowerCase();
+
+  switch (operator) {
+    case 'is_empty':
+      return values.length === 0;
+    case 'is_not_empty':
+      return values.length > 0;
+    case 'is_true':
+      return raw === true || values.some((v) => v.toLowerCase() === 'true');
+    case 'is_false':
+      return raw === false || values.some((v) => v.toLowerCase() === 'false');
+    case 'equals':
+      if (!needle) return values.length === 0;
+      return values.some((v) => v.toLowerCase() === needle);
+    case 'not_equals':
+      if (!needle) return values.length > 0;
+      return !values.some((v) => v.toLowerCase() === needle);
+    case 'contains':
+      if (!needle) return false;
+      return values.some((v) => v.toLowerCase().includes(needle));
+    default:
+      return false;
+  }
+}
+
+export function findMatchingNotesInBases(
+  bases: BaseConfig[],
+  notes: NoteSummary[],
+  baseIds: string[],
+  propertyKey: string,
+  operator: BasePropertyOperator,
+  value: string
+): NoteSummary[] {
+  if (!baseIds.length || !propertyKey.trim()) return [];
+  const selectedBases = bases.filter((b) => baseIds.includes(b.id));
+  if (!selectedBases.length) return [];
+
+  const seen = new Set<string>();
+  const matched: NoteSummary[] = [];
+  for (const note of notes) {
+    if (seen.has(note.id)) continue;
+    const inAnyBase = selectedBases.some((base) => noteMatchesBase(note, base));
+    if (!inAnyBase) continue;
+    if (noteMatchesPropertyRule(note, propertyKey, operator, value)) {
+      seen.add(note.id);
+      matched.push(note);
+    }
+  }
+  return matched;
+}
+
+export function collectPropertiesFromBases(
+  bases: BaseConfig[],
+  baseIds: string[]
+): BasePropertyDef[] {
+  const selected =
+    baseIds.length > 0 ? bases.filter((b) => baseIds.includes(b.id)) : bases;
+  const map = new Map<string, BasePropertyDef>();
+  for (const base of selected) {
+    for (const prop of base.properties || []) {
+      const existing = map.get(prop.key);
+      if (!existing) {
+        map.set(prop.key, {
+          ...prop,
+          options: prop.options ? [...prop.options] : undefined,
+        });
+      } else if (prop.options?.length) {
+        const optMap = new Map<string, BaseOption>();
+        for (const o of existing.options || []) optMap.set(o.value, o);
+        for (const o of prop.options) {
+          if (!optMap.has(o.value)) optMap.set(o.value, o);
+        }
+        existing.options = Array.from(optMap.values());
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+const STORAGE_PREFIX = 'kalem_action_buttons_v1';
+
+function getStorageKey(vaultKey?: string): string {
+  const clean = (vaultKey || 'default').trim() || 'default';
+  return `${STORAGE_PREFIX}:${clean}`;
+}
+
+export function sanitizeActionButton(
+  raw: Partial<ActionButtonConfig>,
+  locale: ResolvedLocale = 'tr'
+): ActionButtonConfig {
+  const now = Date.now();
+  const validColors = new Set(BUTTON_COLOR_OPTIONS.map((c) => c.id));
+  const color: ButtonColorId =
+    raw.color && validColors.has(raw.color) ? raw.color : 'terracotta';
+  const actions = Array.isArray(raw.actions)
+    ? raw.actions.filter(
+        (a): a is ButtonAction =>
+          Boolean(a && typeof a === 'object' && typeof a.type === 'string')
+      )
+    : [];
+
+  return {
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim()
+        : createActionId('btn'),
+    name:
+      typeof raw.name === 'string' && raw.name.trim()
+        ? raw.name.trim()
+        : locale === 'en'
+          ? 'Untitled Button'
+          : 'İsimsiz Buton',
+    description:
+      typeof raw.description === 'string' ? raw.description.trim() : undefined,
+    icon:
+      typeof raw.icon === 'string' && raw.icon.trim()
+        ? raw.icon.trim()
+        : 'play_circle',
+    color,
+    confirmBeforeRun:
+      typeof raw.confirmBeforeRun === 'boolean' ? raw.confirmBeforeRun : true,
+    actions,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : now,
+  };
+}
+
+export function loadActionButtons(
+  vaultKey?: string,
+  locale: ResolvedLocale = 'tr'
+): ActionButtonConfig[] {
+  try {
+    const raw = localStorage.getItem(getStorageKey(vaultKey));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => sanitizeActionButton(item, locale));
+  } catch {
+    return [];
+  }
+}
+
+export function saveActionButtons(
+  buttons: ActionButtonConfig[],
+  vaultKey?: string
+): void {
+  try {
+    localStorage.setItem(getStorageKey(vaultKey), JSON.stringify(buttons));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getActionSummaryLabel(
+  action: ButtonAction,
+  locale: ResolvedLocale
+): string {
+  const isEn = locale === 'en';
+  switch (action.type) {
+    case 'delete-base-records':
+      return isEn
+        ? `Delete from ${action.baseIds.length || 0} base(s)`
+        : `${action.baseIds.length || 0} base'den dosya sil`;
+    case 'update-base-property':
+      return isEn
+        ? `Update ${action.baseIds.length || 0} base(s)`
+        : `${action.baseIds.length || 0} base'de özellik güncelle`;
+    case 'create-folder-with-templates':
+      return isEn
+        ? `New folder + ${action.templateIds.length} template(s)`
+        : `Yeni klasör + ${action.templateIds.length} template`;
+    case 'create-note':
+      return isEn ? 'Create blank note' : 'Boş not oluştur';
+    case 'create-note-from-template':
+      return isEn ? 'Create note from template' : "Template'ten not oluştur";
+    case 'open-base':
+      return isEn ? 'Open Base' : 'Base aç';
+    case 'open-note':
+      return isEn ? 'Open Note' : 'Not aç';
+    case 'show-toast':
+      return isEn ? 'Show notification' : 'Bildirim göster';
+    case 'ask-input':
+      return isEn ? 'Ask for input' : 'Değer sor';
+    case 'comment':
+      return isEn ? 'Comment' : 'Açıklama';
+    case 'mention-members':
+      return action.includeAll
+        ? isEn
+          ? 'Mention @all members'
+          : 'Tüm üyeleri mentionla (@all)'
+        : isEn
+          ? `Mention ${action.memberHandles.length} member(s)`
+          : `${action.memberHandles.length} üyeyi mentionla`;
+    case 'append-to-note':
+      return isEn ? 'Append to note' : 'Nota içerik ekle';
+    case 'if-condition':
+      return action.logicMode === 'or'
+        ? isEn
+          ? `If (${action.conditions.length} OR)`
+          : `Eğer (${action.conditions.length} VEYA)`
+        : isEn
+          ? `If (${action.conditions.length} AND)`
+          : `Eğer (${action.conditions.length} VE)`;
+    case 'stop-flow':
+      return isEn ? 'Stop shortcut' : 'Akışı durdur';
+    case 'collect-links':
+      return isEn
+        ? `Collect ${action.linkFilter} links`
+        : `${action.linkFilter} bağlantıları topla`;
+    case 'clean-links':
+      return isEn
+        ? `${action.mode === 'remove' ? 'Remove' : 'Unlink'} ${action.linkFilter} links`
+        : `${action.linkFilter} bağlantıları ${action.mode === 'remove' ? 'sil' : 'kaldır'}`;
+    case 'link-unlinked-mentions':
+      return isEn
+        ? 'Link unlinked mentions'
+        : 'Unlinked bahisleri bağla';
+  }
+}
+
+export interface ExtractedTypedLink {
+  raw: string;
+  target: string;
+  label: string;
+  isWikilink: boolean;
+  kind: LinkKind | 'unresolved';
+}
+
+function isWikilinkResolved(
+  target: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  bases: Pick<BaseConfig, 'id' | 'name'>[] = [],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'path'>[] = []
+): boolean {
+  const clean = target.trim();
+  if (!clean) return false;
+  if (resolveNoteByTarget(notes, clean)) return true;
+  const lower = clean.toLowerCase();
+  if (bases.some((b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower)) {
+    return true;
+  }
+  if (
+    canvases.some(
+      (c) =>
+        c.id.toLowerCase() === lower ||
+        c.name.toLowerCase() === lower ||
+        c.path.toLowerCase() === lower
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function wikilinkMatchesFilter(
+  target: string,
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  bases: Pick<BaseConfig, 'id' | 'name'>[] = [],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'path'>[] = []
+): { matches: boolean; kind: LinkKind | 'unresolved' } {
+  const resolved = isWikilinkResolved(target, notes, bases, canvases);
+  const kind: LinkKind | 'unresolved' = !resolved
+    ? 'unresolved'
+    : target.trim().toLowerCase().endsWith('.base')
+      ? 'base'
+      : target.includes('#')
+        ? 'toc'
+        : 'page';
+
+  if (filter === 'all') return { matches: true, kind };
+  if (filter === 'unresolved') return { matches: !resolved, kind };
+  return { matches: resolved && kind === filter, kind };
+}
+
+export function extractMatchingLinksFromMarkdown(
+  markdown: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  options?: {
+    bases?: Pick<BaseConfig, 'id' | 'name'>[];
+    canvases?: Pick<CanvasSummary, 'id' | 'name' | 'path'>[];
+  }
+): ExtractedTypedLink[] {
+  const bases = options?.bases || [];
+  const canvases = options?.canvases || [];
+  const results: ExtractedTypedLink[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const stripped = line.replace(/`[^`]+`/g, '');
+
+    // Wikilinks [[target]] or [[target|alias]] (skip ![[embed]])
+    const wikiRe = /(?<!!)\[\[([^[\]]+)\]\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = wikiRe.exec(stripped)) !== null) {
+      const inner = m[1];
+      const [rawTarget, rawAlias] = inner.split('|');
+      const target = (rawTarget || '').trim();
+      const label = (rawAlias || target).trim();
+      const { matches, kind } = wikilinkMatchesFilter(
+        target,
+        filter,
+        notes,
+        bases,
+        canvases
+      );
+      if (matches) {
+        results.push({
+          raw: m[0],
+          target,
+          label,
+          isWikilink: true,
+          kind,
+        });
+      }
+    }
+
+    // Standard Markdown links [label](href) (skip ![img](src))
+    if (filter !== 'unresolved') {
+      const mdRe = /(?<!!)\[([^\]]+)\]\(([^)]+)\)/g;
+      while ((m = mdRe.exec(stripped)) !== null) {
+        const label = m[1].trim();
+        const href = m[2].trim();
+        const kind = classifyHrefKind(href);
+        if (filter === 'all' || filter === kind) {
+          results.push({
+            raw: m[0],
+            target: href,
+            label,
+            isWikilink: false,
+            kind,
+          });
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+export function cleanLinksInMarkdown(
+  markdown: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  mode: 'unlink' | 'remove',
+  options?: {
+    bases?: Pick<BaseConfig, 'id' | 'name'>[];
+    canvases?: Pick<CanvasSummary, 'id' | 'name' | 'path'>[];
+  }
+): { content: string; count: number } {
+  const bases = options?.bases || [];
+  const canvases = options?.canvases || [];
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+  let count = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+
+    // Protect inline code spans
+    const parts = line.split(/(`[^`]+`)/g);
+    for (let p = 0; p < parts.length; p++) {
+      if (p % 2 === 1) continue;
+      let seg = parts[p];
+
+      seg = seg.replace(/(?<!!)\[\[([^[\]]+)\]\]/g, (full, inner: string) => {
+        const [rawTarget, rawAlias] = inner.split('|');
+        const target = (rawTarget || '').trim();
+        const label = (rawAlias || target).trim();
+        const { matches } = wikilinkMatchesFilter(
+          target,
+          filter,
+          notes,
+          bases,
+          canvases
+        );
+        if (!matches) return full;
+        count += 1;
+        return mode === 'unlink' ? label : '';
+      });
+
+      if (filter !== 'unresolved') {
+        seg = seg.replace(/(?<!!)\[([^\]]+)\]\(([^)]+)\)/g, (full, label: string, href: string) => {
+          const kind = classifyHrefKind(href.trim());
+          if (filter !== 'all' && filter !== kind) return full;
+          count += 1;
+          return mode === 'unlink' ? label : '';
+        });
+      }
+
+      if (mode === 'remove') {
+        seg = seg.replace(/ {2,}/g, ' ');
+      }
+      parts[p] = seg;
+    }
+    lines[i] = parts.join('');
+  }
+
+  return { content: lines.join(eol), count };
+}
+
+export function evaluateLogicCondition(
+  cond: LogicCondition,
+  ctx: PipelineContext
+): boolean {
+  const left = resolveActionParams(cond.leftValue, ctx).trim();
+  const right = resolveActionParams(cond.rightValue, ctx).trim();
+  const leftLower = left.toLowerCase();
+  const rightLower = right.toLowerCase();
+
+  switch (cond.operator) {
+    case 'is_empty':
+      return left.length === 0;
+    case 'is_not_empty':
+      return left.length > 0;
+    case 'equals':
+      return leftLower === rightLower;
+    case 'not_equals':
+      return leftLower !== rightLower;
+    case 'contains':
+      return rightLower.length > 0 && leftLower.includes(rightLower);
+    case 'not_contains':
+      return rightLower.length === 0 || !leftLower.includes(rightLower);
+    case 'greater_than': {
+      const ln = Number(left);
+      const rn = Number(right);
+      if (Number.isFinite(ln) && Number.isFinite(rn) && left !== '' && right !== '') {
+        return ln > rn;
+      }
+      return left > right;
+    }
+    case 'less_than': {
+      const ln = Number(left);
+      const rn = Number(right);
+      if (Number.isFinite(ln) && Number.isFinite(rn) && left !== '' && right !== '') {
+        return ln < rn;
+      }
+      return left < right;
+    }
+    default:
+      return false;
+  }
+}
+
+export function evaluateLogicGroup(
+  logicMode: 'and' | 'or',
+  conditions: LogicCondition[],
+  ctx: PipelineContext
+): boolean {
+  if (!conditions.length) return true;
+  if (logicMode === 'or') {
+    return conditions.some((c) => evaluateLogicCondition(c, ctx));
+  }
+  return conditions.every((c) => evaluateLogicCondition(c, ctx));
+}
+
+export function formatMemberMentions(
+  members: Pick<MemberProfile, 'handle' | 'name' | 'status'>[],
+  includeAll: boolean,
+  selectedHandles: string[]
+): string {
+  const active = members.filter((m) => m.status !== 'archived');
+  const targets = includeAll
+    ? active
+    : active.filter((m) => selectedHandles.includes(m.handle));
+  if (targets.length === 0) {
+    return includeAll ? '@all' : selectedHandles.map((h) => `@${h}`).join(' ');
+  }
+  return targets
+    .map((m) => `@[${m.name || m.handle}](member:${m.handle})`)
+    .join(' ');
+}

@@ -395,13 +395,16 @@ function handleListBlockBackspace(editor: import('@tiptap/core').Editor): boolea
 function createListInputRule(
   find: RegExp,
   typeName: KalemListBlockType,
-  getAttrs?: (match: RegExpMatchArray) => Record<string, unknown>
+  getAttrs?: (match: RegExpMatchArray) => Record<string, unknown>,
+  allowBulletToTodo = false
 ): InputRule {
   return new InputRule({
     find,
     handler: ({ state, range, match }) => {
       const { $from } = state.selection;
-      if ($from.parent.type.name !== 'paragraph') return null;
+      const parentName = $from.parent.type.name;
+      const isAllowedBulletConversion = allowBulletToTodo && parentName === 'bulletItem';
+      if (parentName !== 'paragraph' && !isAllowedBulletConversion) return null;
       const targetType = state.schema.nodes[typeName];
       if (!targetType) return null;
 
@@ -411,7 +414,7 @@ function createListInputRule(
       tr.delete(range.from, range.to);
       tr.setNodeMarkup(blockPos, targetType, {
         ...preserveColorAttrs($from.parent.attrs),
-        indent: 0,
+        indent: isAllowedBulletConversion ? clampListIndent($from.parent.attrs.indent) : 0,
         ...extra,
       });
       tr.setSelection(TextSelection.near(tr.doc.resolve(blockPos + 1)));
@@ -706,10 +709,15 @@ export const TodoItemNode = Node.create({
 
   addInputRules() {
     return [
-      // Supports Kalem's `[] `, `[ ] `, `[x] `, `[X] `
-      createListInputRule(/^\[(\s|x|X)?\]\s$/, 'todoItem', (match) => ({
-        checked: Boolean(match[1] && match[1].toLowerCase() === 'x'),
-      })),
+      // Supports Kalem's `[] `, `[ ] `, `[x] `, `[X] ` as well as `- [ ] ` / `- [x] ` (after `- ` creates bulletItem)
+      createListInputRule(
+        /^\[(\s|x|X)?\]\s$/,
+        'todoItem',
+        (match) => ({
+          checked: Boolean(match[1] && match[1].toLowerCase() === 'x'),
+        }),
+        true
+      ),
     ];
   },
 });

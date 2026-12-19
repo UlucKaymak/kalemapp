@@ -10,14 +10,16 @@ import {
   Hash,
   LayoutDashboard,
   Moon,
+  MousePointerClick,
   Network,
   Search,
   Settings,
   Sun,
   Users,
+  Zap,
 } from 'lucide-react';
 
-export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases';
+export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases' | 'buttons';
 
 interface ActivityBarProps {
   activePanel: ActivityPanel;
@@ -33,6 +35,7 @@ interface ActivityBarProps {
   showNewCanvasButton?: boolean;
   showNewBaseButton?: boolean;
   showNewFolderButton?: boolean;
+  showButtonsPanel?: boolean;
   unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
@@ -64,6 +67,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   showNewCanvasButton = false,
   showNewBaseButton = false,
   showNewFolderButton = false,
+  showButtonsPanel = true,
   unreadMentionsCount,
   theme,
   onSelectPanel,
@@ -213,6 +217,25 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           )}
           <Network size={20} strokeWidth={1.7} />
         </button>
+
+        {/* Buttons (Shortcuts) Panel (Beta-only) */}
+        {showButtonsPanel && (
+          <button
+            type="button"
+            onClick={() => onSelectPanel('buttons')}
+            title={t('activity.buttons')}
+            className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
+              sidebarOpen && activePanel === 'buttons'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {sidebarOpen && activePanel === 'buttons' && (
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
+            )}
+            <MousePointerClick size={20} strokeWidth={1.7} />
+          </button>
+        )}
 
         {/* Team Members Quick Launch (Team Vaults only) */}
         {vaultKind === 'team' && onOpenMembers && (
