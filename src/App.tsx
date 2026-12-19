@@ -88,7 +88,11 @@ import {
   saveInkSettings,
   type InkToolSettings,
 } from '@/lib/inkEngine';
-import { isInkOverlayEnabled, BOTTOM_PANEL_ENABLED } from '@/lib/featureFlags';
+import {
+  isInkOverlayEnabled,
+  isButtonsEnabled,
+  BOTTOM_PANEL_ENABLED,
+} from '@/lib/featureFlags';
 import {
   I18nProvider,
   resolveLocale,
@@ -682,12 +686,23 @@ export const App: React.FC = () => {
     [updateChannel, buildInfo]
   );
 
+  const buttonsEnabled = useMemo(
+    () => isButtonsEnabled(updateChannel, buildInfo),
+    [updateChannel, buildInfo]
+  );
+
   useEffect(() => {
     if (!inkOverlayEnabled) {
       setPrimaryInkActive(false);
       setSplitInkActive(false);
     }
   }, [inkOverlayEnabled]);
+
+  useEffect(() => {
+    if (!buttonsEnabled && activePanel === 'buttons') {
+      setActivePanel('explorer');
+    }
+  }, [buttonsEnabled, activePanel]);
 
   const handleToggleAutoCheckUpdates = useCallback(() => {
     setAutoCheckUpdates((v) => !v);
@@ -6149,6 +6164,7 @@ export const App: React.FC = () => {
             showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('activityBar')}
             showNewBaseButton={interfacePrefs.newBaseSlots.includes('activityBar')}
             showNewFolderButton={interfacePrefs.newFolderSlots.includes('activityBar')}
+            showButtonsPanel={buttonsEnabled}
             unreadMentionsCount={unreadMentionsCount}
             theme={theme}
             onSelectPanel={handleSelectActivityPanel}
@@ -6179,7 +6195,7 @@ export const App: React.FC = () => {
         {sidebarOpen && (
           <SideBar
             width={sidebarWidth}
-            activePanel={activePanel}
+            activePanel={buttonsEnabled || activePanel !== 'buttons' ? activePanel : 'explorer'}
             revealRequest={revealInSidebarReq}
             vaultName={vault.vaultName}
             vaultPath={vault.vaultPath}
@@ -7617,12 +7633,16 @@ export const App: React.FC = () => {
         canvases={vault.canvases}
         databases={vault.databases}
         templates={templateSettings.templates}
-        actionButtons={actionButtons}
-        onRunActionButton={handleTriggerActionButton}
-        onOpenButtonsPanel={() => {
-          setActivePanel('buttons');
-          setSidebarOpen(true);
-        }}
+        actionButtons={buttonsEnabled ? actionButtons : []}
+        onRunActionButton={buttonsEnabled ? handleTriggerActionButton : undefined}
+        onOpenButtonsPanel={
+          buttonsEnabled
+            ? () => {
+                setActivePanel('buttons');
+                setSidebarOpen(true);
+              }
+            : undefined
+        }
         theme={theme}
         appearanceMode={appearanceMode}
         themeStyle={themeStyle}
