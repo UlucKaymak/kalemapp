@@ -459,7 +459,7 @@ describe('Pasted wikilinks & mentions conversion', () => {
     const enChoices = getWikilinkChoices([], [], 'Oğuzhandan Gelen', 'en');
     const enNew = enChoices.find((c) => c.isNew);
     expect(enNew).toBeDefined();
-    expect(enNew!.label).toBe('Create link "Oğuzhandan Gelen"');
+    expect(enNew!.label).toBe('Create "Oğuzhandan Gelen"');
     expect(resolveWikilinkInsertAttrs(enNew!)).toEqual({
       target: 'Oğuzhandan Gelen',
       label: 'Oğuzhandan Gelen',

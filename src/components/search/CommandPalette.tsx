@@ -13,7 +13,7 @@ import type { NoteTemplate } from '@/lib/noteTemplates';
 import type { ActionButtonConfig } from '@/lib/actionButtons';
 import { getActionSummaryLabel } from '@/lib/actionButtons';
 import { useI18n } from '@/lib/i18n';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import {
   buildNoteSearchIndex,
@@ -214,7 +214,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   .join(' ')}`
               : ''
           }`,
-          icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
+          icon: <AppIcon icon={note.icon} fallback={getNoteFallbackIcon(note)} size={14} />,
           run: () => {
             onSelectNote(note.id);
             onClose();

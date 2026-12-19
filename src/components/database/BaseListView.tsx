@@ -32,7 +32,7 @@ import {
 } from './BaseRecordContextMenu';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { slugifyPropertyKey } from './AddPropertyPopover';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
 import { ChevronRight, PanelRightOpen, Pencil, Plus } from 'lucide-react';
@@ -351,7 +351,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             )}
             <AppIcon
               icon={rec.icon}
-              fallback="file-text"
+              fallback={getNoteFallbackIcon(rec)}
               size={14}
               className="text-[var(--text-muted)] shrink-0"
             />

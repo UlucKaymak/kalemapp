@@ -355,7 +355,7 @@ export const App: React.FC = () => {
     },
     [client]
   );
-  const [sidebarWidth, setSidebarWidth] = useState(262);
+  const [sidebarWidth, setSidebarWidth] = useState(280);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem('kalem_inspector_width'));

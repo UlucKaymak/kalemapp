@@ -6,7 +6,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import { useDismissable } from '@/hooks/useDismissable';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import {
   Code2,
@@ -143,7 +143,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   compactDensity = false,
 }) => {
   const { t, locale } = useI18n();
-  const { inkOverlayEnabled = INK_OVERLAY_ENABLED } = useWorkspace();
+  const { inkOverlayEnabled = INK_OVERLAY_ENABLED, notes = [] } = useWorkspace();
   const isEn = locale === 'en';
   const [dropTarget, setDropTarget] = useState<{
     tabId: string;
@@ -367,7 +367,13 @@ export const TabBar: React.FC<TabBarProps> = ({
                   ) : (
                     <AppIcon
                       icon={tab.icon}
-                      fallback="file-text"
+                      fallback={
+                        tab.kind === 'note'
+                          ? getNoteFallbackIcon(
+                              notes.find((n) => n.id === tab.id.replace(/^note:/, ''))
+                            )
+                          : 'file-text'
+                      }
                       size={isPinned ? 14 : 13}
                       className={
                         isPinned && isActive

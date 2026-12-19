@@ -370,6 +370,20 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: 'page',
+    label: 'Yeni Sayfa (Bağla)',
+    labelEn: 'New Page (Link)',
+    description: 'Yeni bir sayfa oluştur ve buraya bağlantısını ekle',
+    descriptionEn: 'Create a new page and insert a link to it',
+    keywords: ['page', 'sayfa', 'new', 'yeni', 'subpage', 'alt sayfa', 'not', 'note'],
+    group: 'Temel Bloklar',
+    groupEn: 'Basic Blocks',
+    icon: FileText,
+    run: () => {
+      // Handled asynchronously in NoteEditor via custom command id
+    },
+  },
+  {
     id: 'wikilink',
     label: 'Wikilink ([[Not]])',
     labelEn: 'Wikilink ([[Note]])',

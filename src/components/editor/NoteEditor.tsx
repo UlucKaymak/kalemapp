@@ -109,7 +109,7 @@ import {
   resolveHdCoverUrl,
 } from './metMuseumCovers';
 import { PropertiesBar } from './PropertiesBar';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import {
@@ -277,6 +277,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reportInkStrokeCount,
     onPeekNote,
     onDeleteNote,
+    onCreateRecord,
     onOpenMembers,
     onOpenMemberPage,
     members: workspaceMembers = [],
@@ -774,9 +775,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setShowDrivePicker(true);
         return;
       }
+      if (item.id === 'page') {
+        const defaultTitle = localeRef.current === 'en' ? 'New Page' : 'Yeni Sayfa';
+        const created = onCreateRecord
+          ? await onCreateRecord(note.folder || '', defaultTitle, {}, { openPeek: false })
+          : undefined;
+        if (created) {
+          ed.chain()
+            .focus()
+            .insertWikilink({ target: created.name, label: created.title })
+            .run();
+          onOpenNote?.(created.id);
+        } else {
+          ed.chain().focus().insertContent('[[').run();
+        }
+        return;
+      }
       item.run(ed, localeRef.current);
     },
-    [pickAssetFile]
+    [pickAssetFile, onCreateRecord, note.folder, onOpenNote]
   );
 
   const titleAutocomplete = useInlineLinkAutocomplete({
@@ -894,6 +911,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       if (choice.isBase && (options?.embedInline || isBangEmbed)) {
         embedBaseInlineAtRange(ed, choice.target, deleteFrom, deleteTo);
+      } else if (choice.isNew) {
+        const attrs = resolveWikilinkInsertAttrs(choice);
+        ed.chain()
+          .focus()
+          .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
+          .insertWikilink(attrs)
+          .run();
+        if (onCreateRecord && choice.target.trim()) {
+          void onCreateRecord(note.folder || '', choice.target.trim(), {}, { openPeek: false }).then(
+            (created) => {
+              if (created && options?.embedInline) {
+                onOpenNote?.(created.id);
+              }
+            }
+          );
+        }
       } else {
         ed.chain()
           .focus()
@@ -904,7 +937,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setTrigger(null);
       setSelectedIndex(0);
     },
-    [embedBaseInlineAtRange]
+    [embedBaseInlineAtRange, onCreateRecord, note.folder, onOpenNote]
   );
 
   const applyTagChoice = useCallback(
@@ -1961,15 +1994,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setForcePropertyMenu(false);
 
     // Kalem UX: auto-focus title on brand-new untitled pages
-    if (
-      (note.title === 'Adsız' ||
-        note.title === 'Yeni Sayfa' ||
-        note.title === 'Untitled' ||
-        note.title === 'New Page') &&
-      !note.content.trim()
-    ) {
-      setTitleInput('');
-      window.setTimeout(() => titleInputRef.current?.focus(), 30);
+    const isUntitledName = (t: string) =>
+      ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(t.trim());
+    if (isUntitledName(note.title)) {
+      if (!note.content.trim()) {
+        setTitleInput('');
+      }
+      window.setTimeout(() => {
+        titleInputRef.current?.focus();
+        if (note.content.trim()) {
+          titleInputRef.current?.select();
+        }
+      }, 30);
     }
 
     if (editor && !activeCollabProvider) {
@@ -1998,7 +2034,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setFrontmatter(note.frontmatter);
     }
     if (document.activeElement !== titleInputRef.current) {
-      setTitleInput(note.title);
+      setTitleInput((prev) => {
+        const isUntitled = ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(
+          note.title.trim()
+        );
+        if (prev === '' && isUntitled && !note.content.trim()) {
+          return prev;
+        }
+        return note.title;
+      });
     }
     // For Teamspace Yjs notes, NEVER inject disk Markdown into the Y.Doc here —
     // doing so before yjs:sync arrives creates a separate local CRDT copy that merges
@@ -4416,7 +4460,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       >
                         <AppIcon
                           icon={iconStr}
-                          fallback="file-text"
+                          fallback={getNoteFallbackIcon(note)}
                           size={heroGlyphSize}
                           strokeWidth={1.5}
                           className={isImageIcon ? 'drop-shadow-sm' : ''}

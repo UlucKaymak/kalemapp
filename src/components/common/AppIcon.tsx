@@ -7,6 +7,7 @@ import {
 
 export type AppIconName =
   | 'file-text'
+  | 'file-empty'
   | 'database'
   | 'table-2'
   | 'kanban'
@@ -54,6 +55,7 @@ export type AppIconName =
  */
 export const APP_ICON_TO_MATERIAL: Record<AppIconName, string> = {
   'file-text': 'description',
+  'file-empty': 'draft',
   database: 'database',
   'table-2': 'table_chart',
   kanban: 'view_kanban',
@@ -208,6 +210,33 @@ function resolveMaterialSymbol(
   return { symbol: APP_ICON_TO_MATERIAL[fallback] };
 }
 
+export function isNoteEmpty(
+  note?: {
+    content?: string | null;
+    excerpt?: string | null;
+    wordCount?: number;
+    headings?: unknown[];
+    outgoingLinks?: string[];
+  } | null
+): boolean {
+  if (!note) return false;
+  if (typeof note.content === 'string') {
+    return note.content.trim().length === 0;
+  }
+  return (
+    (!note.excerpt || note.excerpt.trim().length === 0) &&
+    (note.wordCount || 0) === 0 &&
+    (!note.headings || note.headings.length === 0) &&
+    (!note.outgoingLinks || note.outgoingLinks.length === 0)
+  );
+}
+
+export function getNoteFallbackIcon(
+  note?: Parameters<typeof isNoteEmpty>[0]
+): AppIconName {
+  return isNoteEmpty(note) ? 'file-empty' : 'file-text';
+}
+
 interface AppIconProps {
   icon?: string | null;
   fallback?: AppIconName;
@@ -266,6 +295,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
   // Material Symbols render optically slightly tighter than Lucide's 24px viewBox with padding
   const glyphSize = Math.round(size * 1.12);
   const weight = strokeWidth && strokeWidth >= 2 ? 500 : 400;
+  const fill = symbol === 'draft' ? 0 : 1;
 
   return (
     <span
@@ -276,7 +306,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
         width: size,
         height: size,
         color: colorVar,
-        fontVariationSettings: `'FILL' 1, 'wght' ${weight}, 'GRAD' 0, 'opsz' ${Math.min(48, Math.max(20, glyphSize))}`,
+        fontVariationSettings: `'FILL' ${fill}, 'wght' ${weight}, 'GRAD' 0, 'opsz' ${Math.min(48, Math.max(20, glyphSize))}`,
       }}
     >
       {symbol}

@@ -424,11 +424,11 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   const calcOptions = getCalcOptionsForType(target.isTitle ? 'title' : prop?.type || 'text');
 
   // Position safely inside viewport
-  const menuWidth = 244;
+  const menuWidth = 268;
   const approxHeight = target.isTitle ? 390 : 450;
   const left = Math.min(Math.max(10, target.x), window.innerWidth - menuWidth - 14);
   const top = Math.min(Math.max(10, target.y), window.innerHeight - approxHeight - 14);
-  const openSubmenuLeft = left + menuWidth + 236 > window.innerWidth;
+  const openSubmenuLeft = left + menuWidth + 356 > window.innerWidth;
 
   return createPortal(
     <div
@@ -556,7 +556,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
               return (
               <div
                 style={{ boxShadow: 'var(--shadow-lg)' }}
-                className={`absolute top-0 w-64 max-h-[75vh] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-2.5 z-50 ${
+                className={`absolute top-0 w-[348px] max-h-[82vh] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 space-y-2.5 z-50 ${
                   openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
                 }`}
               >

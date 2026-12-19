@@ -4,7 +4,7 @@ import type { CmdNAction } from '@/lib/interfacePrefs';
 import type { NoteTemplate } from '@/lib/noteTemplates';
 import type { SettingsCategory } from '@/components/vscode/SettingsView';
 import { useI18n } from '@/lib/i18n';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import {
   ArrowUpRight,
   ArrowRight,
@@ -322,7 +322,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   className="group flex items-center gap-2.5 px-3 py-2 rounded-md border border-transparent hover:border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--vsc-hover)] transition-all cursor-pointer text-left min-w-0"
                 >
                   <span className="w-6 h-6 rounded-md flex items-center justify-center bg-[var(--vsc-subtle)]/75 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] shrink-0">
-                    <AppIcon icon={note.icon} fallback="file-text" size={13} />
+                    <AppIcon icon={note.icon} fallback={getNoteFallbackIcon(note)} size={13} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-[12.5px] font-medium text-[var(--text-primary)] truncate">

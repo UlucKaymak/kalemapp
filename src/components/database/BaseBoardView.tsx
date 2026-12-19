@@ -23,7 +23,7 @@ import {
 import { normalizeTagToken, stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { BasePropertyCell, getOptionColors } from './BasePropertyCell';
@@ -803,7 +803,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                         >
                           <AppIcon
                             icon={card.icon}
-                            fallback="file-text"
+                            fallback={getNoteFallbackIcon(card)}
                             size={inline ? 13 : 14}
                             className="text-[var(--text-muted)]"
                           />
@@ -964,7 +964,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                                     <span className="flex items-center gap-1.5 min-w-0">
                                       <AppIcon
                                         icon={sub.icon}
-                                        fallback="file-text"
+                                        fallback={getNoteFallbackIcon(sub)}
                                         size={11}
                                         className="text-[var(--text-muted)]"
                                       />

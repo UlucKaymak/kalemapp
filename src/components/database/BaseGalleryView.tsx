@@ -14,7 +14,7 @@ import {
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import {
   getFallbackCoverUrl,
@@ -300,7 +300,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                     ) : !coverVal ? (
                       <AppIcon
                         icon={card.icon}
-                        fallback="file-text"
+                        fallback={getNoteFallbackIcon(card)}
                         size={inline ? 26 : 32}
                         strokeWidth={1.5}
                         className="text-[var(--text-muted)] opacity-75"
@@ -314,7 +314,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                     {showPageIcon && (
                       <AppIcon
                         icon={card.icon}
-                        fallback="file-text"
+                        fallback={getNoteFallbackIcon(card)}
                         size={inline ? 13 : 14}
                         className="text-[var(--text-muted)] shrink-0 mt-0.5"
                       />

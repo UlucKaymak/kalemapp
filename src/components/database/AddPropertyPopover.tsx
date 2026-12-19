@@ -167,7 +167,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
   // Position portal directly below the "+ Özellik ekle" trigger
   useEffect(() => {
     if (!isOpen || !btnRef.current) return;
-    const width = 274;
+    const width = 308;
     const update = () => {
       if (!btnRef.current) return;
       const rect = btnRef.current.getBoundingClientRect();
@@ -181,10 +181,10 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
         setCoords({
           top: rect.bottom + 6,
           left,
-          maxHeight: Math.min(470, Math.max(220, spaceBelow)),
+          maxHeight: Math.min(580, Math.max(220, spaceBelow)),
         });
       } else {
-        const panelH = Math.min(470, Math.max(220, spaceAbove));
+        const panelH = Math.min(580, Math.max(220, spaceAbove));
         setCoords({
           top: Math.max(10, rect.top - panelH - 6),
           left,
@@ -275,7 +275,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
             style={{
               top: coords.top,
               left: coords.left,
-              width: 274,
+              width: 308,
               maxHeight: coords.maxHeight,
               boxShadow: 'var(--shadow-lg)',
             }}
