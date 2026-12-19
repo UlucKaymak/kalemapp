@@ -301,7 +301,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 : `Buton: ${btn.name}`,
             subtitle:
               btn.description ||
-              btn.actions.map((a) => getActionSummaryLabel(a, locale)).join(' · ') ||
+              btn.actions.map((a) => getActionSummaryLabel(a, locale)).join(', ') ||
               (locale === 'en' ? 'Run action button' : 'Aksiyon butonunu çalıştır'),
             icon: <MousePointerClick size={14} className="text-[var(--accent)]" />,
             run: () => {

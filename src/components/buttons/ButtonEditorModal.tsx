@@ -212,8 +212,8 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
   {
     type: 'if-condition',
     category: 'logic',
-    titleTr: 'Eğer / Koşul (AND · OR)',
-    titleEn: 'If (AND · OR)',
+    titleTr: 'Eğer / Koşul (AND / OR)',
+    titleEn: 'If (AND / OR)',
     descTr: 'VE / VEYA koşullarına göre akışı dallandır',
     descEn: 'Branch workflow based on AND / OR conditions',
     badgeBg: '#475569',

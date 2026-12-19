@@ -442,8 +442,8 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
                     {isEn
-                      ? `Then: ${action.thenActions.length} step(s) · Else: ${action.elseActions.length} step(s)`
-                      : `Doğruysa: ${action.thenActions.length} adım · Değilse: ${action.elseActions.length} adım`}
+                      ? `Then: ${action.thenActions.length} step(s), Else: ${action.elseActions.length} step(s)`
+                      : `Doğruysa: ${action.thenActions.length} adım, Değilse: ${action.elseActions.length} adım`}
                   </div>
                 </div>
               );
