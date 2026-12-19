@@ -125,6 +125,7 @@ export interface WikilinkChoice {
   subtitle: string;
   icon?: string;
   isBase?: boolean;
+  isCanvas?: boolean;
   isHeading?: boolean;
   isMember?: boolean;
   isNew?: boolean;
@@ -268,6 +269,33 @@ export function getWikilinkChoices(
       };
     });
 
+  const matchedCanvases = canvases
+    .filter((c) => {
+      const cleanName = c.name.replace(/\.canvas$/i, '');
+      return (
+        !q ||
+        normalizeNoteMatchKey(cleanName).includes(q) ||
+        normalizeNoteMatchKey(c.id).includes(q) ||
+        normalizeNoteMatchKey(c.folder).includes(q) ||
+        'canvas'.includes(q)
+      );
+    })
+    .map<WikilinkChoice>((c) => {
+      const cleanName = c.name.replace(/\.canvas$/i, '');
+      const key = normalizeNoteMatchKey(c.name);
+      const dupCount = canvases.filter((x) => normalizeNoteMatchKey(x.name) === key).length;
+      const target = dupCount > 1 ? c.id.replace(/\.canvas$/i, '') : cleanName;
+      return {
+        target,
+        heading: headingQuery || undefined,
+        alias: aliasQuery || undefined,
+        label: aliasQuery || (headingQuery ? `${cleanName} › ${headingQuery}` : cleanName),
+        subtitle: c.folder ? `${c.folder} · Canvas` : 'Canvas',
+        icon: 'layers',
+        isCanvas: true,
+      };
+    });
+
   const matchedNotes = notes
     .filter(
       (n) =>
@@ -330,7 +358,13 @@ export function getWikilinkChoices(
         }))
     : [];
 
-  const matched = [...matchedBases, ...matchedNotes, ...matchedMembers].slice(0, 10);
+  const matched = !q
+    ? [
+        ...matchedBases.slice(0, 3),
+        ...matchedCanvases.slice(0, 3),
+        ...matchedNotes.slice(0, 6),
+      ].slice(0, 12)
+    : [...matchedBases, ...matchedCanvases, ...matchedNotes, ...matchedMembers].slice(0, 12);
 
   const exactMember = q
     ? members.some(
@@ -480,9 +514,11 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
                     fallback={
                       choice.isBase
                         ? 'database'
-                        : choice.isEmpty
-                          ? 'file-empty'
-                          : 'file-text'
+                        : choice.isCanvas
+                          ? 'layers'
+                          : choice.isEmpty
+                            ? 'file-empty'
+                            : 'file-text'
                     }
                     size={13}
                     className="text-[var(--text-secondary)]"

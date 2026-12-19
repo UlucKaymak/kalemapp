@@ -4,6 +4,7 @@ import {
   hasInlineLinks,
   parseInlineLinkSegments,
   resolveBaseByTarget,
+  resolveCanvasByTarget,
   resolveNoteByTarget,
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
@@ -33,10 +34,12 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
   const {
     notes,
     bases,
+    canvases = [],
     members,
     onOpenNote,
     onPeekNote,
     onOpenBase,
+    onOpenCanvas,
     onOpenMembers,
     onOpenMemberPage,
     onCreateRecord,
@@ -92,11 +95,15 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
           }
 
           const resolvedBase = resolveBaseByTarget(bases, seg.target);
-          const resolvedNote = resolvedBase
+          const resolvedCanvas = resolvedBase
             ? undefined
-            : resolveNoteByTarget(notes, seg.target);
+            : resolveCanvasByTarget(canvases, seg.target);
+          const resolvedNote =
+            resolvedBase || resolvedCanvas
+              ? undefined
+              : resolveNoteByTarget(notes, seg.target);
           const matchedMember =
-            resolvedBase || seg.heading
+            resolvedBase || resolvedCanvas || seg.heading
               ? undefined
               : findMemberForNote(members, notes, resolvedNote, seg.target);
 
@@ -134,9 +141,10 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
             );
           }
 
-          const resolved = resolvedBase || resolvedNote;
+          const resolved = resolvedBase || resolvedCanvas || resolvedNote;
           const baseTitle =
             resolvedBase?.name ||
+            (resolvedCanvas ? resolvedCanvas.name.replace(/\.canvas$/i, '') : undefined) ||
             (resolvedNote
               ? stripInlineLinksToPlainText(resolvedNote.title)
               : seg.target);
@@ -146,7 +154,10 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
               : seg.heading
                 ? `${baseTitle} › ${seg.heading}`
                 : baseTitle;
-          const icon = resolvedBase?.icon || resolvedNote?.icon;
+          const icon =
+            resolvedBase?.icon ||
+            (resolvedCanvas ? 'layers' : undefined) ||
+            resolvedNote?.icon;
 
           const handleClick = (e: React.MouseEvent) => {
             if (!interactive) return;
@@ -154,6 +165,10 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
             e.stopPropagation();
             if (resolvedBase) {
               onOpenBase(resolvedBase.id);
+              return;
+            }
+            if (resolvedCanvas) {
+              onOpenCanvas?.(resolvedCanvas.id);
               return;
             }
             if (resolvedNote) {
@@ -179,6 +194,7 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
                         e.preventDefault();
                         e.stopPropagation();
                         if (resolvedBase) onOpenBase(resolvedBase.id);
+                        else if (resolvedCanvas) onOpenCanvas?.(resolvedCanvas.id);
                         else if (resolvedNote) onOpenNote(resolvedNote.id);
                         else if (seg.target.trim()) {
                           void onCreateRecord('', seg.target.trim(), {});
@@ -192,11 +208,15 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
                   ? isEn
                     ? `Open Base: ${resolvedBase.name}`
                     : `Base'i aç: ${resolvedBase.name}`
-                  : resolvedNote
-                    ? resolvedNote.path
-                    : isEn
-                      ? `Create new page: ${seg.target}`
-                      : `Yeni sayfa oluştur: ${seg.target}`
+                  : resolvedCanvas
+                    ? isEn
+                      ? `Open Canvas: ${resolvedCanvas.name.replace(/\.canvas$/i, '')}`
+                      : `Canvas'ı aç: ${resolvedCanvas.name.replace(/\.canvas$/i, '')}`
+                    : resolvedNote
+                      ? resolvedNote.path
+                      : isEn
+                        ? `Create new page: ${seg.target}`
+                        : `Yeni sayfa oluştur: ${seg.target}`
               }
               className={`terracota-wikilink ${
                 resolved ? '' : 'terracota-wikilink-unresolved'
@@ -208,7 +228,13 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
                 ) : (
                   <AppIcon
                     icon={icon}
-                    fallback={resolvedBase ? 'database' : 'file-text'}
+                    fallback={
+                      resolvedBase
+                        ? 'database'
+                        : resolvedCanvas
+                          ? 'layers'
+                          : 'file-text'
+                    }
                     size={iconSize}
                   />
                 )}

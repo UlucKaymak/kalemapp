@@ -5618,6 +5618,7 @@ export const App: React.FC = () => {
       onDuplicateNote: handleDuplicateNote,
       onDeleteNote: handleDeleteNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
+      onOpenCanvas: (canvasId: string) => openCanvas(canvasId),
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
       onEditMemberPermissions: (memberId: string) =>
         openMembersTab(`__edit__:${memberId}:${Date.now()}`),

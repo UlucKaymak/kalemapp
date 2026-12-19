@@ -414,9 +414,11 @@ export const InlineLinkAutocompleteMenu: React.FC<
                       fallback={
                         entry.item.isBase
                           ? 'database'
-                          : entry.item.isEmpty
-                            ? 'file-empty'
-                            : 'file-text'
+                          : entry.item.isCanvas
+                            ? 'layers'
+                            : entry.item.isEmpty
+                              ? 'file-empty'
+                              : 'file-text'
                       }
                       size={12}
                       className="text-[var(--text-secondary)]"

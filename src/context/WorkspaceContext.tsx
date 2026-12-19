@@ -38,6 +38,7 @@ export interface WorkspaceContextValue {
   ) => Promise<void>;
   onDeleteNote?: (noteId: string) => Promise<void> | void;
   onOpenBase: (baseId: string) => void;
+  onOpenCanvas?: (canvasId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
   onEditMemberPermissions?: (memberId: string) => void;
   onOpenMemberPage?: (
