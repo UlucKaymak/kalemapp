@@ -20,6 +20,7 @@ import {
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
   type ActionButtonConfig,
+  type ActionLinkFilter,
   type BasePropertyOperator,
   type ButtonAction,
   type ButtonColorId,
@@ -43,6 +44,7 @@ import {
   GitBranch,
   Layers,
   Link2,
+  Link2Off,
   ListPlus,
   MessageSquarePlus,
   OctagonX,
@@ -51,6 +53,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
 
@@ -82,7 +85,7 @@ const OPERATOR_OPTIONS: {
   { value: 'is_false', labelTr: 'İşaretsiz (false)', labelEn: 'Unchecked (false)', needsValue: false },
 ];
 
-type CatalogCategory = 'all' | 'bases' | 'templates' | 'logic' | 'scripting';
+type CatalogCategory = 'all' | 'bases' | 'templates' | 'links' | 'logic' | 'scripting';
 
 interface ActionCatalogItem {
   type: ButtonAction['type'];
@@ -226,6 +229,52 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     badgeBg: '#64748B',
     icon: <OctagonX size={14} className="text-white" />,
   },
+  {
+    type: 'collect-links',
+    category: 'links',
+    titleTr: 'Bağlantıları Nota Topla',
+    titleEn: 'Collect Links to Note',
+    descTr: 'Unresolved, unlinked veya tipine göre linkleri nota topla',
+    descEn: 'Collect unresolved, unlinked, or typed links into a note',
+    badgeBg: '#0EA5E9',
+    icon: <Link2 size={14} className="text-white" />,
+  },
+  {
+    type: 'clean-links',
+    category: 'links',
+    titleTr: 'Bağlantıları Temizle / Sil',
+    titleEn: 'Clean / Remove Links',
+    descTr: 'Unresolved veya seçili tipteki bağlantıları kaldır/sil',
+    descEn: 'Unlink or remove unresolved or typed links',
+    badgeBg: '#F43F5E',
+    icon: <Link2Off size={14} className="text-white" />,
+  },
+  {
+    type: 'link-unlinked-mentions',
+    category: 'links',
+    titleTr: 'Unlinked Bahisleri Bağla',
+    titleEn: 'Link Unlinked Mentions',
+    descTr: 'Düz metin not bahislerini [[Wikilink]]e çevir',
+    descEn: 'Convert plain-text unlinked mentions to [[Wikilinks]]',
+    badgeBg: '#14B8A6',
+    icon: <Unlink size={14} className="text-white" />,
+  },
+];
+
+const LINK_FILTER_OPTIONS: {
+  value: ActionLinkFilter;
+  labelTr: string;
+  labelEn: string;
+}[] = [
+  { value: 'unresolved', labelTr: 'Çözümlenmemiş (Unresolved [[...]])', labelEn: 'Unresolved [[Wikilinks]]' },
+  { value: 'unlinked', labelTr: 'Bağlanmamış Bahisler (Unlinked)', labelEn: 'Unlinked Mentions' },
+  { value: 'web', labelTr: 'Web Linkleri (https://)', labelEn: 'Web Links (https://)' },
+  { value: 'page', labelTr: 'Sayfa Bağlantıları (Page)', labelEn: 'Internal Page Links' },
+  { value: 'base', labelTr: 'Base Bağlantıları (.base)', labelEn: 'Base Links (.base)' },
+  { value: 'file', labelTr: 'Dosya / Ek Bağlantıları', labelEn: 'File / Asset Links' },
+  { value: 'mail', labelTr: 'E-posta (mailto:)', labelEn: 'Email Links (mailto:)' },
+  { value: 'toc', labelTr: 'Başlık Çapaları (#section)', labelEn: 'Heading Anchors (#section)' },
+  { value: 'all', labelTr: 'Tüm Bağlantılar', labelEn: 'All Links' },
 ];
 
 const LOGIC_OPERATOR_OPTIONS: {
@@ -450,6 +499,19 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         (next as Extract<ButtonAction, { type: 'append-to-note' }>).targetNoteId =
           sortedNotes[0].id;
       }
+    } else if (type === 'collect-links') {
+      const prevHasNote = actions.some(
+        (a) =>
+          a.type === 'create-folder-with-templates' ||
+          a.type === 'create-note-from-template'
+      );
+      if (prevHasNote) {
+        (next as Extract<ButtonAction, { type: 'collect-links' }>).targetNoteId =
+          PREV_NOTE_TOKEN;
+      } else if (sortedNotes[0]) {
+        (next as Extract<ButtonAction, { type: 'collect-links' }>).targetNoteId =
+          sortedNotes[0].id;
+      }
     }
     const appendToBranch = (
       list: ButtonAction[],
@@ -503,6 +565,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
 
   const categories: { id: CatalogCategory; labelTr: string; labelEn: string }[] = [
     { id: 'all', labelTr: 'Tümü', labelEn: 'All Actions' },
+    { id: 'links', labelTr: 'Bağlantılar', labelEn: 'Links' },
     { id: 'logic', labelTr: 'Mantık (AND/OR)', labelEn: 'Logic (AND/OR)' },
     { id: 'bases', labelTr: 'Bases', labelEn: 'Bases' },
     { id: 'templates', labelTr: 'Klasör & Not', labelEn: 'Folders & Notes' },
@@ -1441,6 +1504,57 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
             )}
           </span>
         );
+      case 'collect-links': {
+        const targetNote = notes.find((n) => n.id === action.targetNoteId);
+        return (
+          <span>
+            {isEn ? 'Collect' : 'Topla:'}
+            <span className={pillClass}>{action.linkFilter}</span>
+            {isEn ? 'into' : '→'}
+            <span className={pillClass}>
+              {action.targetNoteId === PREV_NOTE_TOKEN
+                ? isEn
+                  ? 'Previous Note'
+                  : 'Önceki Not'
+                : targetNote?.title || (isEn ? 'Note' : 'Not')}
+            </span>
+          </span>
+        );
+      }
+      case 'clean-links':
+        return (
+          <span>
+            {action.mode === 'remove'
+              ? isEn
+                ? 'Remove'
+                : 'Sil:'
+              : isEn
+                ? 'Unlink'
+                : 'Bağlantıyı kaldır:'}
+            <span className={pillClass}>{action.linkFilter}</span>
+            {isEn ? 'in' : 'kapsam:'}
+            <span className={pillClass}>
+              {action.scope === 'bases'
+                ? `${action.baseIds.length} Base`
+                : isEn
+                  ? 'Entire Vault'
+                  : 'Tüm Vault'}
+            </span>
+          </span>
+        );
+      case 'link-unlinked-mentions':
+        return (
+          <span>
+            {isEn ? 'Link unlinked mentions in' : 'Unlinked bahisleri bağla:'}
+            <span className={pillClass}>
+              {action.scope === 'bases'
+                ? `${action.baseIds.length} Base`
+                : isEn
+                  ? 'Entire Vault'
+                  : 'Tüm Vault'}
+            </span>
+          </span>
+        );
     }
   };
 
@@ -2078,6 +2192,297 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                 }
                 className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
               />
+            </div>
+          )}
+
+          {action.type === 'collect-links' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Link Type' : 'Bağlantı Tipi'}
+                  </label>
+                  <select
+                    value={action.linkFilter}
+                    onChange={(e) =>
+                      onChange({ linkFilter: e.target.value as ActionLinkFilter })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    {LINK_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {isEn ? opt.labelEn : opt.labelTr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Target Note' : 'Hedef Not'}
+                  </label>
+                  <select
+                    value={
+                      action.targetNoteId ||
+                      (hasPrevNoteStep ? PREV_NOTE_TOKEN : notes[0]?.id || '')
+                    }
+                    onChange={(e) => onChange({ targetNoteId: e.target.value })}
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    {!hasPrevNoteStep && notes.length === 0 && (
+                      <option value="">
+                        {isEn ? 'No Notes' : 'Not yok'}
+                      </option>
+                    )}
+                    {hasPrevNoteStep && (
+                      <option value={PREV_NOTE_TOKEN}>
+                        {isEn ? 'Note from previous step' : 'Önceki adımdaki not'}
+                      </option>
+                    )}
+                    {notes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.folder ? `${n.folder}/${n.title}` : n.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Scope' : 'Kapsam'}
+                  </label>
+                  <select
+                    value={action.scope}
+                    onChange={(e) =>
+                      onChange({ scope: e.target.value as 'vault' | 'bases' })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="vault">
+                      {isEn ? 'Entire Vault' : 'Tüm Vault'}
+                    </option>
+                    <option value="bases">
+                      {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Output Format' : 'Liste Formatı'}
+                  </label>
+                  <select
+                    value={action.format}
+                    onChange={(e) =>
+                      onChange({
+                        format: e.target.value as 'list' | 'tasks' | 'plain',
+                      })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="list">
+                      {isEn ? 'Bullet list with source (- link — source)' : 'Kaynaklı liste (- link — kaynak)'}
+                    </option>
+                    <option value="tasks">
+                      {isEn ? 'Task checkboxes (- [ ] link — source)' : 'Görev listesi (- [ ] link — kaynak)'}
+                    </option>
+                    <option value="plain">
+                      {isEn ? 'Simple list (- target)' : 'Sade liste (- hedef)'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              {action.scope === 'bases' && bases.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bases.map((base) => {
+                    const selected = action.baseIds.includes(base.id);
+                    return (
+                      <button
+                        key={base.id}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? action.baseIds.filter((id) => id !== base.id)
+                            : [...action.baseIds, base.id];
+                          onChange({ baseIds: next });
+                        }}
+                        className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1 cursor-pointer transition ${
+                          selected
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Database size={11} />
+                        <span>{base.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={action.deduplicate !== false}
+                  onChange={(e) => onChange({ deduplicate: e.target.checked })}
+                  className="accent-[var(--accent)]"
+                />
+                <span>
+                  {isEn ? 'Deduplicate identical targets' : 'Aynı bağlantıları tekilleştir'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {action.type === 'clean-links' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Link Type' : 'Bağlantı Tipi'}
+                  </label>
+                  <select
+                    value={action.linkFilter}
+                    onChange={(e) =>
+                      onChange({
+                        linkFilter: e.target.value as Exclude<ActionLinkFilter, 'unlinked'>,
+                      })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    {LINK_FILTER_OPTIONS.filter((o) => o.value !== 'unlinked').map(
+                      (opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {isEn ? opt.labelEn : opt.labelTr}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Action Mode' : 'Temizleme Modu'}
+                  </label>
+                  <select
+                    value={action.mode}
+                    onChange={(e) =>
+                      onChange({ mode: e.target.value as 'unlink' | 'remove' })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="unlink">
+                      {isEn ? 'Unlink (keep text)' : 'Bağlantıyı kaldır (metni koru)'}
+                    </option>
+                    <option value="remove">
+                      {isEn ? 'Delete completely' : 'Tamamen sil'}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Scope' : 'Kapsam'}
+                  </label>
+                  <select
+                    value={action.scope}
+                    onChange={(e) =>
+                      onChange({ scope: e.target.value as 'vault' | 'bases' })
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="vault">
+                      {isEn ? 'Entire Vault' : 'Tüm Vault'}
+                    </option>
+                    <option value="bases">
+                      {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              {action.scope === 'bases' && bases.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bases.map((base) => {
+                    const selected = action.baseIds.includes(base.id);
+                    return (
+                      <button
+                        key={base.id}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? action.baseIds.filter((id) => id !== base.id)
+                            : [...action.baseIds, base.id];
+                          onChange({ baseIds: next });
+                        }}
+                        className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1 cursor-pointer transition ${
+                          selected
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Database size={11} />
+                        <span>{base.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {action.type === 'link-unlinked-mentions' && (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Scope' : 'Kapsam'}
+                </label>
+                <select
+                  value={action.scope}
+                  onChange={(e) =>
+                    onChange({ scope: e.target.value as 'vault' | 'bases' })
+                  }
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="vault">
+                    {isEn ? 'Entire Vault' : 'Tüm Vault'}
+                  </option>
+                  <option value="bases">
+                    {isEn ? 'Selected Bases Only' : "Sadece Seçili Base'ler"}
+                  </option>
+                </select>
+              </div>
+
+              {action.scope === 'bases' && bases.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bases.map((base) => {
+                    const selected = action.baseIds.includes(base.id);
+                    return (
+                      <button
+                        key={base.id}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? action.baseIds.filter((id) => id !== base.id)
+                            : [...action.baseIds, base.id];
+                          onChange({ baseIds: next });
+                        }}
+                        className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1 cursor-pointer transition ${
+                          selected
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Database size={11} />
+                        <span>{base.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

@@ -121,9 +121,11 @@ import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { ButtonEditorModal } from '@/components/buttons/ButtonEditorModal';
 import { ButtonRunModal } from '@/components/buttons/ButtonRunModal';
 import {
+  cleanLinksInMarkdown,
   createActionId,
   createEmptyPipelineContext,
   evaluateLogicGroup,
+  extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
   formatMemberMentions,
   loadActionButtons,
@@ -3568,6 +3570,184 @@ export const App: React.FC = () => {
             if (msg) customToastMessage = msg;
             stopped = true;
             return;
+          } else if (action.type === 'collect-links') {
+            const targetId =
+              action.targetNoteId === PREV_NOTE_TOKEN
+                ? pipelineCtx.prev.noteId
+                : action.targetNoteId;
+            if (!targetId) continue;
+
+            const scopedBases =
+              action.scope === 'bases'
+                ? currentBases.filter((b) => action.baseIds.includes(b.id))
+                : [];
+            const scopedNotes =
+              action.scope === 'bases'
+                ? currentNotes.filter((n) =>
+                    scopedBases.some((b) => noteMatchesBase(n, b))
+                  )
+                : currentNotes;
+            const scopedNoteIds = new Set(scopedNotes.map((n) => n.id));
+
+            const linesOut: string[] = [];
+            const seenTargets = new Set<string>();
+
+            if (action.linkFilter === 'unlinked') {
+              const unlinkedMap = vaultRef.current?.unlinkedMentions || {};
+              for (const [mentionedNoteId, entries] of Object.entries(unlinkedMap)) {
+                const mentionedNote = currentNotes.find((n) => n.id === mentionedNoteId);
+                const mentionedTitle = mentionedNote?.title || mentionedNoteId;
+                for (const entry of entries) {
+                  if (!scopedNoteIds.has(entry.sourceId)) continue;
+                  const dedupeKey = `${mentionedTitle.toLowerCase()}::${
+                    action.deduplicate !== false ? '' : entry.sourceId
+                  }`;
+                  if (action.deduplicate !== false && seenTargets.has(dedupeKey)) continue;
+                  seenTargets.add(dedupeKey);
+                  if (action.format === 'plain') {
+                    linesOut.push(`- [[${mentionedTitle}]]`);
+                  } else if (action.format === 'tasks') {
+                    linesOut.push(`- [ ] [[${mentionedTitle}]] — [[${entry.sourceTitle}]]`);
+                  } else {
+                    linesOut.push(`- [[${mentionedTitle}]] — [[${entry.sourceTitle}]]`);
+                  }
+                }
+              }
+            } else {
+              for (const n of scopedNotes) {
+                if (n.id === targetId) continue;
+                const doc = await client.readNote(n.id);
+                if (!doc) continue;
+                const found = extractMatchingLinksFromMarkdown(
+                  doc.content || '',
+                  currentNotes,
+                  action.linkFilter,
+                  { bases: currentBases, canvases: vaultRef.current?.canvases || [] }
+                );
+                for (const item of found) {
+                  const dedupeKey = item.target.toLowerCase();
+                  if (action.deduplicate !== false && seenTargets.has(dedupeKey)) continue;
+                  seenTargets.add(dedupeKey);
+                  const displayLink = item.isWikilink
+                    ? `[[${item.target}]]`
+                    : `[${item.label || item.target}](${item.target})`;
+                  if (action.format === 'plain') {
+                    linesOut.push(`- ${displayLink}`);
+                  } else if (action.format === 'tasks') {
+                    linesOut.push(`- [ ] ${displayLink} — [[${n.title}]]`);
+                  } else {
+                    linesOut.push(`- ${displayLink} — [[${n.title}]]`);
+                  }
+                }
+              }
+            }
+
+            const targetDoc = await client.readNote(targetId);
+            if (targetDoc) {
+              const blockText =
+                linesOut.length > 0
+                  ? linesOut.join('\n')
+                  : locale === 'en'
+                    ? '_No matching links found._'
+                    : '_Eşleşen bağlantı bulunamadı._';
+              const existing = targetDoc.content || '';
+              const nextContent = existing.trim()
+                ? `${existing.trimEnd()}\n\n${blockText}`
+                : blockText;
+              const saved = await client.writeNote(targetId, {
+                content: nextContent,
+                frontmatter: targetDoc.frontmatter,
+              });
+              setLoadedNotes((prev) => ({ ...prev, [targetId]: saved }));
+              recordStepOutput(pipelineCtx, stepNum, {
+                count: linesOut.length,
+                noteId: targetId,
+                noteTitle: saved.title,
+                folder: saved.folder,
+              });
+              const refreshed = await client.scanVault();
+              setVault(refreshed);
+              currentNotes = refreshed.notes;
+            }
+          } else if (action.type === 'clean-links') {
+            const scopedBases =
+              action.scope === 'bases'
+                ? currentBases.filter((b) => action.baseIds.includes(b.id))
+                : [];
+            const scopedNotes =
+              action.scope === 'bases'
+                ? currentNotes.filter((n) =>
+                    scopedBases.some((b) => noteMatchesBase(n, b))
+                  )
+                : currentNotes;
+            let cleanedTotal = 0;
+            for (const n of scopedNotes) {
+              const doc = await client.readNote(n.id);
+              if (!doc) continue;
+              const res = cleanLinksInMarkdown(
+                doc.content || '',
+                currentNotes,
+                action.linkFilter,
+                action.mode,
+                { bases: currentBases, canvases: vaultRef.current?.canvases || [] }
+              );
+              if (res.count > 0 && res.content !== doc.content) {
+                const saved = await client.writeNote(n.id, {
+                  content: res.content,
+                  frontmatter: doc.frontmatter,
+                });
+                setLoadedNotes((prev) => ({ ...prev, [n.id]: saved }));
+                cleanedTotal += res.count;
+              }
+            }
+            updatedCount += cleanedTotal;
+            recordStepOutput(pipelineCtx, stepNum, { count: cleanedTotal });
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
+          } else if (action.type === 'link-unlinked-mentions') {
+            const scopedBases =
+              action.scope === 'bases'
+                ? currentBases.filter((b) => action.baseIds.includes(b.id))
+                : [];
+            const scopedNoteIds = new Set(
+              (action.scope === 'bases'
+                ? currentNotes.filter((n) =>
+                    scopedBases.some((b) => noteMatchesBase(n, b))
+                  )
+                : currentNotes
+              ).map((n) => n.id)
+            );
+            const unlinkedMap = vaultRef.current?.unlinkedMentions || {};
+            let linkedTotal = 0;
+            for (const [mentionedId, entries] of Object.entries(unlinkedMap)) {
+              const mentionedNote = currentNotes.find((n) => n.id === mentionedId);
+              if (!mentionedNote) continue;
+              const uniqueSources = Array.from(
+                new Set(entries.map((e) => e.sourceId))
+              ).filter((sid) => scopedNoteIds.has(sid));
+              for (const sourceId of uniqueSources) {
+                const doc = await client.readNote(sourceId);
+                if (!doc) continue;
+                const nextContent = linkFirstUnlinkedMention(
+                  doc.content || '',
+                  mentionedNote.title
+                );
+                if (nextContent !== doc.content) {
+                  const saved = await client.writeNote(sourceId, {
+                    content: nextContent,
+                    frontmatter: doc.frontmatter,
+                  });
+                  setLoadedNotes((prev) => ({ ...prev, [sourceId]: saved }));
+                  linkedTotal += 1;
+                }
+              }
+            }
+            updatedCount += linkedTotal;
+            recordStepOutput(pipelineCtx, stepNum, { count: linkedTotal });
+            const refreshed = await client.scanVault();
+            setVault(refreshed);
+            currentNotes = refreshed.notes;
           }
         }
       };

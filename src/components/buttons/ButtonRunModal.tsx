@@ -17,12 +17,15 @@ import {
   FileText,
   FolderPlus,
   GitBranch,
+  Link2,
+  Link2Off,
   ListPlus,
   MessageSquarePlus,
   OctagonX,
   PencilLine,
   Play,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
 
@@ -456,6 +459,67 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                     <OctagonX size={14} />
                     <span>
                       #{idx + 1} {isEn ? 'Stop shortcut' : 'Akışı durdur'}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'collect-links') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-sky-500/35 bg-sky-500/10 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-sky-400">
+                    <Link2 size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? `Collect ${action.linkFilter} links into note`
+                        : `${action.linkFilter} bağlantıları nota topla`}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'clean-links') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-rose-400">
+                    <Link2Off size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.mode === 'remove'
+                        ? isEn
+                          ? `Delete ${action.linkFilter} links`
+                          : `${action.linkFilter} bağlantıları sil`
+                        : isEn
+                          ? `Unlink ${action.linkFilter} links`
+                          : `${action.linkFilter} bağlantıları kaldır`}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'link-unlinked-mentions') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-teal-500/35 bg-teal-500/10 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-teal-400">
+                    <Unlink size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? 'Convert unlinked mentions to [[Wikilinks]]'
+                        : 'Unlinked bahisleri [[Wikilink]]e çevir'}
                     </span>
                   </div>
                 </div>

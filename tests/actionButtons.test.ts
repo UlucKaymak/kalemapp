@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BaseConfig, NoteSummary } from '@shared/types';
 import {
+  cleanLinksInMarkdown,
   collectPropertiesFromBases,
   createEmptyPipelineContext,
   evaluateLogicCondition,
   evaluateLogicGroup,
+  extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
   formatMemberMentions,
   getAvailableOutputVars,
@@ -266,5 +268,30 @@ describe('actionButtons', () => {
         ctx
       )
     ).toBe(true);
+  });
+
+  it('extracts and cleans unresolved and typed links in markdown', () => {
+    const notes = [makeNote('Existing Note', 'Notes', {})];
+    const md = [
+      'Check [[Existing Note]] and [[Missing Page|Missing]] and [[Ghost]].',
+      'Also visit [Google](https://google.com) and `[[IgnoredCode]]`.',
+      '![[EmbeddedImage.png]]',
+    ].join('\n');
+
+    const unresolved = extractMatchingLinksFromMarkdown(md, notes, 'unresolved');
+    expect(unresolved.map((l) => l.target)).toEqual(['Missing Page', 'Ghost']);
+
+    const webLinks = extractMatchingLinksFromMarkdown(md, notes, 'web');
+    expect(webLinks.map((l) => l.target)).toEqual(['https://google.com']);
+
+    const unlinked = cleanLinksInMarkdown(md, notes, 'unresolved', 'unlink');
+    expect(unlinked.count).toBe(2);
+    expect(unlinked.content).toContain('Check [[Existing Note]] and Missing and Ghost.');
+    expect(unlinked.content).toContain('`[[IgnoredCode]]`');
+
+    const removed = cleanLinksInMarkdown(md, notes, 'unresolved', 'remove');
+    expect(removed.count).toBe(2);
+    expect(removed.content).not.toContain('Missing');
+    expect(removed.content).not.toContain('Ghost');
   });
 });

@@ -1,8 +1,11 @@
 import { noteMatchesBase } from '@shared/baseEngine';
+import { resolveNoteByTarget } from '@shared/frontmatter';
+import { classifyHrefKind, type LinkKind } from '@shared/linkKind';
 import type {
   BaseConfig,
   BaseOption,
   BasePropertyDef,
+  CanvasSummary,
   FrontmatterValue,
   MemberProfile,
   NoteSummary,
@@ -152,6 +155,40 @@ export interface StopFlowAction {
   message?: string;
 }
 
+export type ActionLinkFilter =
+  | 'unresolved'
+  | 'unlinked'
+  | 'all'
+  | LinkKind;
+
+export interface CollectLinksAction {
+  id: string;
+  type: 'collect-links';
+  linkFilter: ActionLinkFilter;
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  targetNoteId: string;
+  format: 'list' | 'tasks' | 'plain';
+  deduplicate?: boolean;
+}
+
+export interface CleanLinksAction {
+  id: string;
+  type: 'clean-links';
+  linkFilter: Exclude<ActionLinkFilter, 'unlinked'>;
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  mode: 'unlink' | 'remove';
+}
+
+export interface LinkUnlinkedMentionsAction {
+  id: string;
+  type: 'link-unlinked-mentions';
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  targetNoteId?: string;
+}
+
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
 export const PREV_NOTE_TOKEN = '__prev_note__';
 
@@ -258,6 +295,16 @@ export function getAvailableOutputVars(
     } else if (act.type === 'ask-input') {
       add('{{prev.input}}', isEn ? 'Asked input' : 'Girilen değer');
       add(`{{step${stepNum}.input}}`, isEn ? `Step ${stepNum} input` : `${stepNum}. adım girişi`);
+    } else if (
+      act.type === 'collect-links' ||
+      act.type === 'clean-links' ||
+      act.type === 'link-unlinked-mentions'
+    ) {
+      add('{{prev.count}}', isEn ? 'Matched links count' : 'Eşleşen bağlantı sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      if (act.type === 'collect-links') {
+        add('{{prev.noteTitle}}', isEn ? 'Target note title' : 'Hedef not başlığı');
+      }
     }
   });
 
@@ -277,7 +324,10 @@ export type ButtonAction =
   | MentionMembersAction
   | AppendToNoteAction
   | IfConditionAction
-  | StopFlowAction;
+  | StopFlowAction
+  | CollectLinksAction
+  | CleanLinksAction
+  | LinkUnlinkedMentionsAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -433,6 +483,34 @@ export function createDefaultAction(
         id: createActionId('stp'),
         type: 'stop-flow',
         message: 'Akış durduruldu.',
+      };
+    case 'collect-links':
+      return {
+        id: createActionId('clk'),
+        type: 'collect-links',
+        linkFilter: 'unresolved',
+        scope: 'vault',
+        baseIds: [],
+        targetNoteId: '',
+        format: 'list',
+        deduplicate: true,
+      };
+    case 'clean-links':
+      return {
+        id: createActionId('cln'),
+        type: 'clean-links',
+        linkFilter: 'unresolved',
+        scope: 'vault',
+        baseIds: [],
+        mode: 'unlink',
+      };
+    case 'link-unlinked-mentions':
+      return {
+        id: createActionId('lnk'),
+        type: 'link-unlinked-mentions',
+        scope: 'vault',
+        baseIds: [],
+        targetNoteId: '',
       };
   }
 }
@@ -695,7 +773,213 @@ export function getActionSummaryLabel(
           : `Eğer (${action.conditions.length} VE)`;
     case 'stop-flow':
       return isEn ? 'Stop shortcut' : 'Akışı durdur';
+    case 'collect-links':
+      return isEn
+        ? `Collect ${action.linkFilter} links`
+        : `${action.linkFilter} bağlantıları topla`;
+    case 'clean-links':
+      return isEn
+        ? `${action.mode === 'remove' ? 'Remove' : 'Unlink'} ${action.linkFilter} links`
+        : `${action.linkFilter} bağlantıları ${action.mode === 'remove' ? 'sil' : 'kaldır'}`;
+    case 'link-unlinked-mentions':
+      return isEn
+        ? 'Link unlinked mentions'
+        : 'Unlinked bahisleri bağla';
   }
+}
+
+export interface ExtractedTypedLink {
+  raw: string;
+  target: string;
+  label: string;
+  isWikilink: boolean;
+  kind: LinkKind | 'unresolved';
+}
+
+function isWikilinkResolved(
+  target: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  bases: Pick<BaseConfig, 'id' | 'name'>[] = [],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'path'>[] = []
+): boolean {
+  const clean = target.trim();
+  if (!clean) return false;
+  if (resolveNoteByTarget(notes, clean)) return true;
+  const lower = clean.toLowerCase();
+  if (bases.some((b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower)) {
+    return true;
+  }
+  if (
+    canvases.some(
+      (c) =>
+        c.id.toLowerCase() === lower ||
+        c.name.toLowerCase() === lower ||
+        c.path.toLowerCase() === lower
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function wikilinkMatchesFilter(
+  target: string,
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  bases: Pick<BaseConfig, 'id' | 'name'>[] = [],
+  canvases: Pick<CanvasSummary, 'id' | 'name' | 'path'>[] = []
+): { matches: boolean; kind: LinkKind | 'unresolved' } {
+  const resolved = isWikilinkResolved(target, notes, bases, canvases);
+  const kind: LinkKind | 'unresolved' = !resolved
+    ? 'unresolved'
+    : target.trim().toLowerCase().endsWith('.base')
+      ? 'base'
+      : target.includes('#')
+        ? 'toc'
+        : 'page';
+
+  if (filter === 'all') return { matches: true, kind };
+  if (filter === 'unresolved') return { matches: !resolved, kind };
+  return { matches: resolved && kind === filter, kind };
+}
+
+export function extractMatchingLinksFromMarkdown(
+  markdown: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  options?: {
+    bases?: Pick<BaseConfig, 'id' | 'name'>[];
+    canvases?: Pick<CanvasSummary, 'id' | 'name' | 'path'>[];
+  }
+): ExtractedTypedLink[] {
+  const bases = options?.bases || [];
+  const canvases = options?.canvases || [];
+  const results: ExtractedTypedLink[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const stripped = line.replace(/`[^`]+`/g, '');
+
+    // Wikilinks [[target]] or [[target|alias]] (skip ![[embed]])
+    const wikiRe = /(?<!!)\[\[([^[\]]+)\]\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = wikiRe.exec(stripped)) !== null) {
+      const inner = m[1];
+      const [rawTarget, rawAlias] = inner.split('|');
+      const target = (rawTarget || '').trim();
+      const label = (rawAlias || target).trim();
+      const { matches, kind } = wikilinkMatchesFilter(
+        target,
+        filter,
+        notes,
+        bases,
+        canvases
+      );
+      if (matches) {
+        results.push({
+          raw: m[0],
+          target,
+          label,
+          isWikilink: true,
+          kind,
+        });
+      }
+    }
+
+    // Standard Markdown links [label](href) (skip ![img](src))
+    if (filter !== 'unresolved') {
+      const mdRe = /(?<!!)\[([^\]]+)\]\(([^)]+)\)/g;
+      while ((m = mdRe.exec(stripped)) !== null) {
+        const label = m[1].trim();
+        const href = m[2].trim();
+        const kind = classifyHrefKind(href);
+        if (filter === 'all' || filter === kind) {
+          results.push({
+            raw: m[0],
+            target: href,
+            label,
+            isWikilink: false,
+            kind,
+          });
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+export function cleanLinksInMarkdown(
+  markdown: string,
+  notes: Pick<NoteSummary, 'id' | 'name' | 'title'>[],
+  filter: Exclude<ActionLinkFilter, 'unlinked'>,
+  mode: 'unlink' | 'remove',
+  options?: {
+    bases?: Pick<BaseConfig, 'id' | 'name'>[];
+    canvases?: Pick<CanvasSummary, 'id' | 'name' | 'path'>[];
+  }
+): { content: string; count: number } {
+  const bases = options?.bases || [];
+  const canvases = options?.canvases || [];
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+  let count = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+
+    // Protect inline code spans
+    const parts = line.split(/(`[^`]+`)/g);
+    for (let p = 0; p < parts.length; p++) {
+      if (p % 2 === 1) continue;
+      let seg = parts[p];
+
+      seg = seg.replace(/(?<!!)\[\[([^[\]]+)\]\]/g, (full, inner: string) => {
+        const [rawTarget, rawAlias] = inner.split('|');
+        const target = (rawTarget || '').trim();
+        const label = (rawAlias || target).trim();
+        const { matches } = wikilinkMatchesFilter(
+          target,
+          filter,
+          notes,
+          bases,
+          canvases
+        );
+        if (!matches) return full;
+        count += 1;
+        return mode === 'unlink' ? label : '';
+      });
+
+      if (filter !== 'unresolved') {
+        seg = seg.replace(/(?<!!)\[([^\]]+)\]\(([^)]+)\)/g, (full, label: string, href: string) => {
+          const kind = classifyHrefKind(href.trim());
+          if (filter !== 'all' && filter !== kind) return full;
+          count += 1;
+          return mode === 'unlink' ? label : '';
+        });
+      }
+
+      if (mode === 'remove') {
+        seg = seg.replace(/ {2,}/g, ' ');
+      }
+      parts[p] = seg;
+    }
+    lines[i] = parts.join('');
+  }
+
+  return { content: lines.join(eol), count };
 }
 
 export function evaluateLogicCondition(
