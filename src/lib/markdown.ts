@@ -894,6 +894,65 @@ export function convertPastedKalemMarkdownToHtml(
   });
 }
 
+const SEMANTIC_HTML_RE =
+  /<(?:h[1-6]|b|strong|i|em|u|s|del|strike|mark|ul|ol|li|blockquote|pre|code|a\s|img\s|table|hr)\b|data-(?:type|text-color|bg-color)=/i;
+
+const MARKDOWN_SYNTAX_RE = new RegExp(
+  [
+    /^[ \t]*#{1,6}[ \t]+\S/.source,
+    /^[ \t]*>(?:[ \t]+\S|[ \t]*\[!)/.source,
+    /^[ \t]*(?:[-*+]|\d+\.)[ \t]+\S/.source,
+    /^[ \t]*(?:`{3,}|~{3,})/.source,
+    /^[ \t]*(?:---+|\*\*\*+|___+)[ \t]*$/.source,
+    /\*\*(?!\s)(?:[^\n]*?[^\s*]|\S)\*\*/.source,
+    /__(?!\s)(?:[^\n]*?[^\s_]|\S)__/.source,
+    /(?:^|[\s(])\*(?!\s)(?:[^*\n]*?[^\s*]|\S)\*(?=[\s).,;:!?]|$)/.source,
+    /~~(?!\s)(?:[^\n]*?[^\s~]|\S)~~/.source,
+    /==(?!\s)(?:[^\n]*?[^\s=]|\S)==/.source,
+    /`[^`\n]+`/.source,
+    /!?\[[^\]\n]+\]\([^\s)\n]+\)/.source,
+    /<u>[\s\S]*?<\/u>/i.source,
+  ].join('|'),
+  'm'
+);
+
+/**
+ * Converts pasted plain-text Markdown (headings, bold, italic, strikethrough, highlight,
+ * inline code, code blocks, lists, tasks, blockquotes, callouts, links, images, dividers)
+ * into live TipTap HTML when the clipboard does not already carry semantic rich HTML.
+ * Returns null if the clipboard has semantic HTML or plainText contains no Markdown syntax.
+ */
+export function convertPastedMarkdownToHtml(
+  plainText: string,
+  htmlText?: string,
+  options?: { flatLists?: boolean }
+): string | null {
+  if (!plainText || !plainText.trim()) return null;
+  if (htmlText && SEMANTIC_HTML_RE.test(htmlText)) return null;
+  if (!MARKDOWN_SYNTAX_RE.test(plainText)) return null;
+
+  const html = markdownToHtml(plainText, {
+    flatLists: options?.flatLists ?? true,
+  }).trim();
+  if (!html) return null;
+
+  // Single-line inline paste (e.g. `**Kalemlique** is a local-first...`):
+  // unwrap the outer <p>...</p> so pasting mid-paragraph does not split the block.
+  if (!plainText.includes('\n')) {
+    const singlePara = html.match(/^<p>([\s\S]*)<\/p>$/);
+    if (
+      singlePara &&
+      !/<\/p>|<div\b|<h[1-6]\b|<ul\b|<ol\b|<blockquote\b|<pre\b|<table\b|<hr\b/i.test(
+        singlePara[1]
+      )
+    ) {
+      return singlePara[1];
+    }
+  }
+
+  return html;
+}
+
 // ---------- ProseMirror Document -> Clean Markdown Serializer ----------
 
 function serializeInlineContent(node: PMNode): string {

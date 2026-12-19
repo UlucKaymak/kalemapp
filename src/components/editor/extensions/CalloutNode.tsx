@@ -1,4 +1,5 @@
-import { Node, mergeAttributes } from '@tiptap/core';
+import { InputRule, Node, mergeAttributes } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import {
   NodeViewContent,
   NodeViewWrapper,
@@ -258,6 +259,40 @@ export const CalloutNode = Node.create({
             .run();
         },
     };
+  },
+
+  addInputRules() {
+    return [
+      // `> [!note] `, `> [!tip] `, `> [!info] `, `> [!warning] `, `> [!caution] `, `> [!important] `
+      new InputRule({
+        find: /^\[!(note|tip|info|warning|caution|important)\]\s$/i,
+        handler: ({ state, range, match }) => {
+          const { $from } = state.selection;
+          if ($from.parent.type.name !== 'paragraph' || $from.depth < 2) return null;
+          const parentBlockquote = $from.node($from.depth - 1);
+          if (parentBlockquote.type.name !== 'blockquote' || parentBlockquote.childCount !== 1) {
+            return null;
+          }
+          const calloutType = (match[1] || 'note').toLowerCase();
+          const paragraphType = state.schema.nodes.paragraph;
+          if (!paragraphType) return null;
+
+          const bqFrom = $from.before($from.depth - 1);
+          const bqTo = $from.after($from.depth - 1);
+          const tr = state.tr;
+          tr.delete(range.from, range.to);
+          const mappedTo = tr.mapping.map(bqTo);
+          const calloutNode = this.type.create(
+            { calloutType, icon: '', title: '' },
+            paragraphType.create()
+          );
+          tr.replaceWith(bqFrom, mappedTo, calloutNode);
+          tr.setSelection(
+            TextSelection.near(tr.doc.resolve(Math.min(bqFrom + 2, tr.doc.content.size)))
+          );
+        },
+      }),
+    ];
   },
 
   addKeyboardShortcuts() {

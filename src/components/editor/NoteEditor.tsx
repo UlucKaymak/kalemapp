@@ -29,6 +29,7 @@ import { GoogleDrivePickerModal } from '@/components/common/GoogleDrivePickerMod
 import {
   containsMarkdownTable,
   convertPastedKalemMarkdownToHtml,
+  convertPastedMarkdownToHtml,
   flattenListsToBlocksHtml,
   markdownToKalemHtml,
   parseMarkdownTableHeaderPair,
@@ -1651,6 +1652,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (linkHtml) {
             event.preventDefault();
             currentEditor.chain().focus().insertContent(linkHtml).run();
+            return true;
+          }
+        }
+
+        // Convert pasted standard Markdown (e.g. **bold**, headings, lists, code blocks, links) into live nodes
+        if (
+          currentEditor &&
+          !currentEditor.isDestroyed &&
+          plainText &&
+          !currentEditor.isActive('codeBlock')
+        ) {
+          const mdHtml = convertPastedMarkdownToHtml(plainText, htmlText, { flatLists: true });
+          if (mdHtml) {
+            event.preventDefault();
+            currentEditor.chain().focus().insertContent(mdHtml).run();
             return true;
           }
         }
