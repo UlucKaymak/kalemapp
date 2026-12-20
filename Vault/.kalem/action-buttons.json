@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "updatedAt": 1766228858000,
+  "buttons": [
+    {
+      "id": "btn_ex_find_notes_summary",
+      "name": "Anahtar Kelimeyle Notları Topla",
+      "description": "Notlarda anahtar kelime arar, bulduklarını yeni bir özet notuna yazar ve linkleri panoya kopyalar.",
+      "icon": "search",
+      "color": "terracotta",
+      "confirmBeforeRun": true,
+      "createdAt": 1766228858000,
+      "updatedAt": 1766228858000,
+      "actions": [
+        {
+          "id": "act_ex1_ask",
+          "type": "ask-input",
+          "prompt": "Notlarda hangi anahtar kelime aransın?",
+          "defaultValue": "TODO",
+          "outputVar": "keyword"
+        },
+        {
+          "id": "act_ex1_find",
+          "type": "find-notes-containing",
+          "query": "{{vars.keyword}}",
+          "scope": "vault",
+          "baseIds": [],
+          "folderPath": "",
+          "includeSubfolders": true,
+          "searchIn": "title_and_content",
+          "caseSensitive": false,
+          "eachActions": []
+        },
+        {
+          "id": "act_ex1_if",
+          "type": "if-condition",
+          "logicMode": "and",
+          "conditions": [
+            {
+              "id": "cnd_ex1_1",
+              "leftValue": "{{prev.count}}",
+              "operator": "greater_than",
+              "rightValue": "0"
+            }
+          ],
+          "thenActions": [
+            {
+              "id": "act_ex1_note",
+              "type": "create-note",
+              "title": "Arama Özeti - {{vars.keyword}} ({{date}})",
+              "folder": "",
+              "content": "# {{vars.keyword}} İçeren Notlar ({{step2.count}})\n\n{{step2.matchedLinks}}",
+              "openInTab": true
+            },
+            {
+              "id": "act_ex1_clip",
+              "type": "copy-to-clipboard",
+              "value": "{{step2.matchedLinks}}"
+            },
+            {
+              "id": "act_ex1_toast_ok",
+              "type": "show-toast",
+              "message": "{{step2.count}} not bulundu, özet notu açıldı ve linkler panoya kopyalandı."
+            }
+          ],
+          "elseActions": [
+            {
+              "id": "act_ex1_toast_none",
+              "type": "show-toast",
+              "message": "\"{{vars.keyword}}\" içeren not bulunamadı."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "btn_ex_clipboard_urls",
+      "name": "Panodan URL Ayıkla & Kopyala",
+      "description": "Panodaki metni sayar; boşsa varsayılan metni kullanır, içindeki URL'leri ayıklayıp tekrar panoya kopyalar.",
+      "icon": "link",
+      "color": "blue",
+      "confirmBeforeRun": false,
+      "createdAt": 1766228858000,
+      "updatedAt": 1766228858000,
+      "actions": [
+        {
+          "id": "act_ex2_getclip",
+          "type": "get-clipboard",
+          "outputVar": "clipText"
+        },
+        {
+          "id": "act_ex2_count",
+          "type": "count-items",
+          "source": "{{vars.clipText}}",
+          "mode": "lines",
+          "outputVar": "lineCount"
+        },
+        {
+          "id": "act_ex2_if",
+          "type": "if-condition",
+          "logicMode": "and",
+          "conditions": [
+            {
+              "id": "cnd_ex2_1",
+              "leftValue": "{{vars.lineCount}}",
+              "operator": "less_than",
+              "rightValue": "1"
+            }
+          ],
+          "thenActions": [
+            {
+              "id": "act_ex2_fallback",
+              "type": "text-block",
+              "text": "https://kalemlique.app",
+              "outputVar": "sourceText"
+            }
+          ],
+          "elseActions": [
+            {
+              "id": "act_ex2_useclip",
+              "type": "text-block",
+              "text": "{{vars.clipText}}",
+              "outputVar": "sourceText"
+            }
+          ]
+        },
+        {
+          "id": "act_ex2_urls",
+          "type": "get-urls",
+          "source": "{{prev.result}}",
+          "outputVar": "extractedUrls"
+        },
+        {
+          "id": "act_ex2_copy",
+          "type": "copy-to-clipboard",
+          "value": "{{vars.extractedUrls}}"
+        },
+        {
+          "id": "act_ex2_toast",
+          "type": "show-toast",
+          "message": "{{step4.count}} URL ayıklandı ve panoya kopyalandı."
+        }
+      ]
+    },
+    {
+      "id": "btn_ex_folders_notes",
+      "name": "Klasör Bul ve Durum Notu Aç",
+      "description": "Adında anahtar kelime geçen klasörleri bulur ve her birinin içine tarihli durum özeti notu oluşturur.",
+      "icon": "folder_open",
+      "color": "green",
+      "confirmBeforeRun": true,
+      "createdAt": 1766228858000,
+      "updatedAt": 1766228858000,
+      "actions": [
+        {
+          "id": "act_ex3_ask",
+          "type": "ask-input",
+          "prompt": "Klasör adında hangi kelime geçsin?",
+          "defaultValue": "Proje",
+          "outputVar": "folderKey"
+        },
+        {
+          "id": "act_ex3_find",
+          "type": "find-folders-containing",
+          "query": "{{vars.folderKey}}",
+          "matchTarget": "name",
+          "parentFolder": "",
+          "caseSensitive": false,
+          "eachActions": [
+            {
+              "id": "act_ex3_createnote",
+              "type": "create-note",
+              "title": "Durum Özeti {{date}}",
+              "folder": "__prev_folder__",
+              "content": "# {{prev.folder}} — Durum Özeti\n\n- [ ] Güncel durum kontrol edildi",
+              "openInTab": false
+            }
+          ]
+        },
+        {
+          "id": "act_ex3_toast",
+          "type": "show-toast",
+          "message": "{{step2.count}} klasör içinde durum özeti notu oluşturuldu."
+        }
+      ]
+    },
+    {
+      "id": "btn_ex_canvas_open",
+      "name": "Canvas İçeriği Ara ve Aç",
+      "description": "Düğümlerinde veya adında anahtar kelime geçen Canvas dosyalarını bulur ve sekmelerde açar.",
+      "icon": "dashboard",
+      "color": "purple",
+      "confirmBeforeRun": true,
+      "createdAt": 1766228858000,
+      "updatedAt": 1766228858000,
+      "actions": [
+        {
+          "id": "act_ex4_ask",
+          "type": "ask-input",
+          "prompt": "Canvas içinde aranacak kelime:",
+          "defaultValue": "Mimari",
+          "outputVar": "canvasKey"
+        },
+        {
+          "id": "act_ex4_find",
+          "type": "find-canvases-containing",
+          "query": "{{vars.canvasKey}}",
+          "searchIn": "name_and_content",
+          "caseSensitive": false,
+          "eachActions": [
+            {
+              "id": "act_ex4_open",
+              "type": "open-canvas",
+              "canvasId": "__prev_canvas__"
+            }
+          ]
+        },
+        {
+          "id": "act_ex4_toast",
+          "type": "show-toast",
+          "message": "{{step2.count}} Canvas bulundu ve açıldı."
+        }
+      ]
+    },
+    {
+      "id": "btn_ex_base_open",
+      "name": "Base Ara ve Sekmede Aç",
+      "description": "Adı, özellikleri veya kayıtları içinde aranan kelime geçen Base'leri bulur ve açar.",
+      "icon": "database",
+      "color": "amber",
+      "confirmBeforeRun": true,
+      "createdAt": 1766228858000,
+      "updatedAt": 1766228858000,
+      "actions": [
+        {
+          "id": "act_ex5_ask",
+          "type": "ask-input",
+          "prompt": "Base içinde aranacak kelime:",
+          "defaultValue": "Durum",
+          "outputVar": "baseKey"
+        },
+        {
+          "id": "act_ex5_find",
+          "type": "find-bases-containing",
+          "query": "{{vars.baseKey}}",
+          "searchIn": "all",
+          "caseSensitive": false,
+          "eachActions": [
+            {
+              "id": "act_ex5_open",
+              "type": "open-base",
+              "baseId": "__prev_base__"
+            }
+          ]
+        },
+        {
+          "id": "act_ex5_toast",
+          "type": "show-toast",
+          "message": "{{step2.count}} Base bulundu ve açıldı."
+        }
+      ]
+    }
+  ]
+}
