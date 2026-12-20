@@ -1751,7 +1751,7 @@ export const App: React.FC = () => {
         loadedIdentity,
         loadedAuth,
       ] = await Promise.all([
-        client.scanVault(),
+        client.scanVault({ showHiddenFolders }),
         client.getVaultInfo().catch(() => null),
         client.getVaultProfiles().catch(() => []),
         client.isSecretStorageAvailable().catch(() => false),

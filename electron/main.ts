@@ -2390,6 +2390,8 @@ function handleIncomingDeepLink(rawUrl: string): void {
 }
 
 function registerIpcHandlers() {
+  let activeShowHiddenFolders = false;
+
   ipcMain.handle('vault:get-info', async () => ({
     vaultPath: activeVaultPath,
     vaultName: path.basename(activeVaultPath),
@@ -2494,7 +2496,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }
-    return scanVault(activeVaultPath, activeLocale);
+    return scanVault(activeVaultPath, activeLocale, {
+      showHiddenFolders: activeShowHiddenFolders,
+    });
   });
 
   ipcMain.handle(
@@ -2657,10 +2661,10 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }
-    return scanVault(activeVaultPath, activeLocale);
+    return scanVault(activeVaultPath, activeLocale, {
+      showHiddenFolders: activeShowHiddenFolders,
+    });
   });
-
-  let activeShowHiddenFolders = false;
 
   ipcMain.handle(
     'vault:scan',
@@ -3606,7 +3610,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       await startWatcher(activeVaultPath);
       startTeamspaceBackgroundSync();
       clearVaultCache(activeVaultPath);
-      const vaultIndex = await scanVault(activeVaultPath);
+      const vaultIndex = await scanVault(activeVaultPath, activeLocale, {
+        showHiddenFolders: activeShowHiddenFolders,
+      });
 
       return {
         ok: true,
@@ -3884,7 +3890,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         } else {
           emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
         }
-        const switchedVault = await scanVault(activeVaultPath);
+        const switchedVault = await scanVault(activeVaultPath, activeLocale, {
+          showHiddenFolders: activeShowHiddenFolders,
+        });
         return { ok: true, switchedVault };
       }
 
@@ -3914,7 +3922,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       await recordVaultProfile(deletedVaultPath, 'personal');
       clearVaultCache(deletedVaultPath);
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
-      const switchedVault = await scanVault(deletedVaultPath);
+      const switchedVault = await scanVault(deletedVaultPath, activeLocale, {
+        showHiddenFolders: activeShowHiddenFolders,
+      });
       return { ok: true, switchedVault };
     }
   );
