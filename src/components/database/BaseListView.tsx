@@ -496,7 +496,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   onEditProperty={(p, anchorEl) => {
                     setEditingPropAnchor({ key: p.key, anchorEl });
                   }}
-                  onOpenNote={(id) => onOpenRecord(id)}
+                  onOpenNote={(id, e) => onOpenRecord(id, e)}
                 />
               </div>
             ))}

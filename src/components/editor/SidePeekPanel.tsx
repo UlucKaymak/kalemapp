@@ -17,7 +17,7 @@ interface SidePeekPanelProps {
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
   onDelete: (noteId: string) => Promise<void>;
-  onNavigateWikilink: (target: string) => void;
+  onNavigateWikilink: (target: string, opts?: { peek?: boolean }) => void;
   onSelectTag?: (tag: string) => void;
 }
 

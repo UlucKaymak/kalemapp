@@ -3128,7 +3128,7 @@ export const App: React.FC = () => {
   );
 
   const handleNavigateWikilink = useCallback(
-    async (target: string, sourceFolder?: string) => {
+    async (target: string, sourceFolder?: string, opts?: { peek?: boolean }) => {
       if (!vault) return;
       const cleanTarget = decodeHtmlEntities(target).trim().normalize('NFC');
       if (!cleanTarget) return;
@@ -3190,8 +3190,12 @@ export const App: React.FC = () => {
 
       const found = resolveNoteByTarget(vault.notes, lookupTarget);
       if (found) {
-        await openNote(found.id);
-        dispatchHeadingScroll(found.id, headingPart);
+        if (opts?.peek) {
+          await openPeekNote(found.id);
+        } else {
+          await openNote(found.id);
+          dispatchHeadingScroll(found.id, headingPart);
+        }
         return;
       }
 
@@ -3202,7 +3206,7 @@ export const App: React.FC = () => {
           m.handle.toLowerCase() === lookupTarget.replace(/^@/, '').toLowerCase()
       );
       if (matchedMember) {
-        await handleOpenMemberPage(matchedMember.id);
+        await handleOpenMemberPage(matchedMember.id, { peek: opts?.peek });
         return;
       }
 
@@ -3225,8 +3229,12 @@ export const App: React.FC = () => {
 
       const freshNote = resolveNoteByTarget(freshVault.notes, lookupTarget);
       if (freshNote) {
-        await openNote(freshNote.id);
-        dispatchHeadingScroll(freshNote.id, headingPart);
+        if (opts?.peek) {
+          await openPeekNote(freshNote.id);
+        } else {
+          await openNote(freshNote.id);
+          dispatchHeadingScroll(freshNote.id, headingPart);
+        }
         return;
       }
 
@@ -3253,6 +3261,7 @@ export const App: React.FC = () => {
       openDatabase,
       openCanvas,
       openNote,
+      openPeekNote,
       handleCreateNote,
       handleOpenMemberPage,
     ]
@@ -6999,8 +7008,8 @@ export const App: React.FC = () => {
                     onSaveRaw={handleSaveNoteRaw}
                     onRename={handleRenameNote}
                     onDelete={handleDeleteNote}
-                    onNavigateWikilink={(target) =>
-                      handleNavigateWikilink(target, activeNote.folder)
+                    onNavigateWikilink={(target, opts) =>
+                      handleNavigateWikilink(target, activeNote.folder, opts)
                     }
                     onSelectTag={() => {
                       setActivePanel('tags');
@@ -7428,8 +7437,8 @@ export const App: React.FC = () => {
                           onSaveRaw={handleSaveNoteRaw}
                           onRename={handleRenameNote}
                           onDelete={handleDeleteNote}
-                          onNavigateWikilink={(target) =>
-                            handleNavigateWikilink(target, splitNote.folder)
+                          onNavigateWikilink={(target, opts) =>
+                            handleNavigateWikilink(target, splitNote.folder, opts)
                           }
                           onSelectTag={() => {
                             setActivePanel('tags');
@@ -7848,8 +7857,8 @@ export const App: React.FC = () => {
             onSaveRaw={handleSaveNoteRaw}
             onRename={handleRenameNote}
             onDelete={handleDeleteNote}
-            onNavigateWikilink={(target) =>
-              handleNavigateWikilink(target, renderedPeekNote.folder)
+            onNavigateWikilink={(target, opts) =>
+              handleNavigateWikilink(target, renderedPeekNote.folder, opts)
             }
             onSelectTag={() => {
               setActivePanel('tags');

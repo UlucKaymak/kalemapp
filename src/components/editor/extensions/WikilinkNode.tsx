@@ -20,7 +20,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 
 export interface WikilinkOptions {
-  onNavigate?: (target: string) => void;
+  onNavigate?: (target: string, opts?: { peek?: boolean }) => void;
 }
 
 declare module '@tiptap/core' {
@@ -137,7 +137,7 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
     e.preventDefault();
     e.stopPropagation();
     const nav = (extension.options as WikilinkOptions).onNavigate;
-    if (nav && fullTarget) nav(fullTarget);
+    if (nav && fullTarget) nav(fullTarget, { peek: e.altKey });
   };
 
   return (

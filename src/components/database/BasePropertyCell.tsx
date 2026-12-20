@@ -993,7 +993,7 @@ interface BasePropertyCellProps {
     nextOptions: BaseOption[]
   ) => void;
   onEditProperty?: (prop: BasePropertyDef, anchorEl: HTMLElement | null) => void;
-  onOpenNote?: (noteId: string) => void;
+  onOpenNote?: (noteId: string, e?: React.MouseEvent) => void;
 }
 
 const POPOVER_PROP_TYPES = new Set<BasePropertyType>([
@@ -2146,8 +2146,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        if (resolved && onOpenNote) onOpenNote(resolved.id);
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (resolved && onOpenNote) onOpenNote(resolved.id, e);
                         else setPopoverOpen((v) => !v);
                       }}
                       className="inline-flex items-center gap-1 min-w-0 cursor-pointer outline-none"
@@ -2881,10 +2882,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             e.stopPropagation();
             if (onOpenMemberPage) {
               void onOpenMemberPage(matchedMember.id, {
-                peek: !(e.metaKey || e.ctrlKey),
+                peek: Boolean(e.altKey),
               });
             } else if (matchedMember.noteId && onOpenNote) {
-              onOpenNote(matchedMember.noteId);
+              onOpenNote(matchedMember.noteId, e);
             } else {
               onOpenMembers?.(matchedMember.id);
             }

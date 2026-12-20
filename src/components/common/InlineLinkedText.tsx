@@ -59,7 +59,7 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
       onNavigateNote(noteId);
       return;
     }
-    if (openMode === 'peek' && !e.metaKey && !e.ctrlKey) {
+    if (e.altKey || (openMode === 'peek' && !e.metaKey && !e.ctrlKey)) {
       onPeekNote(noteId);
     } else {
       onOpenNote(noteId);

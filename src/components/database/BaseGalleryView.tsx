@@ -438,7 +438,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                               onAddOption={onAddOption}
                               onUpdateOptions={handleUpdateOptions}
                               onRenameOption={handleRenameOption}
-                              onOpenNote={(id) => onOpenRecord(id)}
+                              onOpenNote={(id, e) => onOpenRecord(id, e)}
                             />
                           </div>
                         );

@@ -202,7 +202,7 @@ interface NoteEditorProps {
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
   onDelete: (noteId: string) => Promise<void>;
-  onNavigateWikilink: (target: string) => void;
+  onNavigateWikilink: (target: string, opts?: { peek?: boolean }) => void;
   onSelectTag?: (tag: string) => void;
 }
 
@@ -1186,7 +1186,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       TextBgMark,
       BlockColorExtension,
       InlineTagExtension,
-      WikilinkNode.configure({ onNavigate: (t: string) => onNavigateWikilinkRef.current(t) }),
+      WikilinkNode.configure({
+        onNavigate: (t: string, opts?: { peek?: boolean }) =>
+          onNavigateWikilinkRef.current(t, opts),
+      }),
       CalloutNode,
       ToggleNode,
       MentionNode,
@@ -1530,7 +1533,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const fullTarget = linkHeading ? `${linkTarget}#${linkHeading}` : linkTarget;
           if (fullTarget) {
             event.preventDefault();
-            onNavigateWikilinkRef.current(fullTarget);
+            onNavigateWikilinkRef.current(fullTarget, { peek: event.altKey });
             return true;
           }
         }
@@ -1547,6 +1550,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             if (onOpenMemberPageRef.current) {
               void onOpenMemberPageRef.current(found ? found.id : id, {
                 fallbackLabel: label,
+                peek: event.altKey,
               });
               return true;
             }
