@@ -17,7 +17,9 @@ import {
   FileSearch,
   FileText,
   FolderPlus,
+  FolderSearch,
   GitBranch,
+  LayoutGrid,
   Link2,
   Link2Off,
   ListPlus,
@@ -571,6 +573,112 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                         : `Bulunan her not için ${action.eachActions.length} aksiyon çalıştır`}
                     </div>
                   )}
+                </div>
+              );
+            }
+
+            if (action.type === 'find-folders-containing') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-emerald-400">
+                    <FolderSearch size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.query.trim()
+                        ? isEn
+                          ? `Find folders containing "${action.query.trim()}"`
+                          : `"${action.query.trim()}" içeren klasörleri bul`
+                        : isEn
+                          ? 'Find folders containing keyword'
+                          : 'Anahtar kelime içeren klasörleri bul'}
+                    </span>
+                  </div>
+                  {action.eachActions?.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {isEn
+                        ? `Run ${action.eachActions.length} action(s) on each matched folder`
+                        : `Bulunan her klasör için ${action.eachActions.length} aksiyon çalıştır`}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (action.type === 'find-canvases-containing') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-violet-500/35 bg-violet-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-violet-400">
+                    <LayoutGrid size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.query.trim()
+                        ? isEn
+                          ? `Find canvases containing "${action.query.trim()}"`
+                          : `"${action.query.trim()}" içeren canvas'ları bul`
+                        : isEn
+                          ? 'Find canvases containing keyword'
+                          : "Anahtar kelime içeren canvas'ları bul"}
+                    </span>
+                  </div>
+                  {action.eachActions?.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {isEn
+                        ? `Run ${action.eachActions.length} action(s) on each matched canvas`
+                        : `Bulunan her canvas için ${action.eachActions.length} aksiyon çalıştır`}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (action.type === 'find-bases-containing') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-amber-400">
+                    <Database size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.query.trim()
+                        ? isEn
+                          ? `Find bases containing "${action.query.trim()}"`
+                          : `"${action.query.trim()}" içeren base'leri bul`
+                        : isEn
+                          ? 'Find bases containing keyword'
+                          : "Anahtar kelime içeren base'leri bul"}
+                    </span>
+                  </div>
+                  {action.eachActions?.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {isEn
+                        ? `Run ${action.eachActions.length} action(s) on each matched base`
+                        : `Bulunan her base için ${action.eachActions.length} aksiyon çalıştır`}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (action.type === 'open-canvas') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-violet-500/35 bg-violet-500/10 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-violet-400">
+                    <LayoutGrid size={14} />
+                    <span>
+                      #{idx + 1} {isEn ? 'Open Canvas' : 'Canvas aç'}
+                    </span>
+                  </div>
                 </div>
               );
             }

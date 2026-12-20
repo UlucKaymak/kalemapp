@@ -92,6 +92,12 @@ export interface OpenNoteAction {
   noteId: string;
 }
 
+export interface OpenCanvasAction {
+  id: string;
+  type: 'open-canvas';
+  canvasId: string;
+}
+
 export interface ShowToastAction {
   id: string;
   type: 'show-toast';
@@ -211,14 +217,47 @@ export interface FindNotesContainingAction {
   eachActions: ButtonAction[];
 }
 
+export interface FindFoldersContainingAction {
+  id: string;
+  type: 'find-folders-containing';
+  query: string;
+  matchTarget?: 'name' | 'note_content';
+  parentFolder?: string;
+  caseSensitive?: boolean;
+  eachActions: ButtonAction[];
+}
+
+export interface FindCanvasesContainingAction {
+  id: string;
+  type: 'find-canvases-containing';
+  query: string;
+  searchIn?: 'content' | 'name_and_content';
+  caseSensitive?: boolean;
+  eachActions: ButtonAction[];
+}
+
+export interface FindBasesContainingAction {
+  id: string;
+  type: 'find-bases-containing';
+  query: string;
+  searchIn?: 'meta' | 'records' | 'all';
+  caseSensitive?: boolean;
+  eachActions: ButtonAction[];
+}
+
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
 export const PREV_NOTE_TOKEN = '__prev_note__';
+export const PREV_BASE_TOKEN = '__prev_base__';
+export const PREV_CANVAS_TOKEN = '__prev_canvas__';
 
 export interface StepOutputValues {
   folder?: string;
   noteId?: string;
   noteTitle?: string;
+  baseId?: string;
   baseName?: string;
+  canvasId?: string;
+  canvasName?: string;
   count?: number;
   input?: string;
   matchedLinks?: string;
@@ -258,7 +297,7 @@ export function resolveActionParams(
 ): string {
   if (!raw) return '';
   return raw.replace(
-    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count|input|matchedLinks|matchedTitles)\s*\}\}/gi,
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseId|baseName|canvasId|canvasName|count|input|matchedLinks|matchedTitles)\s*\}\}/gi,
     (_match, scope: string, stepNumStr: string | undefined, field: string) => {
       const source: StepOutputValues | undefined =
         scope.toLowerCase() === 'prev'
@@ -343,6 +382,26 @@ export function getAvailableOutputVars(
         isEn ? `Step ${stepNum} note links` : `${stepNum}. adım not bağlantıları`
       );
       add('{{prev.matchedTitles}}', isEn ? 'Matched note titles' : 'Bulunan not başlıkları');
+    } else if (act.type === 'find-folders-containing') {
+      add('{{prev.count}}', isEn ? 'Matched folders count' : 'Bulunan klasör sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.folder}}', isEn ? 'First matched folder' : 'Bulunan ilk klasör');
+      add('{{prev.matchedLinks}}', isEn ? 'Matched folder list' : 'Bulunan klasör listesi');
+      add('{{prev.matchedTitles}}', isEn ? 'Matched folder names' : 'Bulunan klasör adları');
+    } else if (act.type === 'find-canvases-containing') {
+      add('{{prev.count}}', isEn ? 'Matched canvases count' : 'Bulunan canvas sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.canvasName}}', isEn ? 'First matched canvas' : 'Bulunan ilk canvas');
+      add('{{prev.matchedLinks}}', isEn ? 'Matched canvas links' : 'Bulunan canvas bağlantıları');
+      add('{{prev.matchedTitles}}', isEn ? 'Matched canvas names' : 'Bulunan canvas adları');
+    } else if (act.type === 'find-bases-containing') {
+      add('{{prev.count}}', isEn ? 'Matched bases count' : 'Bulunan base sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.baseName}}', isEn ? 'First matched base' : 'Bulunan ilk base');
+      add('{{prev.matchedLinks}}', isEn ? 'Matched base links' : 'Bulunan base bağlantıları');
+      add('{{prev.matchedTitles}}', isEn ? 'Matched base names' : 'Bulunan base adları');
+    } else if (act.type === 'open-canvas') {
+      add('{{prev.canvasName}}', isEn ? 'Previous Canvas name' : 'Önceki Canvas adı');
     }
   });
 
@@ -357,6 +416,7 @@ export type ButtonAction =
   | CreateNoteFromTemplateAction
   | OpenBaseAction
   | OpenNoteAction
+  | OpenCanvasAction
   | ShowToastAction
   | AskInputAction
   | CommentAction
@@ -367,7 +427,10 @@ export type ButtonAction =
   | CollectLinksAction
   | CleanLinksAction
   | LinkUnlinkedMentionsAction
-  | FindNotesContainingAction;
+  | FindNotesContainingAction
+  | FindFoldersContainingAction
+  | FindCanvasesContainingAction
+  | FindBasesContainingAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -472,6 +535,12 @@ export function createDefaultAction(
         type: 'open-note',
         noteId: '',
       };
+    case 'open-canvas':
+      return {
+        id: createActionId('opc'),
+        type: 'open-canvas',
+        canvasId: '',
+      };
     case 'show-toast':
       return {
         id: createActionId('msg'),
@@ -571,6 +640,34 @@ export function createDefaultAction(
         folderPath: '',
         includeSubfolders: true,
         searchIn: 'content',
+        caseSensitive: false,
+        eachActions: [],
+      };
+    case 'find-folders-containing':
+      return {
+        id: createActionId('fnf'),
+        type: 'find-folders-containing',
+        query: '',
+        matchTarget: 'name',
+        parentFolder: '',
+        caseSensitive: false,
+        eachActions: [],
+      };
+    case 'find-canvases-containing':
+      return {
+        id: createActionId('fnc'),
+        type: 'find-canvases-containing',
+        query: '',
+        searchIn: 'content',
+        caseSensitive: false,
+        eachActions: [],
+      };
+    case 'find-bases-containing':
+      return {
+        id: createActionId('fnb'),
+        type: 'find-bases-containing',
+        query: '',
+        searchIn: 'all',
         caseSensitive: false,
         eachActions: [],
       };
@@ -811,6 +908,8 @@ export function getActionSummaryLabel(
       return isEn ? 'Open Base' : 'Base aç';
     case 'open-note':
       return isEn ? 'Open Note' : 'Not aç';
+    case 'open-canvas':
+      return isEn ? 'Open Canvas' : 'Canvas aç';
     case 'show-toast':
       return isEn ? 'Show notification' : 'Bildirim göster';
     case 'ask-input':
@@ -857,6 +956,30 @@ export function getActionSummaryLabel(
         : isEn
           ? 'Notes that contain...'
           : 'İçeren notları bul...';
+    case 'find-folders-containing':
+      return action.query.trim()
+        ? isEn
+          ? `Folders containing "${action.query.trim()}"`
+          : `"${action.query.trim()}" içeren klasörleri bul`
+        : isEn
+          ? 'Folders that contain...'
+          : 'İçeren klasörleri bul...';
+    case 'find-canvases-containing':
+      return action.query.trim()
+        ? isEn
+          ? `Canvases containing "${action.query.trim()}"`
+          : `"${action.query.trim()}" içeren canvas'ları bul`
+        : isEn
+          ? 'Canvases that contain...'
+          : "İçeren canvas'ları bul...";
+    case 'find-bases-containing':
+      return action.query.trim()
+        ? isEn
+          ? `Bases containing "${action.query.trim()}"`
+          : `"${action.query.trim()}" içeren base'leri bul`
+        : isEn
+          ? 'Bases that contain...'
+          : "İçeren base'leri bul...";
   }
 }
 
@@ -1175,4 +1298,128 @@ export function noteMatchesFolderScope(
   }
   if (normalizedNote === normalizedTarget) return true;
   return includeSubfolders && normalizedNote.startsWith(`${normalizedTarget}/`);
+}
+
+export function folderMatchesQuery(
+  folderPath: string,
+  query: string,
+  caseSensitive = false
+): boolean {
+  const needle = query.trim();
+  if (!needle) return false;
+  const hay = folderPath || '';
+  return caseSensitive
+    ? hay.includes(needle)
+    : hay.toLowerCase().includes(needle.toLowerCase());
+}
+
+export function formatMatchedFoldersOutput(folders: string[]): StepOutputValues {
+  return {
+    count: folders.length,
+    folder: folders[0],
+    matchedLinks: folders.map((f) => `- ${f}`).join('\n'),
+    matchedTitles: folders.join(', '),
+  };
+}
+
+export function canvasDataMatchesQuery(
+  canvas: Pick<CanvasSummary, 'name'>,
+  data: {
+    nodes?: Array<{
+      text?: string;
+      label?: string;
+      file?: string;
+      url?: string;
+      caption?: string;
+    }>;
+  } | null | undefined,
+  query: string,
+  options?: {
+    searchIn?: 'content' | 'name_and_content';
+    caseSensitive?: boolean;
+  }
+): boolean {
+  const needle = query.trim();
+  if (!needle) return false;
+  const caseSensitive = Boolean(options?.caseSensitive);
+  const searchIn = options?.searchIn ?? 'content';
+  const matchStr = (val: string | undefined) => {
+    if (!val) return false;
+    return caseSensitive
+      ? val.includes(needle)
+      : val.toLowerCase().includes(needle.toLowerCase());
+  };
+
+  if (searchIn === 'name_and_content' && matchStr(canvas.name)) {
+    return true;
+  }
+
+  for (const node of data?.nodes || []) {
+    if (
+      matchStr(node.text) ||
+      matchStr(node.label) ||
+      matchStr(node.file) ||
+      matchStr(node.url) ||
+      matchStr(node.caption)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function formatMatchedCanvasesOutput(
+  matched: Pick<CanvasSummary, 'id' | 'name' | 'folder'>[]
+): StepOutputValues {
+  const first = matched[0];
+  return {
+    count: matched.length,
+    canvasId: first?.id,
+    canvasName: first?.name,
+    folder: first?.folder,
+    matchedLinks: matched.map((c) => `- [[${c.name}.canvas]]`).join('\n'),
+    matchedTitles: matched.map((c) => c.name).join(', '),
+  };
+}
+
+export function baseMetaMatchesQuery(
+  base: Pick<BaseConfig, 'name' | 'description' | 'sourceFolder' | 'properties'>,
+  query: string,
+  caseSensitive = false
+): boolean {
+  const needle = query.trim();
+  if (!needle) return false;
+  const matchStr = (val: string | undefined) => {
+    if (!val) return false;
+    return caseSensitive
+      ? val.includes(needle)
+      : val.toLowerCase().includes(needle.toLowerCase());
+  };
+  if (
+    matchStr(base.name) ||
+    matchStr(base.description) ||
+    matchStr(base.sourceFolder)
+  ) {
+    return true;
+  }
+  for (const prop of base.properties || []) {
+    if (matchStr(prop.key) || matchStr(prop.label)) return true;
+    for (const opt of prop.options || []) {
+      if (matchStr(opt.value)) return true;
+    }
+  }
+  return false;
+}
+
+export function formatMatchedBasesOutput(
+  matched: Pick<BaseConfig, 'id' | 'name'>[]
+): StepOutputValues {
+  const first = matched[0];
+  return {
+    count: matched.length,
+    baseId: first?.id,
+    baseName: first?.name,
+    matchedLinks: matched.map((b) => `- [[${b.name}.base]]`).join('\n'),
+    matchedTitles: matched.map((b) => b.name).join(', '),
+  };
 }

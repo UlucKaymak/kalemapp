@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BaseConfig, NoteSummary } from '@shared/types';
 import {
+  baseMetaMatchesQuery,
+  canvasDataMatchesQuery,
   cleanLinksInMarkdown,
   collectPropertiesFromBases,
   createDefaultAction,
@@ -9,6 +11,10 @@ import {
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
+  folderMatchesQuery,
+  formatMatchedBasesOutput,
+  formatMatchedCanvasesOutput,
+  formatMatchedFoldersOutput,
   formatMatchedNotesOutput,
   formatMemberMentions,
   getActionSummaryLabel,
@@ -355,5 +361,63 @@ describe('actionButtons', () => {
     expect(noteMatchesFolderScope('Work', '', true)).toBe(true);
     expect(noteMatchesFolderScope('Work', '', false)).toBe(false);
     expect(noteMatchesFolderScope('', '', false)).toBe(true);
+  });
+
+  it('matches folders, canvases, and bases by keyword and formats outputs', () => {
+    // Folders
+    expect(folderMatchesQuery('Projects/Sprint 12', 'sprint')).toBe(true);
+    expect(folderMatchesQuery('Projects/Sprint 12', 'sprint', true)).toBe(false);
+    const folderOut = formatMatchedFoldersOutput(['Projects/Sprint 12', 'Archive/Sprint 1']);
+    expect(folderOut.count).toBe(2);
+    expect(folderOut.folder).toBe('Projects/Sprint 12');
+    expect(folderOut.matchedTitles).toBe('Projects/Sprint 12, Archive/Sprint 1');
+
+    // Canvases
+    const canvas = { id: 'Arch.canvas', name: 'Architecture', folder: 'Design' };
+    const canvasData = {
+      nodes: [
+        { type: 'text', text: 'Auth Gateway & JWT' },
+        { type: 'group', label: 'Backend Services' },
+      ],
+    };
+    expect(canvasDataMatchesQuery(canvas, canvasData, 'gateway')).toBe(true);
+    expect(canvasDataMatchesQuery(canvas, canvasData, 'architecture', { searchIn: 'content' })).toBe(false);
+    expect(
+      canvasDataMatchesQuery(canvas, canvasData, 'architecture', {
+        searchIn: 'name_and_content',
+      })
+    ).toBe(true);
+    const canvasOut = formatMatchedCanvasesOutput([canvas]);
+    expect(canvasOut.canvasId).toBe('Arch.canvas');
+    expect(canvasOut.canvasName).toBe('Architecture');
+    expect(canvasOut.matchedLinks).toBe('- [[Architecture.canvas]]');
+
+    // Bases
+    const base = makeBase('b1', 'Tasks', 'Tasks');
+    base.description = 'Sprint backlog tracker';
+    expect(baseMetaMatchesQuery(base, 'backlog')).toBe(true);
+    expect(baseMetaMatchesQuery(base, 'status')).toBe(true);
+    expect(baseMetaMatchesQuery(base, 'nonexistent')).toBe(false);
+    const baseOut = formatMatchedBasesOutput([base]);
+    expect(baseOut.baseId).toBe('b1');
+    expect(baseOut.baseName).toBe('Tasks');
+    expect(baseOut.matchedLinks).toBe('- [[Tasks.base]]');
+
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, canvasOut);
+    expect(resolveActionParams('{{prev.canvasName}} ({{prev.count}})', ctx)).toBe(
+      'Architecture (1)'
+    );
+
+    const openCanvasAct = createDefaultAction('open-canvas');
+    expect(openCanvasAct.type).toBe('open-canvas');
+    expect(getActionSummaryLabel(openCanvasAct, 'en')).toBe('Open Canvas');
+
+    const folderAct = createDefaultAction('find-folders-containing');
+    const canvasAct = createDefaultAction('find-canvases-containing');
+    const baseAct = createDefaultAction('find-bases-containing');
+    expect(getAvailableOutputVars([folderAct], 'en').map((v) => v.token)).toContain('{{prev.folder}}');
+    expect(getAvailableOutputVars([canvasAct], 'en').map((v) => v.token)).toContain('{{prev.canvasName}}');
+    expect(getAvailableOutputVars([baseAct], 'en').map((v) => v.token)).toContain('{{prev.baseName}}');
   });
 });

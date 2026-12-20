@@ -126,17 +126,25 @@ import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { ButtonEditorModal } from '@/components/buttons/ButtonEditorModal';
 import { ButtonRunModal } from '@/components/buttons/ButtonRunModal';
 import {
+  baseMetaMatchesQuery,
+  canvasDataMatchesQuery,
   cleanLinksInMarkdown,
   createActionId,
   createEmptyPipelineContext,
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
+  folderMatchesQuery,
+  formatMatchedBasesOutput,
+  formatMatchedCanvasesOutput,
+  formatMatchedFoldersOutput,
   formatMatchedNotesOutput,
   formatMemberMentions,
   loadActionButtons,
   noteContentMatchesQuery,
   noteMatchesFolderScope,
+  PREV_BASE_TOKEN,
+  PREV_CANVAS_TOKEN,
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
   recordStepOutput,
@@ -3594,10 +3602,17 @@ export const App: React.FC = () => {
               count: 1,
             });
           } else if (action.type === 'open-base') {
-            if (action.baseId) {
-              openDatabase(action.baseId);
-              const b = currentBases.find((item) => item.id === action.baseId);
-              recordStepOutput(pipelineCtx, stepNum, { baseName: b?.name });
+            const targetBaseId =
+              action.baseId === PREV_BASE_TOKEN
+                ? pipelineCtx.prev.baseId
+                : action.baseId;
+            if (targetBaseId) {
+              openDatabase(targetBaseId);
+              const b = currentBases.find((item) => item.id === targetBaseId);
+              recordStepOutput(pipelineCtx, stepNum, {
+                baseId: targetBaseId,
+                baseName: b?.name,
+              });
             }
           } else if (action.type === 'open-note') {
             const targetNoteId =
@@ -3611,6 +3626,22 @@ export const App: React.FC = () => {
                 noteId: targetNoteId,
                 noteTitle: n?.title,
                 folder: n?.folder,
+              });
+            }
+          } else if (action.type === 'open-canvas') {
+            const targetCanvasId =
+              action.canvasId === PREV_CANVAS_TOKEN
+                ? pipelineCtx.prev.canvasId
+                : action.canvasId;
+            if (targetCanvasId) {
+              await openCanvas(targetCanvasId);
+              const c = (vaultRef.current?.canvases || []).find(
+                (item) => item.id === targetCanvasId
+              );
+              recordStepOutput(pipelineCtx, stepNum, {
+                canvasId: targetCanvasId,
+                canvasName: c?.name,
+                folder: c?.folder,
               });
             }
           } else if (action.type === 'show-toast') {
@@ -3946,6 +3977,175 @@ export const App: React.FC = () => {
                   noteId: matchedNote.id,
                   noteTitle: matchedNote.title,
                   folder: matchedNote.folder,
+                };
+                await runActionList(action.eachActions);
+              }
+              pipelineCtx.prev = { ...pipelineCtx.prev, ...savedPrev };
+            }
+          } else if (action.type === 'find-folders-containing') {
+            const resolvedQuery = resolveActionParams(
+              action.query,
+              pipelineCtx
+            ).trim();
+            const parentFilter = resolveActionParams(
+              action.parentFolder || '',
+              pipelineCtx
+            ).trim();
+            const allFolders = Array.from(
+              new Set(
+                [
+                  ...vaultFolderPaths,
+                  ...currentNotes.map((n) => n.folder),
+                ].filter(Boolean)
+              )
+            ).filter((f) =>
+              parentFilter
+                ? noteMatchesFolderScope(f, parentFilter, true)
+                : true
+            );
+
+            const matchedFolders: string[] = [];
+            if (resolvedQuery) {
+              if (action.matchTarget === 'note_content') {
+                const matchedSet = new Set<string>();
+                for (const n of currentNotes) {
+                  if (!n.folder) continue;
+                  if (
+                    parentFilter &&
+                    !noteMatchesFolderScope(n.folder, parentFilter, true)
+                  ) {
+                    continue;
+                  }
+                  if (matchedSet.has(n.folder)) continue;
+                  const doc = await client.readNote(n.id);
+                  if (!doc) continue;
+                  if (
+                    noteContentMatchesQuery(n, doc.content || '', resolvedQuery, {
+                      searchIn: 'title_and_content',
+                      caseSensitive: action.caseSensitive,
+                    })
+                  ) {
+                    matchedSet.add(n.folder);
+                    matchedFolders.push(n.folder);
+                  }
+                }
+              } else {
+                for (const f of allFolders) {
+                  if (folderMatchesQuery(f, resolvedQuery, action.caseSensitive)) {
+                    matchedFolders.push(f);
+                  }
+                }
+              }
+            }
+
+            const outputs = formatMatchedFoldersOutput(matchedFolders);
+            recordStepOutput(pipelineCtx, stepNum, outputs);
+
+            if (action.eachActions?.length && matchedFolders.length > 0) {
+              const savedPrev = { ...pipelineCtx.prev };
+              for (const folder of matchedFolders) {
+                if (stopped) break;
+                pipelineCtx.prev = {
+                  ...savedPrev,
+                  folder,
+                };
+                await runActionList(action.eachActions);
+              }
+              pipelineCtx.prev = { ...pipelineCtx.prev, ...savedPrev };
+            }
+          } else if (action.type === 'find-canvases-containing') {
+            const resolvedQuery = resolveActionParams(
+              action.query,
+              pipelineCtx
+            ).trim();
+            const allCanvases = vaultRef.current?.canvases || [];
+            const matchedCanvases: typeof allCanvases = [];
+            if (resolvedQuery) {
+              for (const c of allCanvases) {
+                const doc = await client.readCanvas(c.id);
+                if (
+                  canvasDataMatchesQuery(c, doc?.data, resolvedQuery, {
+                    searchIn: action.searchIn,
+                    caseSensitive: action.caseSensitive,
+                  })
+                ) {
+                  matchedCanvases.push(c);
+                }
+              }
+            }
+
+            const outputs = formatMatchedCanvasesOutput(matchedCanvases);
+            recordStepOutput(pipelineCtx, stepNum, outputs);
+
+            if (action.eachActions?.length && matchedCanvases.length > 0) {
+              const savedPrev = { ...pipelineCtx.prev };
+              for (const canvas of matchedCanvases) {
+                if (stopped) break;
+                pipelineCtx.prev = {
+                  ...savedPrev,
+                  canvasId: canvas.id,
+                  canvasName: canvas.name,
+                  folder: canvas.folder,
+                };
+                await runActionList(action.eachActions);
+              }
+              pipelineCtx.prev = { ...pipelineCtx.prev, ...savedPrev };
+            }
+          } else if (action.type === 'find-bases-containing') {
+            const resolvedQuery = resolveActionParams(
+              action.query,
+              pipelineCtx
+            ).trim();
+            const searchIn = action.searchIn ?? 'all';
+            const matchedBases: typeof currentBases = [];
+            if (resolvedQuery) {
+              for (const b of currentBases) {
+                let isMatch = false;
+                if (
+                  (searchIn === 'meta' || searchIn === 'all') &&
+                  baseMetaMatchesQuery(b, resolvedQuery, action.caseSensitive)
+                ) {
+                  isMatch = true;
+                }
+                if (!isMatch && (searchIn === 'records' || searchIn === 'all')) {
+                  const baseNotes = currentNotes.filter((n) =>
+                    noteMatchesBase(n, b)
+                  );
+                  for (const n of baseNotes) {
+                    const doc = await client.readNote(n.id);
+                    if (
+                      noteContentMatchesQuery(
+                        n,
+                        doc?.content || '',
+                        resolvedQuery,
+                        {
+                          searchIn: 'title_and_content',
+                          caseSensitive: action.caseSensitive,
+                        }
+                      )
+                    ) {
+                      isMatch = true;
+                      break;
+                    }
+                  }
+                }
+                if (isMatch) {
+                  matchedBases.push(b);
+                }
+              }
+            }
+
+            const outputs = formatMatchedBasesOutput(matchedBases);
+            recordStepOutput(pipelineCtx, stepNum, outputs);
+
+            if (action.eachActions?.length && matchedBases.length > 0) {
+              const savedPrev = { ...pipelineCtx.prev };
+              for (const base of matchedBases) {
+                if (stopped) break;
+                pipelineCtx.prev = {
+                  ...savedPrev,
+                  baseId: base.id,
+                  baseName: base.name,
                 };
                 await runActionList(action.eachActions);
               }
@@ -7847,6 +8047,7 @@ export const App: React.FC = () => {
           presetActionType={buttonEditorModal.presetActionType}
           bases={vault.databases}
           notes={vault.notes}
+          canvases={vault.canvases || []}
           folders={vaultFolderPaths}
           templates={templateSettings.templates}
           members={vault.members}

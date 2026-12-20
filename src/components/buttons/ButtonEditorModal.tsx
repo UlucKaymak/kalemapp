@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
+  CanvasSummary,
   MemberProfile,
   NoteSummary,
   ResolvedLocale,
@@ -18,6 +19,8 @@ import {
   findMatchingNotesInBases,
   getAvailableOutputVars,
   getButtonColorHex,
+  PREV_BASE_TOKEN,
+  PREV_CANVAS_TOKEN,
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
   type ActionButtonConfig,
@@ -25,6 +28,9 @@ import {
   type BasePropertyOperator,
   type ButtonAction,
   type ButtonColorId,
+  type FindBasesContainingAction,
+  type FindCanvasesContainingAction,
+  type FindFoldersContainingAction,
   type FindNotesContainingAction,
   type IfConditionAction,
   type LogicCondition,
@@ -44,8 +50,10 @@ import {
   FileSearch,
   FileText,
   FolderPlus,
+  FolderSearch,
   GitBranch,
   Layers,
+  LayoutGrid,
   Link2,
   Link2Off,
   ListPlus,
@@ -65,6 +73,7 @@ interface ButtonEditorModalProps {
   presetActionType?: ButtonAction['type'];
   bases: BaseConfig[];
   notes: NoteSummary[];
+  canvases?: CanvasSummary[];
   folders: string[];
   templates: NoteTemplate[];
   members?: MemberProfile[];
@@ -133,6 +142,16 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     icon: <Database size={14} className="text-white" />,
   },
   {
+    type: 'find-bases-containing',
+    category: 'bases',
+    titleTr: "İçeren Base'leri Bul",
+    titleEn: 'Bases That Contain',
+    descTr: "Base adı, özellikleri veya kayıtlarında anahtar kelime ara",
+    descEn: 'Search for a keyword in Base metadata or records',
+    badgeBg: '#D97706',
+    icon: <Database size={14} className="text-white" />,
+  },
+  {
     type: 'create-folder-with-templates',
     category: 'templates',
     titleTr: 'Yeni Klasör + Template Aç',
@@ -173,6 +192,16 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     icon: <FileText size={14} className="text-white" />,
   },
   {
+    type: 'open-canvas',
+    category: 'templates',
+    titleTr: 'Canvas Aç',
+    titleEn: 'Open Canvas',
+    descTr: "Belirli bir Canvas'ı sekmede aç",
+    descEn: 'Open a specific Canvas in a tab',
+    badgeBg: '#7C3AED',
+    icon: <LayoutGrid size={14} className="text-white" />,
+  },
+  {
     type: 'mention-members',
     category: 'templates',
     titleTr: 'Üyeleri Mentionla (@all)',
@@ -201,6 +230,26 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     descEn: 'Search for a keyword inside notes and run actions on matches',
     badgeBg: '#0891B2',
     icon: <FileSearch size={14} className="text-white" />,
+  },
+  {
+    type: 'find-folders-containing',
+    category: 'templates',
+    titleTr: 'İçeren Klasörleri Bul',
+    titleEn: 'Folders That Contain',
+    descTr: 'Klasör adı veya içindeki notlara göre klasör bul ve işle',
+    descEn: 'Find folders by name or note content and run actions on matches',
+    badgeBg: '#059669',
+    icon: <FolderSearch size={14} className="text-white" />,
+  },
+  {
+    type: 'find-canvases-containing',
+    category: 'templates',
+    titleTr: "İçeren Canvas'ları Bul",
+    titleEn: 'Canvases That Contain',
+    descTr: 'Canvas düğümlerinde anahtar kelime ara ve bulduklarını işle',
+    descEn: 'Search for a keyword inside Canvas nodes and run actions on matches',
+    badgeBg: '#7C3AED',
+    icon: <LayoutGrid size={14} className="text-white" />,
   },
   {
     type: 'ask-input',
@@ -321,6 +370,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   presetActionType,
   bases,
   notes,
+  canvases = [],
   folders,
   templates,
   members = [],
@@ -401,6 +451,14 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement>(null);
   useDismissable(iconPickerOpen, () => setIconPickerOpen(false), iconPickerRef);
+
+  const sortedCanvases = useMemo(
+    () =>
+      [...canvases].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      ),
+    [canvases]
+  );
 
   const sortedFolders = useMemo(
     () =>
@@ -497,13 +555,21 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
       (a) =>
         a.type === 'create-folder-with-templates' ||
         a.type === 'create-note' ||
-        a.type === 'create-note-from-template'
+        a.type === 'create-note-from-template' ||
+        a.type === 'find-folders-containing'
     );
     const prevHasNote = actions.some(
       (a) =>
         a.type === 'create-folder-with-templates' ||
         a.type === 'create-note' ||
-        a.type === 'create-note-from-template'
+        a.type === 'create-note-from-template' ||
+        a.type === 'find-notes-containing'
+    );
+    const prevHasBase = actions.some(
+      (a) => a.type === 'open-base' || a.type === 'find-bases-containing'
+    );
+    const prevHasCanvas = actions.some(
+      (a) => a.type === 'open-canvas' || a.type === 'find-canvases-containing'
     );
     if (
       (next.type === 'delete-base-records' ||
@@ -526,8 +592,12 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         (next as Extract<ButtonAction, { type: 'create-note-from-template' }>).folderOverride =
           PREV_FOLDER_TOKEN;
       }
-    } else if (type === 'open-base' && bases[0]) {
-      (next as Extract<ButtonAction, { type: 'open-base' }>).baseId = bases[0].id;
+    } else if (type === 'open-base') {
+      (next as Extract<ButtonAction, { type: 'open-base' }>).baseId =
+        prevHasBase ? PREV_BASE_TOKEN : bases[0]?.id || '';
+    } else if (type === 'open-canvas') {
+      (next as Extract<ButtonAction, { type: 'open-canvas' }>).canvasId =
+        prevHasCanvas ? PREV_CANVAS_TOKEN : sortedCanvases[0]?.id || '';
     } else if (type === 'open-note' && sortedNotes[0]) {
       (next as Extract<ButtonAction, { type: 'open-note' }>).noteId =
         prevHasNote ? PREV_NOTE_TOKEN : sortedNotes[0].id;
@@ -575,7 +645,12 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
             elseActions: appendToBranch(act.elseActions, parentId, branch, item),
           };
         }
-        if (act.type === 'find-notes-containing') {
+        if (
+          act.type === 'find-notes-containing' ||
+          act.type === 'find-folders-containing' ||
+          act.type === 'find-canvases-containing' ||
+          act.type === 'find-bases-containing'
+        ) {
           if (act.id === parentId && branch === 'each') {
             return { ...act, eachActions: [...(act.eachActions || []), item] };
           }
@@ -767,6 +842,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                       previousActions={actions.slice(0, idx)}
                       bases={sortedBases}
                       notes={sortedNotes}
+                      canvases={sortedCanvases}
                       folders={sortedFolders}
                       templates={sortedTemplates}
                       members={members}
@@ -896,6 +972,7 @@ interface ShortcutStepRowProps {
   previousActions: ButtonAction[];
   bases: BaseConfig[];
   notes: NoteSummary[];
+  canvases: CanvasSummary[];
   folders: string[];
   templates: NoteTemplate[];
   members: MemberProfile[];
@@ -921,6 +998,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
   previousActions,
   bases,
   notes,
+  canvases,
   folders,
   templates,
   members,
@@ -947,7 +1025,8 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
     (a) =>
       a.type === 'create-folder-with-templates' ||
       a.type === 'create-note' ||
-      a.type === 'create-note-from-template'
+      a.type === 'create-note-from-template' ||
+      a.type === 'find-folders-containing'
   );
   const hasPrevNoteStep = previousActions.some(
     (a) =>
@@ -956,6 +1035,12 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
       a.type === 'create-note-from-template' ||
       a.type === 'open-note' ||
       a.type === 'find-notes-containing'
+  );
+  const hasPrevBaseStep = previousActions.some(
+    (a) => a.type === 'open-base' || a.type === 'find-bases-containing'
+  );
+  const hasPrevCanvasStep = previousActions.some(
+    (a) => a.type === 'open-canvas' || a.type === 'find-canvases-containing'
   );
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -981,7 +1066,10 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     ? 'message'
                     : action.type === 'append-to-note'
                       ? 'content'
-                      : action.type === 'find-notes-containing'
+                      : action.type === 'find-notes-containing' ||
+                          action.type === 'find-folders-containing' ||
+                          action.type === 'find-canvases-containing' ||
+                          action.type === 'find-bases-containing'
                         ? 'query'
                         : null);
     if (!field) return;
@@ -1149,6 +1237,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   previousActions={[...previousActions, ...list.slice(0, cIdx)]}
                   bases={bases}
                   notes={notes}
+                  canvases={canvases}
                   folders={folders}
                   templates={templates}
                   members={members}
@@ -1501,7 +1590,28 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
         return (
           <span>
             {isEn ? 'Open Base' : 'Base aç:'}
-            <span className={pillClass}>{b?.name || 'Base'}</span>
+            <span className={pillClass}>
+              {action.baseId === PREV_BASE_TOKEN
+                ? isEn
+                  ? 'Previous Base'
+                  : 'Önceki Base'
+                : b?.name || 'Base'}
+            </span>
+          </span>
+        );
+      }
+      case 'open-canvas': {
+        const c = canvases.find((item) => item.id === action.canvasId);
+        return (
+          <span>
+            {isEn ? 'Open Canvas' : 'Canvas aç:'}
+            <span className={pillClass}>
+              {action.canvasId === PREV_CANVAS_TOKEN
+                ? isEn
+                  ? 'Previous Canvas'
+                  : 'Önceki Canvas'
+                : c?.name || 'Canvas'}
+            </span>
           </span>
         );
       }
@@ -1665,6 +1775,57 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
               <span className={pillClass}>
                 → {action.eachActions.length}{' '}
                 {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
+          </span>
+        );
+      case 'find-folders-containing':
+        return (
+          <span>
+            {isEn ? 'Folders containing' : 'İçeren klasörler:'}
+            <span className={pillClass}>
+              {action.query.trim() || (isEn ? 'keyword...' : 'anahtar kelime...')}
+            </span>
+            <span className={pillClass}>
+              {action.matchTarget === 'note_content'
+                ? isEn
+                  ? 'By note content'
+                  : 'Not içeriğine göre'
+                : isEn
+                  ? 'By folder name'
+                  : 'Klasör adına göre'}
+            </span>
+            {(action.eachActions?.length || 0) > 0 && (
+              <span className={pillClass}>
+                → {action.eachActions.length} {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
+          </span>
+        );
+      case 'find-canvases-containing':
+        return (
+          <span>
+            {isEn ? 'Canvases containing' : "İçeren canvas'lar:"}
+            <span className={pillClass}>
+              {action.query.trim() || (isEn ? 'keyword...' : 'anahtar kelime...')}
+            </span>
+            {(action.eachActions?.length || 0) > 0 && (
+              <span className={pillClass}>
+                → {action.eachActions.length} {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
+          </span>
+        );
+      case 'find-bases-containing':
+        return (
+          <span>
+            {isEn ? 'Bases containing' : "İçeren base'ler:"}
+            <span className={pillClass}>
+              {action.query.trim() || (isEn ? 'keyword...' : 'anahtar kelime...')}
+            </span>
+            {(action.eachActions?.length || 0) > 0 && (
+              <span className={pillClass}>
+                → {action.eachActions.length} {isEn ? 'step(s)' : 'adım'}
               </span>
             )}
           </span>
@@ -2254,12 +2415,63 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
               </label>
               <AppSelect
                 size="xs"
-                value={action.baseId || bases[0]?.id || ''}
+                value={
+                  action.baseId ||
+                  (hasPrevBaseStep ? PREV_BASE_TOKEN : bases[0]?.id || '')
+                }
                 onChange={(val) => onChange({ baseId: val })}
                 options={
-                  bases.length === 0
+                  !hasPrevBaseStep && bases.length === 0
                     ? [{ value: '', label: isEn ? 'No Bases' : 'Base yok' }]
-                    : bases.map((b) => ({ value: b.id, label: b.name }))
+                    : [
+                        ...(hasPrevBaseStep
+                          ? [
+                              {
+                                value: PREV_BASE_TOKEN,
+                                label: isEn
+                                  ? 'Base from previous step'
+                                  : 'Önceki adımdaki Base',
+                              },
+                            ]
+                          : []),
+                        ...bases.map((b) => ({ value: b.id, label: b.name })),
+                      ]
+                }
+              />
+            </div>
+          )}
+
+          {action.type === 'open-canvas' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Canvas to Open' : 'Açılacak Canvas'}
+              </label>
+              <AppSelect
+                size="xs"
+                value={
+                  action.canvasId ||
+                  (hasPrevCanvasStep ? PREV_CANVAS_TOKEN : canvases[0]?.id || '')
+                }
+                onChange={(val) => onChange({ canvasId: val })}
+                options={
+                  !hasPrevCanvasStep && canvases.length === 0
+                    ? [{ value: '', label: isEn ? 'No Canvases' : 'Canvas yok' }]
+                    : [
+                        ...(hasPrevCanvasStep
+                          ? [
+                              {
+                                value: PREV_CANVAS_TOKEN,
+                                label: isEn
+                                  ? 'Canvas from previous step'
+                                  : 'Önceki adımdaki Canvas',
+                              },
+                            ]
+                          : []),
+                        ...canvases.map((c) => ({
+                          value: c.id,
+                          label: c.folder ? `${c.folder}/${c.name}` : c.name,
+                        })),
+                      ]
                 }
               />
             </div>
@@ -3163,6 +3375,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                         ]}
                         bases={bases}
                         notes={notes}
+                        canvases={canvases}
                         folders={folders}
                         templates={templates}
                         members={members}
@@ -3209,6 +3422,292 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                           onChange({
                             eachActions: next,
                           } as Partial<FindNotesContainingAction>);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(action.type === 'find-folders-containing' ||
+            action.type === 'find-canvases-containing' ||
+            action.type === 'find-bases-containing') && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Keyword / Phrase to Find' : 'Aranacak Anahtar Kelime'}
+                  </label>
+                  <input
+                    type="text"
+                    value={action.query}
+                    onFocus={() => setFocusedField('query')}
+                    onChange={(e) => onChange({ query: e.target.value })}
+                    placeholder={
+                      isEn
+                        ? 'e.g. Sprint, Mimari, {{prev.input}}'
+                        : 'örn. Sprint, Mimari, {{prev.input}}'
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+
+                {action.type === 'find-folders-containing' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Match By' : 'Arama Kriteri'}
+                    </label>
+                    <AppSelect
+                      size="xs"
+                      value={action.matchTarget || 'name'}
+                      onChange={(val) =>
+                        onChange({
+                          matchTarget: val as 'name' | 'note_content',
+                        })
+                      }
+                      options={[
+                        {
+                          value: 'name',
+                          label: isEn ? 'Folder Name / Path' : 'Klasör Adı / Yolu',
+                        },
+                        {
+                          value: 'note_content',
+                          label: isEn
+                            ? 'Folders with Matching Notes'
+                            : 'İçindeki Notlarda Ara',
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {action.type === 'find-canvases-containing' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Search In' : 'Nerede Ara'}
+                    </label>
+                    <AppSelect
+                      size="xs"
+                      value={action.searchIn || 'content'}
+                      onChange={(val) =>
+                        onChange({
+                          searchIn: val as 'content' | 'name_and_content',
+                        })
+                      }
+                      options={[
+                        {
+                          value: 'content',
+                          label: isEn ? 'Canvas Nodes Only' : 'Sadece Canvas İçeriği',
+                        },
+                        {
+                          value: 'name_and_content',
+                          label: isEn ? 'Name & Content' : 'Ad ve İçerik',
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {action.type === 'find-bases-containing' && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Search In' : 'Nerede Ara'}
+                    </label>
+                    <AppSelect
+                      size="xs"
+                      value={action.searchIn || 'all'}
+                      onChange={(val) =>
+                        onChange({
+                          searchIn: val as 'meta' | 'records' | 'all',
+                        })
+                      }
+                      options={[
+                        {
+                          value: 'all',
+                          label: isEn ? 'Name, Properties & Records' : 'Ad, Özellikler ve Kayıtlar',
+                        },
+                        {
+                          value: 'meta',
+                          label: isEn ? 'Name & Properties Only' : 'Sadece Ad ve Özellikler',
+                        },
+                        {
+                          value: 'records',
+                          label: isEn ? 'Base Records Only' : "Sadece Base Kayıtları",
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {action.type === 'find-folders-containing' && (
+                  <div className="flex-1 min-w-[180px]">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Parent Folder Filter (optional)' : 'Üst Klasör Filtresi (isteğe bağlı)'}
+                    </label>
+                    <AppSelect
+                      size="xs"
+                      value={action.parentFolder || ''}
+                      onChange={(val) => onChange({ parentFolder: val })}
+                      options={[
+                        {
+                          value: '',
+                          label: isEn ? 'All Folders' : 'Tüm Klasörler',
+                        },
+                        ...folders.map((f) => ({ value: f, label: f })),
+                      ]}
+                    />
+                  </div>
+                )}
+
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(action.caseSensitive)}
+                    onChange={(e) => onChange({ caseSensitive: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn ? 'Case sensitive' : 'Büyük/küçük harf duyarlı'}
+                  </span>
+                </label>
+              </div>
+
+              {/* Nested For-Each-Matched-Item Actions */}
+              <div className="pl-3.5 ml-1 border-l-2 border-cyan-500/40 space-y-2 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                    {action.type === 'find-folders-containing'
+                      ? isEn
+                        ? 'For each matched folder, run'
+                        : 'Bulunan her klasör için çalıştır'
+                      : action.type === 'find-canvases-containing'
+                        ? isEn
+                          ? 'For each matched canvas, run'
+                          : 'Bulunan her canvas için çalıştır'
+                        : isEn
+                          ? 'For each matched base, run'
+                          : 'Bulunan her base için çalıştır'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetInsertTarget(
+                        insertTarget?.parentId === action.id &&
+                          insertTarget?.branch === 'each'
+                          ? null
+                          : { parentId: action.id, branch: 'each' }
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium flex items-center gap-1 cursor-pointer transition border ${
+                      insertTarget?.parentId === action.id &&
+                      insertTarget?.branch === 'each'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] border-[var(--vsc-border)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <Plus size={10} />
+                    <span>
+                      {insertTarget?.parentId === action.id &&
+                      insertTarget?.branch === 'each'
+                        ? isEn
+                          ? 'Click action on right →'
+                          : 'Sağdan aksiyon seç →'
+                        : isEn
+                          ? 'Add step'
+                          : 'Adım ekle'}
+                    </span>
+                  </button>
+                </div>
+
+                {(action.eachActions?.length || 0) === 0 ? (
+                  <div className="text-[11px] text-[var(--text-faint)] italic py-0.5">
+                    {isEn
+                      ? 'Optional: add actions to run on every match, or use {{prev.matchedLinks}} in later steps.'
+                      : 'İsteğe bağlı: bulunan her öğede çalışacak aksiyonlar ekleyin veya sonraki adımlarda {{prev.matchedLinks}} kullanın.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {action.eachActions.map((child, cIdx) => (
+                      <ShortcutStepRow
+                        key={child.id}
+                        index={cIdx}
+                        total={action.eachActions.length}
+                        action={child}
+                        isExpanded={Boolean(expandedIds[child.id])}
+                        previousActions={[
+                          ...previousActions,
+                          action,
+                          ...action.eachActions.slice(0, cIdx),
+                        ]}
+                        bases={bases}
+                        notes={notes}
+                        canvases={canvases}
+                        folders={folders}
+                        templates={templates}
+                        members={members}
+                        locale={locale}
+                        expandedIds={expandedIds}
+                        insertTarget={insertTarget}
+                        onSetInsertTarget={onSetInsertTarget}
+                        onToggleExpandId={onToggleExpandId}
+                        onToggleExpand={() => onToggleExpandId(child.id)}
+                        onChange={(patch) => {
+                          const next = action.eachActions.map((a, i) =>
+                            i === cIdx ? ({ ...a, ...patch } as ButtonAction) : a
+                          );
+                          onChange({
+                            eachActions: next,
+                          } as Partial<
+                            | FindFoldersContainingAction
+                            | FindCanvasesContainingAction
+                            | FindBasesContainingAction
+                          >);
+                        }}
+                        onMove={(delta) => {
+                          const target = cIdx + delta;
+                          if (target < 0 || target >= action.eachActions.length)
+                            return;
+                          const next = [...action.eachActions];
+                          const [item] = next.splice(cIdx, 1);
+                          next.splice(target, 0, item);
+                          onChange({
+                            eachActions: next,
+                          } as Partial<
+                            | FindFoldersContainingAction
+                            | FindCanvasesContainingAction
+                            | FindBasesContainingAction
+                          >);
+                        }}
+                        onDuplicate={() => {
+                          const copy = {
+                            ...child,
+                            id: createActionId('act'),
+                          } as ButtonAction;
+                          const next = [...action.eachActions];
+                          next.splice(cIdx + 1, 0, copy);
+                          onChange({
+                            eachActions: next,
+                          } as Partial<
+                            | FindFoldersContainingAction
+                            | FindCanvasesContainingAction
+                            | FindBasesContainingAction
+                          >);
+                        }}
+                        onRemove={() => {
+                          const next = action.eachActions.filter(
+                            (_, i) => i !== cIdx
+                          );
+                          onChange({
+                            eachActions: next,
+                          } as Partial<
+                            | FindFoldersContainingAction
+                            | FindCanvasesContainingAction
+                            | FindBasesContainingAction
+                          >);
                         }}
                       />
                     ))}
