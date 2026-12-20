@@ -287,6 +287,13 @@ function createBrowserFallbackAPI(): KalemAPI {
           const parts = filePath.split('/');
           const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
           const name = parts[parts.length - 1].replace(/\.canvas$/i, '');
+          const searchText = Array.isArray(parsed.nodes)
+            ? parsed.nodes
+                .map((n) => [n.text, n.label, n.file, n.url].filter(Boolean).join(' '))
+                .filter(Boolean)
+                .join(' ')
+                .slice(0, 8000)
+            : undefined;
           canvases.push({
             id: filePath,
             path: filePath,
@@ -295,6 +302,7 @@ function createBrowserFallbackAPI(): KalemAPI {
             nodeCount: Array.isArray(parsed.nodes) ? parsed.nodes.length : 0,
             edgeCount: Array.isArray(parsed.edges) ? parsed.edges.length : 0,
             updatedAt: entry.updatedAt,
+            ...(searchText ? { searchText } : {}),
           });
         } catch {
           // ignore

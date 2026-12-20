@@ -650,6 +650,7 @@ export interface CanvasSummary {
   nodeCount: number;
   edgeCount: number;
   updatedAt: number;
+  searchText?: string;
 }
 
 export interface CanvasDocument extends CanvasSummary {

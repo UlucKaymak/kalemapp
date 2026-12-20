@@ -6630,6 +6630,7 @@ export const App: React.FC = () => {
             resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
             tree={vault.tree}
             notes={vault.notes}
+            canvases={vault.canvases}
             databases={vault.databases}
             membersBase={effectiveMembersBase}
             allTags={vault.allTags}

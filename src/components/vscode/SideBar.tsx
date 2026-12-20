@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
+  CanvasSummary,
   DatabaseConfig,
   MemberProfile,
   MentionEntry,
@@ -88,6 +89,7 @@ interface SideBarProps {
   resolveAssetUrl?: (rel: string) => string;
   tree: VaultTreeNode[];
   notes: NoteSummary[];
+  canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
   membersBase?: BaseConfig;
   allTags: TagCount[];
@@ -175,6 +177,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   resolveAssetUrl,
   tree,
   notes,
+  canvases = [],
   databases,
   membersBase,
   allTags,
@@ -613,8 +616,73 @@ export const SideBar: React.FC<SideBarProps> = ({
   const searchResults = useMemo(() => {
     const q = searchQuery.trim();
     if (!q) return [];
-    return queryNoteSearchIndex(noteSearchIndex, notes, q);
-  }, [noteSearchIndex, notes, searchQuery]);
+    const qLower = q.toLowerCase();
+
+    type SearchResultItem =
+      | { kind: 'note'; id: string; title: string; path: string; icon?: string; excerpt?: string; note: NoteSummary }
+      | { kind: 'base'; id: string; title: string; path: string; icon?: string; excerpt?: string }
+      | { kind: 'canvas'; id: string; title: string; path: string; excerpt?: string };
+
+    const items: SearchResultItem[] = [];
+
+    for (const db of databases) {
+      const propText = (db.properties || [])
+        .map((p) => [p.label, p.key, ...(p.options || []).map((o) => o.value)].join(' '))
+        .join(' ');
+      const viewText = (db.views || []).map((v) => v.name).join(' ');
+      const haystack = [db.name, db.filePath || db.id, db.description || '', db.sourceFolder || '', propText, viewText]
+        .join('\n')
+        .toLowerCase();
+      if (haystack.includes(qLower)) {
+        items.push({
+          kind: 'base',
+          id: db.id,
+          title: db.name,
+          path: db.filePath || db.id,
+          icon: db.icon,
+          excerpt: db.description || undefined,
+        });
+      }
+    }
+
+    for (const c of canvases) {
+      const haystack = [c.name, c.path, c.folder, c.searchText || '']
+        .join('\n')
+        .toLowerCase();
+      if (haystack.includes(qLower)) {
+        let matchExcerpt: string | undefined;
+        if (c.searchText) {
+          const idx = c.searchText.toLowerCase().indexOf(qLower);
+          if (idx >= 0) {
+            const start = Math.max(0, idx - 30);
+            const end = Math.min(c.searchText.length, idx + q.length + 70);
+            matchExcerpt = (start > 0 ? '…' : '') + c.searchText.slice(start, end).trim() + (end < c.searchText.length ? '…' : '');
+          }
+        }
+        items.push({
+          kind: 'canvas',
+          id: c.id,
+          title: c.name,
+          path: c.path,
+          excerpt: matchExcerpt,
+        });
+      }
+    }
+
+    for (const n of queryNoteSearchIndex(noteSearchIndex, notes, q)) {
+      items.push({
+        kind: 'note',
+        id: n.id,
+        title: stripInlineLinksToPlainText(n.title),
+        path: n.path,
+        icon: n.icon,
+        excerpt: n.excerpt || undefined,
+        note: n,
+      });
+    }
+
+    return items;
+  }, [noteSearchIndex, notes, databases, canvases, searchQuery]);
 
   const activeMember = useMemo(
     () => members.find((m) => m.handle === currentUserHandle) || null,
@@ -2119,7 +2187,11 @@ export const SideBar: React.FC<SideBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isEn ? 'Search all notes...' : 'Tüm notlarda ara...'}
+              placeholder={
+                isEn
+                  ? 'Search notes, bases & canvases...'
+                  : 'Notlar, Base ve Canvaslarda ara...'
+              }
               className="w-full pl-8 pr-7 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
             />
             {searchQuery && (
@@ -2144,30 +2216,55 @@ export const SideBar: React.FC<SideBarProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-1">
-            {searchResults.map((n) => (
+            {searchResults.map((item) => (
               <button
-                key={n.id}
+                key={`${item.kind}:${item.id}`}
                 type="button"
-                onClick={(e) => onSelectNote(n.id, e)}
+                onClick={(e) => {
+                  if (item.kind === 'base') {
+                    onSelectDatabase(item.id);
+                  } else if (item.kind === 'canvas') {
+                    onSelectCanvas?.(item.id);
+                  } else {
+                    onSelectNote(item.id, e);
+                  }
+                }}
                 className="w-full text-left p-2 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer border border-transparent hover:border-[var(--vsc-border)]"
               >
-                <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
-                  <AppIcon
-                    icon={n.icon}
-                    fallback={getNoteFallbackIcon(n)}
-                    size={13}
-                    className="text-[var(--text-muted)]"
-                  />
-                  <span className="truncate">
-                    {stripInlineLinksToPlainText(n.title)}
-                  </span>
+                <div className="flex items-center justify-between gap-1.5 text-xs font-medium text-[var(--text-primary)]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AppIcon
+                      icon={
+                        item.kind === 'base'
+                          ? item.icon || 'database'
+                          : item.kind === 'canvas'
+                            ? 'layers'
+                            : item.icon
+                      }
+                      fallback={
+                        item.kind === 'base'
+                          ? 'database'
+                          : item.kind === 'canvas'
+                            ? 'layers'
+                            : getNoteFallbackIcon(item.note)
+                      }
+                      size={13}
+                      className="text-[var(--text-muted)] shrink-0"
+                    />
+                    <span className="truncate">{item.title}</span>
+                  </div>
+                  {item.kind !== 'note' && (
+                    <span className="text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                      {item.kind === 'base' ? 'Base' : 'Canvas'}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
-                  {n.path}
+                  {item.path}
                 </div>
-                {n.excerpt && (
+                {item.excerpt && (
                   <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 mt-1 leading-snug">
-                    {n.excerpt}
+                    {item.excerpt}
                   </p>
                 )}
               </button>

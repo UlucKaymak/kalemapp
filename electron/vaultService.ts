@@ -441,8 +441,15 @@ export async function scanVault(
         try {
           const doc = await readCanvas(vaultPath, relPosix);
           if (doc) {
-            const { data: _d, ...summary } = doc;
-            canvases.push(summary);
+            const { data, ...summary } = doc;
+            const searchText = Array.isArray(data?.nodes)
+              ? data.nodes
+                  .map((n) => [n.text, n.label, n.file, n.url].filter(Boolean).join(' '))
+                  .filter(Boolean)
+                  .join(' ')
+                  .slice(0, 8000)
+              : undefined;
+            canvases.push(searchText ? { ...summary, searchText } : summary);
             nodes.push({
               id: summary.id,
               name: summary.name,
