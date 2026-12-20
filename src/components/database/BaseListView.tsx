@@ -51,6 +51,7 @@ interface BaseListViewProps {
   readOnly?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
+  onOpenRecordSidePeek?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   editingRecordId?: string | null;
   onEditingRecordChange?: (noteId: string | null) => void;
@@ -78,6 +79,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   readOnly = false,
   onOpenRecord,
   onOpenRecordFull,
+  onOpenRecordSidePeek,
   onRenameRecord,
   editingRecordId,
   onEditingRecordChange,
@@ -380,13 +382,21 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                     }
                   }}
                   title={
-                    !readOnly && onRenameRecord
+                    rec.isUnresolved
                       ? isEn
-                        ? 'Click to open · Double-click to rename'
-                        : 'Açmak için tıkla · Yeniden adlandırmak için çift tıkla'
-                      : undefined
+                        ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
+                        : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                      : !readOnly && onRenameRecord
+                        ? isEn
+                          ? 'Click to open full page · ⌥+Click: side view · Double-click to rename'
+                          : 'Tam sayfa açmak için tıkla · ⌥+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla'
+                        : undefined
                   }
-                  className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors"
+                  className={`text-[13px] font-medium truncate border-b leading-snug transition-colors ${
+                    rec.isUnresolved
+                      ? 'text-[var(--text-secondary)] border-dashed border-[var(--text-muted)]/60'
+                      : 'text-[var(--text-primary)] border-transparent group-hover/row:border-[var(--vsc-border-strong)]'
+                  }`}
                 >
                   <InlineLinkedText text={rec.title} iconSize={12} />
                 </span>
@@ -681,7 +691,11 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
           isMembersBase={base.systemKind === 'members'}
           readOnly={readOnly}
           onClose={() => setRecordMenuTarget(null)}
-          onOpenSidePeek={(id) => onOpenRecord(id)}
+          onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
           onOpenFullPage={(id) =>
             onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
           }
@@ -724,7 +738,11 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         isMembersBase={base.systemKind === 'members'}
         readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }

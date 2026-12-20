@@ -304,7 +304,11 @@ export function isSyncableVaultPath(relativePath: string): boolean {
   const norm = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!norm || norm.includes('..')) return false;
   if (isPrivateVaultPath(norm)) return false;
-  if (norm === '.kalem/members.json' || norm === '.kalem/members.base') {
+  if (
+    norm === '.kalem/members.json' ||
+    norm === '.kalem/members.base' ||
+    norm === '.kalem/base-records.json'
+  ) {
     return true;
   }
   if (/^\.kalem\/ink\/[^/]+\.json$/i.test(norm)) {

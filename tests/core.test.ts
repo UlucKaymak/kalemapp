@@ -25,6 +25,13 @@ import {
   getDefaultRuleForBase,
 } from '../src/lib/graphBaseEngine';
 import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
+import {
+  createUnresolvedBaseRecord,
+  deleteUnresolvedBaseRecord,
+  materializeBaseRecord,
+  scanVault,
+  updateUnresolvedBaseRecord,
+} from '../electron/vaultService';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,6 +43,10 @@ import {
   buildBaseHierarchy,
   computeMainViewFolderMoves,
   getNoteRelationRef,
+  isUnresolvedBaseRecordId,
+  pruneDeletedRecordIdsFromBase,
+  remapRecordIdInBase,
+  unresolvedRecordToNoteSummary,
   buildNewRecordFromFilters,
   canReparentRecord,
   collectSubtreeRecords,
@@ -3794,5 +3805,136 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     expect(noteMatchesBase(p1, base)).toBe(true);
     expect(noteMatchesBase(p2, base)).toBe(true);
     expect(noteMatchesBase(extraInVoidle, base)).toBe(false);
+  });
+
+  it('prunes deleted record IDs and remaps materialized IDs in Base views', () => {
+    const base: BaseConfig = {
+      id: 'Tasks.base',
+      filePath: 'Tasks.base',
+      sourceFolder: 'Tasks',
+      name: 'Tasks',
+      icon: 'list',
+      properties: [],
+      views: [
+        {
+          id: 'v-board',
+          name: 'Board',
+          type: 'board',
+          filters: [],
+          sorts: [],
+          hiddenProperties: [],
+          calculations: {},
+          boardCardOrder: {
+            Done: ['Tasks/Deleted.md', 'Tasks/Kept.md'],
+            Todo: ['unresolved:base:123', 'Tasks/AlsoDeleted.md'],
+          },
+          tableRowOrder: ['Tasks/Deleted.md', 'unresolved:base:123', 'Tasks/Kept.md'],
+        },
+      ],
+    };
+
+    const validIds = new Set(['Tasks/Kept.md', 'unresolved:base:123']);
+    const pruned = pruneDeletedRecordIdsFromBase(base, validIds);
+    expect(pruned.changed).toBe(true);
+    expect(pruned.base.views[0].boardCardOrder).toEqual({
+      Done: ['Tasks/Kept.md'],
+      Todo: ['unresolved:base:123'],
+    });
+    expect(pruned.base.views[0].tableRowOrder).toEqual([
+      'unresolved:base:123',
+      'Tasks/Kept.md',
+    ]);
+
+    const remapped = remapRecordIdInBase(
+      pruned.base,
+      'unresolved:base:123',
+      'Tasks/New Task.md'
+    );
+    expect(remapped.changed).toBe(true);
+    expect(remapped.base.views[0].boardCardOrder?.Todo).toEqual(['Tasks/New Task.md']);
+    expect(remapped.base.views[0].tableRowOrder).toEqual([
+      'Tasks/New Task.md',
+      'Tasks/Kept.md',
+    ]);
+  });
+
+  it('creates, updates, materializes, and prunes unresolved Base records via .kalem/base-records.json', async () => {
+    const tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-unresolved-'));
+    try {
+      await fs.mkdir(path.join(tmpVault, 'Tasks'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpVault, 'Tasks.base'),
+        [
+          'name: Tasks',
+          'sourceFolder: Tasks',
+          'views:',
+          '  - id: v-board',
+          '    name: Board',
+          '    type: board',
+          '    boardCardOrder:',
+          '      Done:',
+          '        - Tasks/GhostDeleted.md',
+        ].join('\n'),
+        'utf8'
+      );
+
+      // 1. Create unresolved record -> stored in .kalem/base-records.json, no .md on disk
+      const created = await createUnresolvedBaseRecord(tmpVault, {
+        folder: 'Tasks',
+        title: 'Draft Spec',
+        frontmatter: { status: 'Not started', priority: 'High' },
+      });
+      expect(isUnresolvedBaseRecordId(created.id)).toBe(true);
+      expect(created.isUnresolved).toBe(true);
+      const mdFilesBefore = await fs.readdir(path.join(tmpVault, 'Tasks'));
+      expect(mdFilesBefore).toEqual([]);
+
+      // 2. Update unresolved record -> updates JSON, still no .md on disk
+      const updated = await updateUnresolvedBaseRecord(tmpVault, created.id, {
+        title: 'Final Spec',
+        frontmatter: { status: 'In progress', priority: 'High' },
+      });
+      expect(updated?.title).toBe('Final Spec');
+      expect(updated?.frontmatter.status).toBe('In progress');
+
+      // 3. scanVault reads unresolved record into notes AND prunes GhostDeleted.md from Tasks.base
+      const idx1 = await scanVault(tmpVault, 'en');
+      const found = idx1.notes.find((n) => n.id === created.id);
+      expect(found?.isUnresolved).toBe(true);
+      expect(found?.title).toBe('Final Spec');
+      const tasksBase = idx1.databases.find((b) => b.id === 'Tasks.base');
+      expect(tasksBase?.views[0].boardCardOrder).toBeUndefined();
+
+      // 4. Materialize on open -> creates Tasks/Final Spec.md and removes from JSON
+      const doc = await materializeBaseRecord(tmpVault, created.id);
+      expect(doc).not.toBeNull();
+      expect(doc?.id).toBe('Tasks/Final Spec.md');
+      expect(doc?.frontmatter.status).toBe('In progress');
+      const mdFilesAfter = await fs.readdir(path.join(tmpVault, 'Tasks'));
+      expect(mdFilesAfter).toContain('Final Spec.md');
+
+      const idx2 = await scanVault(tmpVault, 'en');
+      expect(idx2.notes.some((n) => n.id === created.id)).toBe(false);
+      expect(idx2.notes.some((n) => n.id === 'Tasks/Final Spec.md' && !n.isUnresolved)).toBe(true);
+
+      // 5. Delete unresolved record
+      const tempRec = await createUnresolvedBaseRecord(tmpVault, {
+        folder: 'Tasks',
+        title: 'Temp',
+      });
+      expect(await deleteUnresolvedBaseRecord(tmpVault, tempRec.id)).toBe(true);
+      const summary = unresolvedRecordToNoteSummary({
+        id: tempRec.id,
+        folder: 'Tasks',
+        name: 'Temp',
+        title: 'Temp',
+        frontmatter: { title: 'Temp' },
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      expect(summary.isUnresolved).toBe(true);
+    } finally {
+      await fs.rm(tmpVault, { recursive: true, force: true });
+    }
   });
 });

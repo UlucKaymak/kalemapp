@@ -95,6 +95,7 @@ export interface BaseCalendarViewProps {
   onEditingRecordChange?: (noteId: string | null) => void;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
+  onOpenRecordSidePeek?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   onUpdateNoteFrontmatter: (
     noteId: string,
@@ -125,6 +126,7 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   onEditingRecordChange,
   onOpenRecord,
   onOpenRecordFull,
+  onOpenRecordSidePeek,
   onRenameRecord,
   onUpdateNoteFrontmatter,
   onCreateRecord,
@@ -795,7 +797,11 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
         isMembersBase={base.systemKind === 'members'}
         readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }

@@ -250,6 +250,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
     },
     [base.systemKind, onOpenNote, workspaceOpenNote]
   );
+
+  const openRecordSidePeek = useCallback(
+    (noteId: string) => {
+      onOpenNote(noteId);
+    },
+    [onOpenNote]
+  );
+
+  const openRecord = useCallback(
+    (noteId: string, e?: React.MouseEvent) => {
+      if (e?.altKey) {
+        openRecordSidePeek(noteId);
+        return;
+      }
+      openRecordFullPage(noteId);
+    },
+    [openRecordFullPage, openRecordSidePeek]
+  );
   const [search, setSearch] = useState('');
   const [nameDraft, setNameDraft] = useState(base.name);
   const [descDraft, setDescDraft] = useState(base.description || '');
@@ -1491,8 +1509,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
               setFilterBarHidden(false);
               setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
             }}
-            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
+            onOpenRecordSidePeek={openRecordSidePeek}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
@@ -1520,8 +1539,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             canRenameRecord={canRenameRecord}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
-            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
+            onOpenRecordSidePeek={openRecordSidePeek}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
@@ -1545,8 +1565,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             canRenameRecord={canRenameRecord}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
-            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
+            onOpenRecordSidePeek={openRecordSidePeek}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
@@ -1569,8 +1590,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             readOnly={readOnly}
-            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
+            onOpenRecordSidePeek={openRecordSidePeek}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
@@ -1601,8 +1623,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             canRenameRecord={canRenameRecord}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
-            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
+            onOpenRecordSidePeek={openRecordSidePeek}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>

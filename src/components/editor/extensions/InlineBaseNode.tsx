@@ -4,7 +4,7 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -12,6 +12,7 @@ import {
   buildNewRecordFromFilters,
   getBaseSourceFolder,
   noteMatchesBase,
+  pruneDeletedRecordIdsFromView,
 } from '@shared/baseEngine';
 import type {
   BaseConfig,
@@ -139,20 +140,32 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     !workspaceReadOnly && !isMembersBase && Boolean(onRenameNote);
 
   const openRecord = (noteId: string, e?: React.MouseEvent) => {
-    const openInFullTab = Boolean(e && (e.metaKey || e.ctrlKey));
+    const openInSidePeek = Boolean(e && e.altKey);
     if (isMembersBase) {
       if (onOpenMemberPage) {
-        void onOpenMemberPage(noteId, { peek: !openInFullTab });
+        void onOpenMemberPage(noteId, { peek: openInSidePeek });
       } else {
         onOpenMembers?.(noteId);
       }
       return;
     }
-    if (openInFullTab) {
-      onOpenNote(noteId);
-    } else {
+    if (openInSidePeek) {
       onPeekNote(noteId);
+    } else {
+      onOpenNote(noteId);
     }
+  };
+
+  const openRecordSidePeek = (noteId: string) => {
+    if (isMembersBase) {
+      if (onOpenMemberPage) {
+        void onOpenMemberPage(noteId, { peek: true });
+      } else {
+        onOpenMembers?.(noteId);
+      }
+      return;
+    }
+    onPeekNote(noteId);
   };
 
   const openRecordFullPage = (noteId: string) => {
@@ -199,60 +212,83 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   }, [bases, isMembersBase, membersBase, source]);
 
   // Per-instance independent views (100% isolated from the source Base & other linked views!)
-  const localViews = useMemo<BaseViewConfig[]>(() => {
-    if (!base) return [];
+  const { localViews, hasStaleOrderIds } = useMemo(() => {
+    if (!base) return { localViews: [] as BaseViewConfig[], hasStaleOrderIds: false };
+    let views: BaseViewConfig[] | null = null;
+    let fromJson = false;
     if (viewsJson.trim()) {
       try {
         const parsed = JSON.parse(viewsJson);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed as BaseViewConfig[];
+          views = parsed as BaseViewConfig[];
+          fromJson = true;
         }
       } catch {
         // fall back cleanly if JSON is malformed
       }
     }
-    // Legacy block without explicit `views:` line -> start with ONLY the requested view (cloned)
-    // so changes in the source Base's other views never leak here.
-    const matched =
-      base.views.find((v) => v.id === viewId || v.type === viewId) || base.views[0];
-    if (matched) {
-      return [
-        {
-          ...matched,
-          filters: matched.filters.map((f) => ({
-            ...f,
-            ...(f.values ? { values: [...f.values] } : {}),
-          })),
-          ...(matched.advancedFilters
-            ? {
-                advancedFilters: {
-                  combinator: matched.advancedFilters.combinator,
-                  rules: matched.advancedFilters.rules.map((f) => ({
-                    ...f,
-                    ...(f.values ? { values: [...f.values] } : {}),
-                  })),
-                },
-              }
-            : {}),
-          sorts: matched.sorts.map((s) => ({ ...s })),
-          hiddenProperties: [...matched.hiddenProperties],
-          ...(matched.columnOrder ? { columnOrder: [...matched.columnOrder] } : {}),
-          calculations: { ...(matched.calculations || {}) },
-        },
-      ];
+    if (!views) {
+      // Legacy block without explicit `views:` line -> start with ONLY the requested view (cloned)
+      // so changes in the source Base's other views never leak here.
+      const matched =
+        base.views.find((v) => v.id === viewId || v.type === viewId) || base.views[0];
+      if (matched) {
+        views = [
+          {
+            ...matched,
+            filters: matched.filters.map((f) => ({
+              ...f,
+              ...(f.values ? { values: [...f.values] } : {}),
+            })),
+            ...(matched.advancedFilters
+              ? {
+                  advancedFilters: {
+                    combinator: matched.advancedFilters.combinator,
+                    rules: matched.advancedFilters.rules.map((f) => ({
+                      ...f,
+                      ...(f.values ? { values: [...f.values] } : {}),
+                    })),
+                  },
+                }
+              : {}),
+            sorts: matched.sorts.map((s) => ({ ...s })),
+            hiddenProperties: [...matched.hiddenProperties],
+            ...(matched.columnOrder ? { columnOrder: [...matched.columnOrder] } : {}),
+            calculations: { ...(matched.calculations || {}) },
+          },
+        ];
+      } else {
+        views = [
+          {
+            id: viewId || 'linked-table',
+            name: isEn ? 'Table' : 'Tablo',
+            type: 'table',
+            filters: [],
+            sorts: [],
+            hiddenProperties: [],
+            calculations: {},
+          },
+        ];
+      }
     }
-    return [
-      {
-        id: viewId || 'linked-table',
-        name: isEn ? 'Table' : 'Tablo',
-        type: 'table',
-        filters: [],
-        sorts: [],
-        hiddenProperties: [],
-        calculations: {},
-      },
-    ];
-  }, [base, viewsJson, viewId, isEn]);
+
+    if (isMembersBase || notes.length === 0) {
+      return { localViews: views, hasStaleOrderIds: false };
+    }
+    const validIds = new Set(notes.map((n) => n.id));
+    let anyChanged = false;
+    const cleaned = views.map((v) => {
+      const res = pruneDeletedRecordIdsFromView(v, validIds);
+      if (res.changed) anyChanged = true;
+      return res.view;
+    });
+    return { localViews: cleaned, hasStaleOrderIds: fromJson && anyChanged };
+  }, [base, viewsJson, viewId, isEn, isMembersBase, notes]);
+
+  useEffect(() => {
+    if (!hasStaleOrderIds || workspaceReadOnly || localViews.length === 0) return;
+    updateAttributes({ views: JSON.stringify(localViews) });
+  }, [hasStaleOrderIds, workspaceReadOnly, localViews, updateAttributes]);
 
   const activeView = useMemo(() => {
     if (localViews.length === 0) return null;
@@ -860,6 +896,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onEditingRecordChange={setEditingRecordId}
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}
+              onOpenRecordSidePeek={openRecordSidePeek}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
@@ -881,6 +918,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               readOnly={workspaceReadOnly}
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}
+              onOpenRecordSidePeek={openRecordSidePeek}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               editingRecordId={editingRecordId}
               onEditingRecordChange={setEditingRecordId}
@@ -907,6 +945,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onEditingRecordChange={setEditingRecordId}
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}
+              onOpenRecordSidePeek={openRecordSidePeek}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
@@ -934,6 +973,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onEditingRecordChange={setEditingRecordId}
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}
+              onOpenRecordSidePeek={openRecordSidePeek}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
@@ -959,6 +999,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               inline
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}
+              onOpenRecordSidePeek={openRecordSidePeek}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               editingRecordId={editingRecordId}
               onEditingRecordChange={setEditingRecordId}

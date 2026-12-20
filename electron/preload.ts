@@ -35,6 +35,14 @@ const api: KalemAPI = {
   moveNote: (noteId, targetFolder) =>
     ipcRenderer.invoke('note:move', noteId, targetFolder),
   deleteNote: (noteId) => ipcRenderer.invoke('note:delete', noteId),
+  createUnresolvedBaseRecord: (payload) =>
+    ipcRenderer.invoke('base-record:create-unresolved', payload),
+  updateUnresolvedBaseRecord: (recordId, patch) =>
+    ipcRenderer.invoke('base-record:update-unresolved', recordId, patch),
+  deleteUnresolvedBaseRecord: (recordId) =>
+    ipcRenderer.invoke('base-record:delete-unresolved', recordId),
+  materializeBaseRecord: (recordId) =>
+    ipcRenderer.invoke('base-record:materialize', recordId),
   createFolder: (parentFolder, name) =>
     ipcRenderer.invoke('folder:create', parentFolder, name),
   renameFolder: (folderPath, newName) =>

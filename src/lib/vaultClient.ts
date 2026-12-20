@@ -27,6 +27,7 @@ import type {
   TeamConfig,
   UpdateChannel,
   UpdateCheckResult,
+  UnresolvedBaseRecord,
   VaultIndex,
   VaultKind,
   VaultTaskEntry,
@@ -52,9 +53,14 @@ import {
 } from '@shared/frontmatter';
 import {
   isBaseFilePath,
+  isUnresolvedBaseRecordId,
   normalizeBaseConfig,
   parseBaseFileContent,
+  pruneDeletedRecordIdsFromBase,
+  remapRecordIdInBase,
   serializeBaseFileContent,
+  UNRESOLVED_BASE_RECORD_PREFIX,
+  unresolvedRecordToNoteSummary,
 } from '@shared/baseEngine';
 import {
   createDefaultMembersBaseConfig,
@@ -306,6 +312,49 @@ function createBrowserFallbackAPI(): KalemAPI {
     }
     for (const cfg of baseByFolder.values()) {
       bases.push(cfg);
+    }
+
+    // Load unresolved Base records from .kalem/base-records.json
+    let unresolvedRecords: UnresolvedBaseRecord[] = [];
+    const baseRecordsEntry = store.files['.kalem/base-records.json'];
+    if (baseRecordsEntry) {
+      try {
+        const parsed = JSON.parse(baseRecordsEntry.raw) as { records?: unknown[] } | unknown[];
+        const list = Array.isArray(parsed)
+          ? parsed
+          : parsed && Array.isArray(parsed.records)
+            ? parsed.records
+            : [];
+        unresolvedRecords = list.filter(
+          (r): r is UnresolvedBaseRecord =>
+            Boolean(r && typeof r === 'object' && typeof (r as UnresolvedBaseRecord).id === 'string')
+        );
+      } catch {
+        unresolvedRecords = [];
+      }
+    }
+    const realNoteIds = new Set(notes.map((n) => n.id));
+    for (const rec of unresolvedRecords) {
+      notes.push(unresolvedRecordToNoteSummary(rec));
+    }
+    const validRecordIds = new Set<string>([
+      ...realNoteIds,
+      ...unresolvedRecords.map((r) => r.id),
+    ]);
+    for (let i = 0; i < bases.length; i++) {
+      if (bases[i].systemKind === 'members') continue;
+      const { base: pruned, changed } = pruneDeletedRecordIdsFromBase(bases[i], validRecordIds);
+      if (changed) {
+        bases[i] = pruned;
+        if (bases[i].filePath && store.files[bases[i].filePath!]) {
+          store.files[bases[i].filePath!] = {
+            raw: serializeBaseFileContent(pruned),
+            updatedAt: Date.now(),
+            createdAt: store.files[bases[i].filePath!]?.createdAt || Date.now(),
+          };
+          saveMemoryStore(store);
+        }
+      }
     }
 
     const folderMap = new Map<string, VaultTreeNode>();
@@ -865,11 +914,196 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     deleteNote: async (noteId) => {
       const store = loadMemoryStore();
+      if (isUnresolvedBaseRecordId(noteId)) {
+        const entry = store.files['.kalem/base-records.json'];
+        if (!entry) return false;
+        try {
+          const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+          const list = Array.isArray(parsed.records) ? parsed.records : [];
+          const next = list.filter((r) => r.id !== noteId);
+          if (next.length === list.length) return false;
+          store.files['.kalem/base-records.json'] = {
+            raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: next }, null, 2),
+            updatedAt: Date.now(),
+            createdAt: entry.createdAt || Date.now(),
+          };
+          saveMemoryStore(store);
+          notify();
+          return true;
+        } catch {
+          return false;
+        }
+      }
       if (!store.files[noteId]) return false;
       delete store.files[noteId];
       saveMemoryStore(store);
       notify();
       return true;
+    },
+    createUnresolvedBaseRecord: async (payload) => {
+      const store = loadMemoryStore();
+      let list: UnresolvedBaseRecord[] = [];
+      const entry = store.files['.kalem/base-records.json'];
+      if (entry) {
+        try {
+          const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+          if (Array.isArray(parsed.records)) list = parsed.records;
+        } catch {
+          list = [];
+        }
+      }
+      const now = Date.now();
+      const cleanTitle = (payload.title || 'New Page').trim() || 'New Page';
+      const fm: NoteFrontmatter = { ...(payload.frontmatter || {}), title: cleanTitle };
+      const rec: UnresolvedBaseRecord = {
+        id: `${UNRESOLVED_BASE_RECORD_PREFIX}${crypto.randomUUID()}`,
+        ...(payload.baseId ? { baseId: payload.baseId } : {}),
+        folder: (payload.folder || '').replace(/^\/+|\/+$/g, ''),
+        name: cleanTitle,
+        title: cleanTitle,
+        ...(payload.icon ? { icon: payload.icon } : {}),
+        ...(payload.cover ? { cover: payload.cover } : {}),
+        frontmatter: fm,
+        createdAt: now,
+        updatedAt: now,
+      };
+      list.push(rec);
+      store.files['.kalem/base-records.json'] = {
+        raw: JSON.stringify({ version: 1, updatedAt: now, records: list }, null, 2),
+        updatedAt: now,
+        createdAt: entry?.createdAt || now,
+      };
+      saveMemoryStore(store);
+      notify();
+      return unresolvedRecordToNoteSummary(rec);
+    },
+    updateUnresolvedBaseRecord: async (recordId, patch) => {
+      const store = loadMemoryStore();
+      const entry = store.files['.kalem/base-records.json'];
+      if (!entry) return null;
+      let list: UnresolvedBaseRecord[] = [];
+      try {
+        const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+        if (Array.isArray(parsed.records)) list = parsed.records;
+      } catch {
+        return null;
+      }
+      const idx = list.findIndex((r) => r.id === recordId);
+      if (idx === -1) return null;
+      const prev = list[idx];
+      const nextFm: NoteFrontmatter = patch.frontmatter
+        ? patch.mergeFrontmatter
+          ? { ...prev.frontmatter, ...patch.frontmatter }
+          : { ...patch.frontmatter }
+        : { ...prev.frontmatter };
+      for (const [k, v] of Object.entries(nextFm)) {
+        if (v === null || v === undefined) delete nextFm[k];
+      }
+      const nextTitle =
+        (patch.title !== undefined ? patch.title.trim() : undefined) ||
+        (typeof nextFm.title === 'string' ? nextFm.title.trim() : '') ||
+        prev.title ||
+        'New Page';
+      nextFm.title = nextTitle;
+      const updated: UnresolvedBaseRecord = {
+        ...prev,
+        folder: patch.folder !== undefined ? patch.folder.replace(/^\/+|\/+$/g, '') : prev.folder,
+        name: nextTitle,
+        title: nextTitle,
+        icon: patch.icon !== undefined ? patch.icon || undefined : prev.icon,
+        cover: patch.cover !== undefined ? patch.cover || undefined : prev.cover,
+        frontmatter: nextFm,
+        updatedAt: Date.now(),
+      };
+      list[idx] = updated;
+      store.files['.kalem/base-records.json'] = {
+        raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: list }, null, 2),
+        updatedAt: Date.now(),
+        createdAt: entry.createdAt || Date.now(),
+      };
+      saveMemoryStore(store);
+      notify();
+      return unresolvedRecordToNoteSummary(updated);
+    },
+    deleteUnresolvedBaseRecord: async (recordId) => {
+      const store = loadMemoryStore();
+      const entry = store.files['.kalem/base-records.json'];
+      if (!entry) return false;
+      try {
+        const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+        const list = Array.isArray(parsed.records) ? parsed.records : [];
+        const next = list.filter((r) => r.id !== recordId);
+        if (next.length === list.length) return false;
+        store.files['.kalem/base-records.json'] = {
+          raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: next }, null, 2),
+          updatedAt: Date.now(),
+          createdAt: entry.createdAt || Date.now(),
+        };
+        saveMemoryStore(store);
+        notify();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    materializeBaseRecord: async (recordId) => {
+      const store = loadMemoryStore();
+      const entry = store.files['.kalem/base-records.json'];
+      if (!entry) return null;
+      let list: UnresolvedBaseRecord[] = [];
+      try {
+        const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+        if (Array.isArray(parsed.records)) list = parsed.records;
+      } catch {
+        return null;
+      }
+      const idx = list.findIndex((r) => r.id === recordId);
+      if (idx === -1) return null;
+      const rec = list[idx];
+      const cleanTitle = rec.title || rec.name || 'New Page';
+      const fm: NoteFrontmatter = {
+        ...(rec.frontmatter || {}),
+        title: cleanTitle,
+        ...(rec.icon ? { icon: rec.icon } : {}),
+        ...(rec.cover ? { cover: rec.cover } : {}),
+      };
+      const cleanFolder = (rec.folder || '').replace(/^\/+|\/+$/g, '');
+      const safe = sanitizeName(cleanTitle);
+      let filePath = cleanFolder ? `${cleanFolder}/${safe}.md` : `${safe}.md`;
+      let counter = 2;
+      while (store.files[filePath]) {
+        filePath = cleanFolder ? `${cleanFolder}/${safe} ${counter}.md` : `${safe} ${counter}.md`;
+        counter += 1;
+      }
+      const raw = serializeFrontmatter(fm, '');
+      const now = Date.now();
+      store.files[filePath] = { raw, updatedAt: now, createdAt: now };
+      list.splice(idx, 1);
+      store.files['.kalem/base-records.json'] = {
+        raw: JSON.stringify({ version: 1, updatedAt: now, records: list }, null, 2),
+        updatedAt: now,
+        createdAt: entry.createdAt || now,
+      };
+      for (const [fPath, fEntry] of Object.entries(store.files)) {
+        if (!fPath.toLowerCase().endsWith('.base')) continue;
+        try {
+          const parsed = parseBaseFileContent(fEntry.raw);
+          const norm = normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath });
+          const { base: remapped, changed } = remapRecordIdInBase(norm, recordId, filePath);
+          if (changed) {
+            store.files[fPath] = {
+              raw: serializeBaseFileContent(remapped),
+              updatedAt: now,
+              createdAt: fEntry.createdAt || now,
+            };
+          }
+        } catch {
+          // ignore
+        }
+      }
+      saveMemoryStore(store);
+      notify();
+      return parseDoc(filePath, store.files[filePath]);
     },
     createFolder: async (parentFolder, name) => {
       const store = loadMemoryStore();

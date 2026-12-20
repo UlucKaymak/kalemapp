@@ -129,6 +129,7 @@ interface BaseTableViewProps {
   readOnly?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
+  onOpenRecordSidePeek?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   editingRecordId?: string | null;
   onEditingRecordChange?: (noteId: string | null) => void;
@@ -159,6 +160,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   readOnly = false,
   onOpenRecord,
   onOpenRecordFull,
+  onOpenRecordSidePeek,
   onRenameRecord,
   editingRecordId,
   onEditingRecordChange,
@@ -1270,13 +1272,19 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           }}
                           className="flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none cursor-pointer"
                           title={
-                            !readOnly && onRenameRecord
+                            rec.isUnresolved
                               ? `${stripInlineLinksToPlainText(rec.title)} (${
                                   isEn
-                                    ? 'Click to open · Double-click to rename · ⌘+Click: full tab'
-                                    : 'Açmak için tıkla · Yeniden adlandırmak için çift tıkla · ⌘+Tık: tam sekme'
+                                    ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
+                                    : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
                                 })`
-                              : stripInlineLinksToPlainText(rec.title)
+                              : !readOnly && onRenameRecord
+                                ? `${stripInlineLinksToPlainText(rec.title)} (${
+                                    isEn
+                                      ? 'Click to open full page · ⌥+Click: side view · Double-click to rename'
+                                      : 'Tam sayfa açmak için tıkla · ⌥+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla'
+                                  })`
+                                : stripInlineLinksToPlainText(rec.title)
                           }
                         >
                           {showPageIcon && (
@@ -1306,7 +1314,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             </span>
                           )}
                           <span
-                            className={`font-medium text-[12.5px] text-[var(--text-primary)] group-hover/row:text-[var(--accent)] transition-colors ${
+                            className={`font-medium text-[12.5px] group-hover/row:text-[var(--accent)] transition-colors ${
+                              rec.isUnresolved
+                                ? 'text-[var(--text-secondary)] border-b border-dashed border-[var(--text-muted)]/60'
+                                : 'text-[var(--text-primary)]'
+                            } ${
                               wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
                             }`}
                           >
@@ -1385,8 +1397,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
                             title={
                               isEn
-                                ? 'Open in side peek (⌥+Click / ⌘+Click: full page)'
-                                : 'Yan panelde aç (⌥+Tık / ⌘+Tık: tam sayfa)'
+                                ? 'Open full page (⌥+Click: side view)'
+                                : 'Tam sayfa aç (⌥+Tık: yan görünüm)'
                             }
                           >
                             <PanelRightOpen size={10} />
@@ -2480,7 +2492,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           isMembersBase={base.systemKind === 'members'}
           readOnly={readOnly}
           onClose={() => setRecordMenuTarget(null)}
-          onOpenSidePeek={(id) => onOpenRecord(id)}
+          onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
           onOpenFullPage={(id) =>
             onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
           }
@@ -2546,7 +2562,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         isMembersBase={base.systemKind === 'members'}
         readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }

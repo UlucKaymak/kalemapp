@@ -69,6 +69,7 @@ import {
   computeMainViewFolderMoves,
   computeTwoWayRelationSyncPatches,
   evaluateFormula,
+  isUnresolvedBaseRecordId,
   noteMatchesBase,
 } from '@shared/baseEngine';
 import { getVaultClient } from '@/lib/vaultClient';
@@ -1114,10 +1115,25 @@ export const App: React.FC = () => {
     [normalizeTabOrder]
   );
 
+  const materializeAndScanNote = useCallback(
+    async (noteId: string): Promise<NoteDocument | null> => {
+      if (!client.materializeBaseRecord) return null;
+      const doc = await client.materializeBaseRecord(noteId);
+      if (!doc) return null;
+      setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
+      const index = await client.scanVault();
+      setVault(index);
+      return doc;
+    },
+    [client]
+  );
+
   // Open a Note in a VS Code Tab
   const openNote = useCallback(
     async (noteId: string, group?: 'primary' | 'split') => {
-      const doc = await client.readNote(noteId);
+      const doc = isUnresolvedBaseRecordId(noteId)
+        ? await materializeAndScanNote(noteId)
+        : await client.readNote(noteId);
       if (!doc) return;
       setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
       openTabInGroup(
@@ -1125,23 +1141,24 @@ export const App: React.FC = () => {
         group
       );
     },
-    [client, openTabInGroup]
+    [client, materializeAndScanNote, openTabInGroup]
   );
 
   // Open a Note in Kalem Side Peek (right drawer, without leaving current page/Base).
-  // Cmd/Ctrl/Alt+Click opens the page in a full tab instead (matching Notion's modifier behavior).
   const openPeekNote = useCallback(
     async (noteId: string, e?: React.MouseEvent) => {
-      if (e?.metaKey || e?.ctrlKey || e?.altKey) {
+      if (e?.metaKey || e?.ctrlKey) {
         await openNote(noteId);
         return;
       }
-      const doc = await client.readNote(noteId);
+      const doc = isUnresolvedBaseRecordId(noteId)
+        ? await materializeAndScanNote(noteId)
+        : await client.readNote(noteId);
       if (!doc) return;
       setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
       setPeekNoteId(doc.id);
     },
-    [client, openNote]
+    [client, materializeAndScanNote, openNote]
   );
 
   // Open a Canvas (.canvas) in a VS Code Tab
@@ -2456,6 +2473,15 @@ export const App: React.FC = () => {
 
   const handleRenameNote = useCallback(
     async (noteId: string, newTitle: string) => {
+      if (isUnresolvedBaseRecordId(noteId) && client.updateUnresolvedBaseRecord) {
+        const updated = await client.updateUnresolvedBaseRecord(noteId, {
+          title: newTitle,
+        });
+        if (!updated) return;
+        const index = await client.scanVault();
+        setVault(index);
+        return;
+      }
       const prevSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
       const prevTitle = prevSummary?.title || loadedNotesRef.current[noteId]?.title || noteId;
       const renamed = await client.renameNote(noteId, newTitle);
@@ -2592,6 +2618,24 @@ export const App: React.FC = () => {
   const handleDuplicateNote = useCallback(
     async (noteId: string, options?: { openTab?: boolean }) => {
       if (!canEditContentRef.current) return;
+      if (isUnresolvedBaseRecordId(noteId) && client.createUnresolvedBaseRecord) {
+        const existingSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+        if (!existingSummary) return;
+        const copySuffix = locale === 'en' ? '(Copy)' : '(Kopya)';
+        await client.createUnresolvedBaseRecord({
+          folder: existingSummary.folder,
+          title: `${existingSummary.title} ${copySuffix}`,
+          frontmatter: {
+            ...existingSummary.frontmatter,
+            title: `${existingSummary.title} ${copySuffix}`,
+          },
+          icon: existingSummary.icon,
+          cover: existingSummary.cover,
+        });
+        const index = await client.scanVault();
+        setVault(index);
+        return;
+      }
       const existing = await client.readNote(noteId);
       if (!existing) return;
       const copySuffix = locale === 'en' ? '(Copy)' : '(Kopya)';
@@ -2622,6 +2666,12 @@ export const App: React.FC = () => {
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
+      if (isUnresolvedBaseRecordId(noteId) && client.deleteUnresolvedBaseRecord) {
+        await client.deleteUnresolvedBaseRecord(noteId);
+        const index = await client.scanVault();
+        setVault(index);
+        return;
+      }
       suppressStaleNoteSave(noteId);
       const deletingDoc = !isReplayingWorkspaceHistoryRef.current
         ? await client.readNote(noteId)
@@ -3211,10 +3261,17 @@ export const App: React.FC = () => {
             finalNote.id
           );
           for (const mv of moves) {
-            const moved = await client.moveNote(mv.noteId, mv.targetFolder);
-            if (moved) {
-              finalNote = moved;
+            if (isUnresolvedBaseRecordId(mv.noteId) && client.updateUnresolvedBaseRecord) {
+              await client.updateUnresolvedBaseRecord(mv.noteId, {
+                folder: mv.targetFolder,
+              });
               movedAny = true;
+            } else {
+              const moved = await client.moveNote(mv.noteId, mv.targetFolder);
+              if (moved) {
+                finalNote = moved;
+                movedAny = true;
+              }
             }
           }
         }
@@ -3230,6 +3287,27 @@ export const App: React.FC = () => {
   const handleUpdateRecordFrontmatter = useCallback(
     async (noteId: string, patch: Partial<NoteFrontmatter>) => {
       if (!canEditContentRef.current) return;
+      if (isUnresolvedBaseRecordId(noteId) && client.updateUnresolvedBaseRecord) {
+        const existingSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+        if (!existingSummary) return;
+        const mergedFm: NoteFrontmatter = { ...existingSummary.frontmatter };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null || v === undefined) {
+            delete mergedFm[k];
+          } else {
+            mergedFm[k] = v;
+          }
+        }
+        const nextFm = applyAutoAuthorOnSave(
+          mergedFm,
+          effectiveAuthorHandle,
+          autoAuthorEnabled
+        );
+        await client.updateUnresolvedBaseRecord(noteId, { frontmatter: nextFm });
+        const index = await client.scanVault();
+        setVault(index);
+        return;
+      }
       const existing = await client.readNote(noteId);
       if (!existing) return;
       const mergedFm: NoteFrontmatter = { ...existing.frontmatter };
@@ -4199,6 +4277,16 @@ export const App: React.FC = () => {
         effectiveAuthorHandle,
         autoAuthorEnabled
       );
+      if (client.createUnresolvedBaseRecord && options?.openPeek !== true) {
+        const createdSummary = await client.createUnresolvedBaseRecord({
+          folder,
+          title,
+          frontmatter: stampedFrontmatter,
+        });
+        const index = await client.scanVault();
+        setVault(index);
+        return createdSummary;
+      }
       const created = await client.createNote({
         folder,
         title,

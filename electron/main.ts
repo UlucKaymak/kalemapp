@@ -149,17 +149,20 @@ import {
   createFolder,
   createMember,
   createNote,
+  createUnresolvedBaseRecord,
   deleteCanvas,
   deleteDatabase,
   deleteFolder,
   deleteMember,
   deleteNote,
+  deleteUnresolvedBaseRecord,
   ensureBootstrapOwner,
   ensureStarterVault,
   getInkSidecarRelPath,
   importExternalPaths,
   inviteMemberByEmail,
   listMembers,
+  materializeBaseRecord,
   moveCanvas,
   moveDatabase,
   moveFolder,
@@ -182,6 +185,7 @@ import {
   syncUserProfileToVaultMembers,
   updateDatabaseConfig,
   updateMember,
+  updateUnresolvedBaseRecord,
   writeCanvas,
   deleteVaultFile,
   moveVaultFile,
@@ -2784,6 +2788,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   ipcMain.handle('note:delete', async (_event, noteId: string) => {
     suppressWatchBriefly();
+    if (noteId.startsWith('unresolved:base:')) {
+      return deleteUnresolvedBaseRecord(activeVaultPath, noteId);
+    }
     try {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, noteId);
       await shell.trashItem(absPath);
@@ -2799,6 +2806,63 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       return ok;
     }
   });
+
+  ipcMain.handle(
+    'base-record:create-unresolved',
+    async (
+      _event,
+      payload: {
+        folder: string;
+        title: string;
+        frontmatter?: import('../shared/types').NoteFrontmatter;
+        baseId?: string;
+        icon?: string;
+        cover?: string;
+      }
+    ) => {
+      suppressWatchBriefly();
+      return createUnresolvedBaseRecord(activeVaultPath, payload);
+    }
+  );
+
+  ipcMain.handle(
+    'base-record:update-unresolved',
+    async (
+      _event,
+      recordId: string,
+      patch: {
+        title?: string;
+        folder?: string;
+        icon?: string;
+        cover?: string;
+        frontmatter?: import('../shared/types').NoteFrontmatter;
+        mergeFrontmatter?: boolean;
+      }
+    ) => {
+      suppressWatchBriefly();
+      return updateUnresolvedBaseRecord(activeVaultPath, recordId, patch);
+    }
+  );
+
+  ipcMain.handle(
+    'base-record:delete-unresolved',
+    async (_event, recordId: string) => {
+      suppressWatchBriefly();
+      return deleteUnresolvedBaseRecord(activeVaultPath, recordId);
+    }
+  );
+
+  ipcMain.handle(
+    'base-record:materialize',
+    async (_event, recordId: string) => {
+      suppressWatchBriefly();
+      const created = await materializeBaseRecord(activeVaultPath, recordId);
+      if (created) {
+        scheduleTeamspaceFilePush(created.id, false);
+      }
+      return created;
+    }
+  );
 
   ipcMain.handle(
     'folder:create',

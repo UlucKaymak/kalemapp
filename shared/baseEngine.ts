@@ -16,7 +16,52 @@ import type {
   NoteFrontmatter,
   NoteSummary,
   ResolvedLocale,
+  UnresolvedBaseRecord,
 } from './types';
+
+export const UNRESOLVED_BASE_RECORD_PREFIX = 'unresolved:base:';
+
+export function isUnresolvedBaseRecordId(id?: string | null): boolean {
+  return Boolean(id && id.startsWith(UNRESOLVED_BASE_RECORD_PREFIX));
+}
+
+export function unresolvedRecordToNoteSummary(rec: UnresolvedBaseRecord): NoteSummary {
+  const fm: NoteFrontmatter = { ...(rec.frontmatter || {}) };
+  const rawTags = fm.tags;
+  const tags: string[] = Array.isArray(rawTags)
+    ? rawTags.map((t) => normalizeTagToken(String(t))).filter(Boolean)
+    : typeof rawTags === 'string' && rawTags.trim()
+      ? [normalizeTagToken(rawTags)]
+      : [];
+  const title =
+    (typeof fm.title === 'string' && fm.title.trim()) ||
+    rec.title ||
+    rec.name ||
+    'New Page';
+  const icon =
+    rec.icon || (typeof fm.icon === 'string' ? fm.icon : undefined);
+  const cover =
+    rec.cover || (typeof fm.cover === 'string' ? fm.cover : undefined);
+
+  return {
+    id: rec.id,
+    path: rec.id,
+    folder: rec.folder || '',
+    name: rec.name || title,
+    title,
+    icon,
+    cover,
+    frontmatter: { ...fm, title },
+    tags,
+    outgoingLinks: [],
+    headings: [],
+    excerpt: '',
+    wordCount: 0,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    isUnresolved: true,
+  };
+}
 
 export function isBaseFilePath(idOrPath?: string | null): boolean {
   return Boolean(idOrPath && idOrPath.toLowerCase().endsWith('.base'));
@@ -3103,4 +3148,128 @@ export function computePropertyTypeConversion(
   }
 
   return { nextProp, notePatches };
+}
+
+/**
+ * Prunes deleted record IDs from a view's persisted `boardCardOrder` and `tableRowOrder`.
+ * Any ID not present in `validIds` is removed so deleted files never linger in Base configs.
+ */
+export function pruneDeletedRecordIdsFromView(
+  view: BaseViewConfig,
+  validIds: Set<string>
+): { view: BaseViewConfig; changed: boolean } {
+  let changed = false;
+  let nextView = view;
+
+  if (view.boardCardOrder && typeof view.boardCardOrder === 'object') {
+    const nextOrder: Record<string, string[]> = {};
+    for (const [groupKey, ids] of Object.entries(view.boardCardOrder)) {
+      if (!Array.isArray(ids)) {
+        changed = true;
+        continue;
+      }
+      const filtered = ids.filter((id) => validIds.has(id));
+      if (filtered.length !== ids.length) {
+        changed = true;
+      }
+      if (filtered.length > 0) {
+        nextOrder[groupKey] = filtered;
+      } else if (ids.length > 0) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      nextView = {
+        ...nextView,
+        boardCardOrder: Object.keys(nextOrder).length > 0 ? nextOrder : undefined,
+      };
+    }
+  }
+
+  if (Array.isArray(view.tableRowOrder) && view.tableRowOrder.length > 0) {
+    const filteredRows = view.tableRowOrder.filter((id) => validIds.has(id));
+    if (filteredRows.length !== view.tableRowOrder.length) {
+      changed = true;
+      nextView = {
+        ...nextView,
+        tableRowOrder: filteredRows.length > 0 ? filteredRows : undefined,
+      };
+    }
+  }
+
+  return { view: nextView, changed };
+}
+
+export function pruneDeletedRecordIdsFromBase(
+  base: BaseConfig,
+  validIds: Set<string>
+): { base: BaseConfig; changed: boolean } {
+  let changed = false;
+  const nextViews = base.views.map((v) => {
+    const res = pruneDeletedRecordIdsFromView(v, validIds);
+    if (res.changed) changed = true;
+    return res.view;
+  });
+  return changed ? { base: { ...base, views: nextViews }, changed: true } : { base, changed: false };
+}
+
+export function remapRecordIdInView(
+  view: BaseViewConfig,
+  oldId: string,
+  newId: string
+): { view: BaseViewConfig; changed: boolean } {
+  if (!oldId || !newId || oldId === newId) return { view, changed: false };
+  let changed = false;
+  let nextView = view;
+
+  if (view.boardCardOrder && typeof view.boardCardOrder === 'object') {
+    const nextOrder: Record<string, string[]> = {};
+    for (const [groupKey, ids] of Object.entries(view.boardCardOrder)) {
+      if (!Array.isArray(ids)) continue;
+      let colChanged = false;
+      const mapped = ids.map((id) => {
+        if (id === oldId) {
+          colChanged = true;
+          return newId;
+        }
+        return id;
+      });
+      if (colChanged) changed = true;
+      nextOrder[groupKey] = Array.from(new Set(mapped));
+    }
+    if (changed) {
+      nextView = { ...nextView, boardCardOrder: nextOrder };
+    }
+  }
+
+  if (Array.isArray(view.tableRowOrder) && view.tableRowOrder.length > 0) {
+    let rowChanged = false;
+    const mappedRows = view.tableRowOrder.map((id) => {
+      if (id === oldId) {
+        rowChanged = true;
+        return newId;
+      }
+      return id;
+    });
+    if (rowChanged) {
+      changed = true;
+      nextView = { ...nextView, tableRowOrder: Array.from(new Set(mappedRows)) };
+    }
+  }
+
+  return { view: nextView, changed };
+}
+
+export function remapRecordIdInBase(
+  base: BaseConfig,
+  oldId: string,
+  newId: string
+): { base: BaseConfig; changed: boolean } {
+  let changed = false;
+  const nextViews = base.views.map((v) => {
+    const res = remapRecordIdInView(v, oldId, newId);
+    if (res.changed) changed = true;
+    return res.view;
+  });
+  return changed ? { base: { ...base, views: nextViews }, changed: true } : { base, changed: false };
 }

@@ -62,6 +62,7 @@ export interface BaseGalleryViewProps {
   onEditingRecordChange?: (noteId: string | null) => void;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
+  onOpenRecordSidePeek?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   onUpdateNoteFrontmatter: (
     noteId: string,
@@ -88,6 +89,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
   onEditingRecordChange,
   onOpenRecord,
   onOpenRecordFull,
+  onOpenRecordSidePeek,
   onRenameRecord,
   onUpdateNoteFrontmatter,
   onCreateRecord,
@@ -347,13 +349,32 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                           }}
                           className={`flex-1 min-w-0 ${
                             inline ? 'text-xs' : 'text-sm'
-                          } font-semibold text-[var(--text-primary)] group-hover/card:text-[var(--accent)] ${
+                          } font-semibold group-hover/card:text-[var(--accent)] ${
+                            card.isUnresolved
+                              ? 'text-[var(--text-secondary)]'
+                              : 'text-[var(--text-primary)]'
+                          } ${
                             wrapTitle
                               ? 'whitespace-normal break-words leading-snug'
                               : 'truncate'
                           }`}
+                          title={
+                            card.isUnresolved
+                              ? isEn
+                                ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
+                                : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                              : undefined
+                          }
                         >
-                          <InlineLinkedText text={card.title} iconSize={inline ? 12 : 13} />
+                          <span
+                            className={
+                              card.isUnresolved
+                                ? 'border-b border-dashed border-[var(--text-muted)]/60'
+                                : undefined
+                            }
+                          >
+                            <InlineLinkedText text={card.title} iconSize={inline ? 12 : 13} />
+                          </span>
                         </div>
                         {canRenameRecord && (
                           <button
@@ -490,7 +511,11 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
         isMembersBase={base.systemKind === 'members'}
         readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }

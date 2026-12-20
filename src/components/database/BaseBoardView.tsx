@@ -78,6 +78,7 @@ export interface BaseBoardViewProps {
   onEditingRecordChange?: (noteId: string | null) => void;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
+  onOpenRecordSidePeek?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   onUpdateNoteFrontmatter: (
     noteId: string,
@@ -107,6 +108,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   onEditingRecordChange,
   onOpenRecord,
   onOpenRecordFull,
+  onOpenRecordSidePeek,
   onRenameRecord,
   onUpdateNoteFrontmatter,
   onCreateRecord,
@@ -836,9 +838,28 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                               }}
                               className={`flex-1 min-w-0 ${
                                 inline ? 'text-xs' : 'text-[13.5px]'
-                              } font-semibold text-[var(--text-primary)] group-hover/card:text-[var(--accent)] leading-snug break-words`}
+                              } font-semibold group-hover/card:text-[var(--accent)] leading-snug break-words ${
+                                card.isUnresolved
+                                  ? 'text-[var(--text-secondary)]'
+                                  : 'text-[var(--text-primary)]'
+                              }`}
+                              title={
+                                card.isUnresolved
+                                  ? isEn
+                                    ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
+                                    : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                                  : undefined
+                              }
                             >
-                              <InlineLinkedText text={card.title} iconSize={12} />
+                              <span
+                                className={
+                                  card.isUnresolved
+                                    ? 'border-b border-dashed border-[var(--text-muted)]/60'
+                                    : undefined
+                                }
+                              >
+                                <InlineLinkedText text={card.title} iconSize={12} />
+                              </span>
                             </div>
                             {canRenameRecord && (
                               <button
@@ -1159,7 +1180,11 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
         isMembersBase={base.systemKind === 'members'}
         readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenSidePeek={(id) =>
+          onOpenRecordSidePeek
+            ? onOpenRecordSidePeek(id)
+            : onOpenRecord(id, { altKey: true } as React.MouseEvent)
+        }
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }

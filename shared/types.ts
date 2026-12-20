@@ -423,6 +423,21 @@ export interface NoteSummary {
   wordCount: number;
   updatedAt: number;
   createdAt: number;
+  /** True when the record exists only in .kalem/base-records.json and has no .md file on disk yet */
+  isUnresolved?: boolean;
+}
+
+export interface UnresolvedBaseRecord {
+  id: string;
+  baseId?: string;
+  folder: string;
+  name: string;
+  title: string;
+  icon?: string;
+  cover?: string;
+  frontmatter: NoteFrontmatter;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface NoteDocument extends NoteSummary {
@@ -1224,6 +1239,27 @@ export interface KalemAPI {
   renameNote: (noteId: string, newTitle: string) => Promise<NoteDocument | null>;
   moveNote: (noteId: string, targetFolder: string) => Promise<NoteDocument | null>;
   deleteNote: (noteId: string) => Promise<boolean>;
+  createUnresolvedBaseRecord?: (payload: {
+    folder: string;
+    title: string;
+    frontmatter?: NoteFrontmatter;
+    baseId?: string;
+    icon?: string;
+    cover?: string;
+  }) => Promise<NoteSummary>;
+  updateUnresolvedBaseRecord?: (
+    recordId: string,
+    patch: {
+      title?: string;
+      folder?: string;
+      icon?: string;
+      cover?: string;
+      frontmatter?: NoteFrontmatter;
+      mergeFrontmatter?: boolean;
+    }
+  ) => Promise<NoteSummary | null>;
+  deleteUnresolvedBaseRecord?: (recordId: string) => Promise<boolean>;
+  materializeBaseRecord?: (recordId: string) => Promise<NoteDocument | null>;
   createFolder: (parentFolder: string, name: string) => Promise<string>;
   renameFolder: (
     folderPath: string,
