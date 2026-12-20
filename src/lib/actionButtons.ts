@@ -109,6 +109,48 @@ export interface AskInputAction {
   type: 'ask-input';
   prompt: string;
   defaultValue?: string;
+  outputVar?: string;
+}
+
+export interface TextBlockAction {
+  id: string;
+  type: 'text-block';
+  text: string;
+  outputVar?: string;
+}
+
+export interface SetVariableAction {
+  id: string;
+  type: 'set-variable';
+  varName: string;
+  value: string;
+}
+
+export interface GetClipboardAction {
+  id: string;
+  type: 'get-clipboard';
+  outputVar?: string;
+}
+
+export interface CopyToClipboardAction {
+  id: string;
+  type: 'copy-to-clipboard';
+  value: string;
+}
+
+export interface CountItemsAction {
+  id: string;
+  type: 'count-items';
+  source: string;
+  mode: 'lines' | 'words' | 'chars';
+  outputVar?: string;
+}
+
+export interface GetUrlsAction {
+  id: string;
+  type: 'get-urls';
+  source: string;
+  outputVar?: string;
 }
 
 export interface CommentAction {
@@ -260,6 +302,7 @@ export interface StepOutputValues {
   canvasName?: string;
   count?: number;
   input?: string;
+  result?: string;
   matchedLinks?: string;
   matchedTitles?: string;
 }
@@ -267,37 +310,70 @@ export interface StepOutputValues {
 export interface PipelineContext {
   prev: StepOutputValues;
   steps: Record<number, StepOutputValues>;
+  vars: Record<string, string>;
 }
 
 export function createEmptyPipelineContext(): PipelineContext {
-  return { prev: {}, steps: {} };
+  return { prev: {}, steps: {}, vars: {} };
 }
 
 export function recordStepOutput(
   ctx: PipelineContext,
   stepIndexOneBased: number,
-  output: StepOutputValues
+  output: StepOutputValues,
+  varName?: string
 ): void {
-  ctx.steps[stepIndexOneBased] = output;
+  const derivedResult =
+    output.result !== undefined
+      ? output.result
+      : output.input ??
+        output.matchedLinks ??
+        output.noteTitle ??
+        output.folder ??
+        output.baseName ??
+        output.canvasName ??
+        (output.count !== undefined ? String(output.count) : undefined);
+
+  const enriched: StepOutputValues =
+    derivedResult !== undefined ? { ...output, result: derivedResult } : output;
+
+  ctx.steps[stepIndexOneBased] = enriched;
   ctx.prev = {
     ...ctx.prev,
     ...Object.fromEntries(
-      Object.entries(output).filter(([, v]) => v !== undefined && v !== '')
+      Object.entries(enriched).filter(([, v]) => v !== undefined && v !== '')
     ),
   };
+
+  const cleanVar = (varName || '').trim();
+  if (cleanVar && derivedResult !== undefined) {
+    ctx.vars[cleanVar] = String(derivedResult);
+  }
 }
 
 /**
- * Resolves {{prev.folder}}, {{prev.count}}, {{prev.noteTitle}}, {{prev.noteId}},
- * {{prev.baseName}}, and {{step1.folder}} style tokens from the pipeline context.
+ * Resolves {{prev.*}}, {{stepN.*}}, and {{vars.<name>}} tokens from the pipeline context.
  */
 export function resolveActionParams(
   raw: string | undefined,
   ctx: PipelineContext
 ): string {
   if (!raw) return '';
-  return raw.replace(
-    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseId|baseName|canvasId|canvasName|count|input|matchedLinks|matchedTitles)\s*\}\}/gi,
+  const withVars = raw.replace(
+    /\{\{\s*vars\.([a-zA-Z0-9_-]+)\s*\}\}/g,
+    (_match, varKey: string) => {
+      if (Object.prototype.hasOwnProperty.call(ctx.vars, varKey)) {
+        return ctx.vars[varKey] ?? '';
+      }
+      const lower = varKey.toLowerCase();
+      const foundKey = Object.keys(ctx.vars).find(
+        (k) => k.toLowerCase() === lower
+      );
+      return foundKey ? (ctx.vars[foundKey] ?? '') : '';
+    }
+  );
+  return withVars.replace(
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseId|baseName|canvasId|canvasName|count|input|result|matchedLinks|matchedTitles)\s*\}\}/gi,
     (_match, scope: string, stepNumStr: string | undefined, field: string) => {
       const source: StepOutputValues | undefined =
         scope.toLowerCase() === 'prev'
@@ -362,6 +438,47 @@ export function getAvailableOutputVars(
     } else if (act.type === 'ask-input') {
       add('{{prev.input}}', isEn ? 'Asked input' : 'Girilen değer');
       add(`{{step${stepNum}.input}}`, isEn ? `Step ${stepNum} input` : `${stepNum}. adım girişi`);
+      if (act.outputVar?.trim()) {
+        const v = act.outputVar.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+    } else if (act.type === 'text-block') {
+      add('{{prev.result}}', isEn ? 'Text result' : 'Metin çıktısı');
+      add(`{{step${stepNum}.result}}`, isEn ? `Step ${stepNum} text` : `${stepNum}. adım metni`);
+      if (act.outputVar?.trim()) {
+        const v = act.outputVar.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+    } else if (act.type === 'set-variable') {
+      if (act.varName.trim()) {
+        const v = act.varName.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+      add('{{prev.result}}', isEn ? 'Variable value' : 'Değişken değeri');
+    } else if (act.type === 'get-clipboard') {
+      add('{{prev.result}}', isEn ? 'Clipboard text' : 'Pano metni');
+      add(`{{step${stepNum}.result}}`, isEn ? `Step ${stepNum} clipboard` : `${stepNum}. adım pano`);
+      if (act.outputVar?.trim()) {
+        const v = act.outputVar.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+    } else if (act.type === 'count-items') {
+      add('{{prev.count}}', isEn ? 'Count' : 'Sayı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      if (act.outputVar?.trim()) {
+        const v = act.outputVar.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+    } else if (act.type === 'get-urls') {
+      add('{{prev.result}}', isEn ? 'Extracted URLs' : 'Çıkarılan URL’ler');
+      add('{{prev.count}}', isEn ? 'URL count' : 'URL sayısı');
+      if (act.outputVar?.trim()) {
+        const v = act.outputVar.trim();
+        add(`{{vars.${v}}}`, v);
+      }
+    } else if (act.type === 'if-condition') {
+      add('{{prev.result}}', isEn ? 'If Result' : 'Eğer Sonucu');
+      add(`{{step${stepNum}.result}}`, isEn ? `Step ${stepNum} If Result` : `${stepNum}. adım Eğer Sonucu`);
     } else if (
       act.type === 'collect-links' ||
       act.type === 'clean-links' ||
@@ -419,6 +536,12 @@ export type ButtonAction =
   | OpenCanvasAction
   | ShowToastAction
   | AskInputAction
+  | TextBlockAction
+  | SetVariableAction
+  | GetClipboardAction
+  | CopyToClipboardAction
+  | CountItemsAction
+  | GetUrlsAction
   | CommentAction
   | MentionMembersAction
   | AppendToNoteAction
@@ -553,6 +676,48 @@ export function createDefaultAction(
         type: 'ask-input',
         prompt: 'Değer girin:',
         defaultValue: '',
+        outputVar: '',
+      };
+    case 'text-block':
+      return {
+        id: createActionId('txt'),
+        type: 'text-block',
+        text: '',
+        outputVar: '',
+      };
+    case 'set-variable':
+      return {
+        id: createActionId('var'),
+        type: 'set-variable',
+        varName: 'param',
+        value: '{{prev.result}}',
+      };
+    case 'get-clipboard':
+      return {
+        id: createActionId('gcp'),
+        type: 'get-clipboard',
+        outputVar: '',
+      };
+    case 'copy-to-clipboard':
+      return {
+        id: createActionId('ccp'),
+        type: 'copy-to-clipboard',
+        value: '{{prev.result}}',
+      };
+    case 'count-items':
+      return {
+        id: createActionId('cnt'),
+        type: 'count-items',
+        source: '{{prev.result}}',
+        mode: 'lines',
+        outputVar: '',
+      };
+    case 'get-urls':
+      return {
+        id: createActionId('url'),
+        type: 'get-urls',
+        source: '{{prev.result}}',
+        outputVar: '',
       };
     case 'comment':
       return {
@@ -914,6 +1079,24 @@ export function getActionSummaryLabel(
       return isEn ? 'Show notification' : 'Bildirim göster';
     case 'ask-input':
       return isEn ? 'Ask for input' : 'Değer sor';
+    case 'text-block':
+      return isEn ? 'Text' : 'Metin';
+    case 'set-variable':
+      return action.varName.trim()
+        ? isEn
+          ? `Set "${action.varName.trim()}"`
+          : `"${action.varName.trim()}" parametresi ata`
+        : isEn
+          ? 'Set Variable'
+          : 'Parametre Ata';
+    case 'get-clipboard':
+      return isEn ? 'Get clipboard' : 'Panodan al';
+    case 'copy-to-clipboard':
+      return isEn ? 'Copy to clipboard' : 'Panoya kopyala';
+    case 'count-items':
+      return isEn ? 'Count items' : 'Öğeleri say';
+    case 'get-urls':
+      return isEn ? 'Get URLs from text' : "Metinden URL'leri çıkar";
     case 'comment':
       return isEn ? 'Comment' : 'Açıklama';
     case 'mention-members':
@@ -1422,4 +1605,26 @@ export function formatMatchedBasesOutput(
     matchedLinks: matched.map((b) => `- [[${b.name}.base]]`).join('\n'),
     matchedTitles: matched.map((b) => b.name).join(', '),
   };
+}
+
+export function countItemsInText(
+  text: string,
+  mode: 'lines' | 'words' | 'chars' = 'lines'
+): number {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return 0;
+  if (mode === 'chars') return text.length;
+  if (mode === 'words') return trimmed.split(/\s+/).filter(Boolean).length;
+  return trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean).length;
+}
+
+export function extractUrlsFromText(text: string): string[] {
+  if (!text) return [];
+  const matches = text.match(/https?:\/\/[^\s<>"')\]`]+/gi) || [];
+  return Array.from(
+    new Set(matches.map((u) => u.replace(/[.,;:!?]+$/, '')).filter(Boolean))
+  );
 }

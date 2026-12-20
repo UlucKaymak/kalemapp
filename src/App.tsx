@@ -129,10 +129,12 @@ import {
   baseMetaMatchesQuery,
   canvasDataMatchesQuery,
   cleanLinksInMarkdown,
+  countItemsInText,
   createActionId,
   createEmptyPipelineContext,
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
+  extractUrlsFromText,
   findMatchingNotesInBases,
   folderMatchesQuery,
   formatMatchedBasesOutput,
@@ -3651,7 +3653,72 @@ export const App: React.FC = () => {
             const val =
               inputOverrides?.[action.id] ??
               resolveActionParams(action.defaultValue, pipelineCtx);
-            recordStepOutput(pipelineCtx, stepNum, { input: val });
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { input: val },
+              action.outputVar
+            );
+          } else if (action.type === 'text-block') {
+            const resolved = resolveActionParams(action.text, pipelineCtx);
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { result: resolved, input: resolved },
+              action.outputVar
+            );
+          } else if (action.type === 'set-variable') {
+            const resolved = resolveActionParams(action.value, pipelineCtx);
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { result: resolved },
+              action.varName
+            );
+          } else if (action.type === 'get-clipboard') {
+            let clipText = '';
+            try {
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+                clipText = await navigator.clipboard.readText();
+              }
+            } catch {
+              clipText = '';
+            }
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { result: clipText, input: clipText },
+              action.outputVar
+            );
+          } else if (action.type === 'copy-to-clipboard') {
+            const resolved = resolveActionParams(action.value, pipelineCtx);
+            try {
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(resolved);
+              }
+            } catch {
+              // ignore clipboard permission errors
+            }
+            recordStepOutput(pipelineCtx, stepNum, { result: resolved });
+          } else if (action.type === 'count-items') {
+            const resolved = resolveActionParams(action.source, pipelineCtx);
+            const count = countItemsInText(resolved, action.mode);
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { count, result: String(count) },
+              action.outputVar
+            );
+          } else if (action.type === 'get-urls') {
+            const resolved = resolveActionParams(action.source, pipelineCtx);
+            const urls = extractUrlsFromText(resolved);
+            const joined = urls.join('\n');
+            recordStepOutput(
+              pipelineCtx,
+              stepNum,
+              { result: joined, count: urls.length, matchedLinks: joined },
+              action.outputVar
+            );
           } else if (action.type === 'comment') {
             // Comment blocks are documentation-only and skipped at runtime.
           } else if (action.type === 'mention-members') {
@@ -3736,6 +3803,9 @@ export const App: React.FC = () => {
             if (branch.length > 0) {
               await runActionList(branch);
             }
+            recordStepOutput(pipelineCtx, stepNum, {
+              result: pipelineCtx.prev.result ?? '',
+            });
           } else if (action.type === 'stop-flow') {
             const msg = resolveActionParams(action.message, pipelineCtx).trim();
             if (msg) customToastMessage = msg;

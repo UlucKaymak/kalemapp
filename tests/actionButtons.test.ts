@@ -5,11 +5,13 @@ import {
   canvasDataMatchesQuery,
   cleanLinksInMarkdown,
   collectPropertiesFromBases,
+  countItemsInText,
   createDefaultAction,
   createEmptyPipelineContext,
   evaluateLogicCondition,
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
+  extractUrlsFromText,
   findMatchingNotesInBases,
   folderMatchesQuery,
   formatMatchedBasesOutput,
@@ -419,5 +421,39 @@ describe('actionButtons', () => {
     expect(getAvailableOutputVars([folderAct], 'en').map((v) => v.token)).toContain('{{prev.folder}}');
     expect(getAvailableOutputVars([canvasAct], 'en').map((v) => v.token)).toContain('{{prev.canvasName}}');
     expect(getAvailableOutputVars([baseAct], 'en').map((v) => v.token)).toContain('{{prev.baseName}}');
+  });
+
+  it('supports named variables, universal result outputs, countItemsInText, and extractUrlsFromText', () => {
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, { input: '15' }, 'breakLength');
+    expect(ctx.vars.breakLength).toBe('15');
+    expect(
+      resolveActionParams(
+        'Timer for {{vars.breakLength}} min (raw={{step1.result}})',
+        ctx
+      )
+    ).toBe('Timer for 15 min (raw=15)');
+
+    expect(countItemsInText('alpha\nbeta\n\ngamma', 'lines')).toBe(3);
+    expect(countItemsInText('one two   three', 'words')).toBe(3);
+    expect(countItemsInText('abc', 'chars')).toBe(3);
+
+    expect(
+      extractUrlsFromText(
+        'See https://example.com/a and http://is.gd/test, also https://example.com/a'
+      )
+    ).toEqual(['https://example.com/a', 'http://is.gd/test']);
+
+    const txtAct = createDefaultAction('text-block');
+    if (txtAct.type === 'text-block') txtAct.outputVar = 'targetUrl';
+    const varAct = createDefaultAction('set-variable');
+    if (varAct.type === 'set-variable') varAct.varName = 'customParam';
+    const ifAct = createDefaultAction('if-condition');
+    const tokens = getAvailableOutputVars([txtAct, varAct, ifAct], 'en').map(
+      (v) => v.token
+    );
+    expect(tokens).toContain('{{vars.targetUrl}}');
+    expect(tokens).toContain('{{vars.customParam}}');
+    expect(tokens).toContain('{{prev.result}}');
   });
 });

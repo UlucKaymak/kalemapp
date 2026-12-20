@@ -4,6 +4,7 @@ import type { NoteTemplate } from '@/lib/noteTemplates';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   findMatchingNotesInBases,
+  getActionSummaryLabel,
   getButtonColorHex,
   resolveFolderNameTemplate,
   type ActionButtonConfig,
@@ -683,16 +684,31 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
               );
             }
 
+            if (action.type === 'show-toast') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-3"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-purple-400">
+                    <Bell size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn ? 'Notification' : 'Bildirim'}: {action.message}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div
                 key={action.id}
-                className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-3"
+                className="rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] p-3"
               >
-                <div className="flex items-center gap-2 font-semibold text-purple-400">
-                  <Bell size={14} />
+                <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
                   <span>
-                    #{idx + 1}{' '}
-                    {isEn ? 'Notification' : 'Bildirim'}: {action.message}
+                    #{idx + 1} {getActionSummaryLabel(action, locale)}
                   </span>
                 </div>
               </div>

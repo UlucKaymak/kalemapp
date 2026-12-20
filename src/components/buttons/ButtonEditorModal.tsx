@@ -42,8 +42,11 @@ import {
   ArrowUp,
   AtSign,
   Bell,
+  Braces,
   Check,
   ChevronRight,
+  Clipboard,
+  ClipboardCopy,
   Copy,
   Database,
   FilePlus,
@@ -52,6 +55,7 @@ import {
   FolderPlus,
   FolderSearch,
   GitBranch,
+  Hash,
   Layers,
   LayoutGrid,
   Link2,
@@ -64,6 +68,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Type,
   Unlink,
   X,
 } from 'lucide-react';
@@ -260,6 +265,66 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     descEn: 'Prompt for input and pass to next steps',
     badgeBg: '#0284C7',
     icon: <MessageSquarePlus size={14} className="text-white" />,
+  },
+  {
+    type: 'text-block',
+    category: 'logic',
+    titleTr: 'Metin / Parametre Oluştur',
+    titleEn: 'Text',
+    descTr: 'Önceki adımlardan veya sabit metinden çıktı üret',
+    descEn: 'Build text from previous outputs and pass to next steps',
+    badgeBg: '#EAB308',
+    icon: <Type size={14} className="text-white" />,
+  },
+  {
+    type: 'set-variable',
+    category: 'logic',
+    titleTr: 'Parametre / Değişken Ata',
+    titleEn: 'Set Variable',
+    descTr: 'Herhangi bir değeri isimlendirilmiş parametreye kaydet',
+    descEn: 'Save any value into a named {{vars.name}} parameter',
+    badgeBg: '#F97316',
+    icon: <Braces size={14} className="text-white" />,
+  },
+  {
+    type: 'get-clipboard',
+    category: 'logic',
+    titleTr: 'Panodan Al (Clipboard)',
+    titleEn: 'Get Clipboard',
+    descTr: 'Sistem panosundaki metni sonraki adımlara aktar',
+    descEn: 'Read clipboard text into {{prev.result}}',
+    badgeBg: '#3B82F6',
+    icon: <Clipboard size={14} className="text-white" />,
+  },
+  {
+    type: 'copy-to-clipboard',
+    category: 'logic',
+    titleTr: 'Panoya Kopyala',
+    titleEn: 'Copy to Clipboard',
+    descTr: 'Parametre veya metni sistem panosuna kopyala',
+    descEn: 'Copy text or a parameter to the clipboard',
+    badgeBg: '#2563EB',
+    icon: <ClipboardCopy size={14} className="text-white" />,
+  },
+  {
+    type: 'count-items',
+    category: 'logic',
+    titleTr: 'Öğeleri Say (Count)',
+    titleEn: 'Count Items',
+    descTr: 'Metindeki satır, kelime veya karakter sayısını hesapla',
+    descEn: 'Count lines, words, or characters and output {{prev.count}}',
+    badgeBg: '#64748B',
+    icon: <Hash size={14} className="text-white" />,
+  },
+  {
+    type: 'get-urls',
+    category: 'links',
+    titleTr: "Metinden URL'leri Çıkar",
+    titleEn: 'Get URLs from Text',
+    descTr: 'Metin veya parametre içindeki https:// linklerini ayıkla',
+    descEn: 'Extract https:// URLs from text or previous output',
+    badgeBg: '#0284C7',
+    icon: <Link2 size={14} className="text-white" />,
   },
   {
     type: 'show-toast',
@@ -1071,7 +1136,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                           action.type === 'find-canvases-containing' ||
                           action.type === 'find-bases-containing'
                         ? 'query'
-                        : null);
+                        : action.type === 'text-block'
+                          ? 'text'
+                          : action.type === 'set-variable' ||
+                              action.type === 'copy-to-clipboard'
+                            ? 'value'
+                            : action.type === 'count-items' ||
+                                action.type === 'get-urls'
+                              ? 'source'
+                              : null);
     if (!field) return;
     const current = String(
       (action as unknown as Record<string, unknown>)[field] ?? ''
@@ -1637,6 +1710,84 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
             <span className={pillClass}>
               {action.prompt || (isEn ? 'Prompt' : 'Soru')}
             </span>
+            {action.outputVar?.trim() && (
+              <span className={pillClass}>→ {`{{vars.${action.outputVar.trim()}}}`}</span>
+            )}
+          </span>
+        );
+      case 'text-block':
+        return (
+          <span>
+            {isEn ? 'Text:' : 'Metin:'}
+            <span className={pillClass}>
+              {action.text.trim()
+                ? action.text.trim().slice(0, 36) +
+                  (action.text.trim().length > 36 ? '…' : '')
+                : isEn
+                  ? 'Empty text'
+                  : 'Boş metin'}
+            </span>
+            {action.outputVar?.trim() && (
+              <span className={pillClass}>→ {`{{vars.${action.outputVar.trim()}}}`}</span>
+            )}
+          </span>
+        );
+      case 'set-variable':
+        return (
+          <span>
+            {isEn ? 'Set' : 'Ata:'}
+            <span className={pillClass}>
+              {action.varName.trim() || 'param'}
+            </span>
+            {isEn ? 'to' : '='}
+            <span className={pillClass}>
+              {action.value.trim() || '""'}
+            </span>
+          </span>
+        );
+      case 'get-clipboard':
+        return (
+          <span>
+            {isEn ? 'Get clipboard' : 'Panodan al'}
+            {action.outputVar?.trim() && (
+              <span className={pillClass}>→ {`{{vars.${action.outputVar.trim()}}}`}</span>
+            )}
+          </span>
+        );
+      case 'copy-to-clipboard':
+        return (
+          <span>
+            {isEn ? 'Copy' : 'Panoya kopyala:'}
+            <span className={pillClass}>
+              {action.value.trim() || '{{prev.result}}'}
+            </span>
+            {isEn ? 'to clipboard' : ''}
+          </span>
+        );
+      case 'count-items':
+        return (
+          <span>
+            {isEn ? 'Count' : 'Say:'}
+            <span className={pillClass}>{action.mode}</span>
+            {isEn ? 'in' : '→'}
+            <span className={pillClass}>
+              {action.source.trim() || '{{prev.result}}'}
+            </span>
+            {action.outputVar?.trim() && (
+              <span className={pillClass}>→ {`{{vars.${action.outputVar.trim()}}}`}</span>
+            )}
+          </span>
+        );
+      case 'get-urls':
+        return (
+          <span>
+            {isEn ? 'Get URLs from' : "URL'leri çıkar:"}
+            <span className={pillClass}>
+              {action.source.trim() || '{{prev.result}}'}
+            </span>
+            {action.outputVar?.trim() && (
+              <span className={pillClass}>→ {`{{vars.${action.outputVar.trim()}}}`}</span>
+            )}
           </span>
         );
       case 'show-toast':
@@ -2514,7 +2665,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
           )}
 
           {action.type === 'ask-input' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                   {isEn ? 'Prompt Question' : 'Kullanıcıya Sorulacak Soru'}
@@ -2538,6 +2689,190 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   onChange={(e) => onChange({ defaultValue: e.target.value })}
                   placeholder="Sprint {{date}}"
                   className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Save to Parameter (optional)' : 'Parametre Adı (isteğe bağlı)'}
+                </label>
+                <input
+                  type="text"
+                  value={action.outputVar || ''}
+                  onChange={(e) => onChange({ outputVar: e.target.value })}
+                  placeholder="e.g. breakLength"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+                />
+              </div>
+            </div>
+          )}
+
+          {action.type === 'text-block' && (
+            <div className="space-y-2">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Text / Template' : 'Metin / Şablon'}
+                </label>
+                <textarea
+                  value={action.text}
+                  onFocus={() => setFocusedField('text')}
+                  onChange={(e) => onChange({ text: e.target.value })}
+                  rows={2}
+                  placeholder={
+                    isEn
+                      ? 'e.g. https://example.com/?q={{prev.result}}'
+                      : 'örn. https://example.com/?q={{prev.result}}'
+                  }
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] resize-y"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Save to Parameter (optional)' : 'Parametre Adı (isteğe bağlı)'}
+                </label>
+                <input
+                  type="text"
+                  value={action.outputVar || ''}
+                  onChange={(e) => onChange({ outputVar: e.target.value })}
+                  placeholder="e.g. targetUrl"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+                />
+              </div>
+            </div>
+          )}
+
+          {action.type === 'set-variable' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Parameter Name' : 'Parametre Adı'}
+                </label>
+                <input
+                  type="text"
+                  value={action.varName}
+                  onChange={(e) => onChange({ varName: e.target.value })}
+                  placeholder="e.g. summary"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Value' : 'Değer'}
+                </label>
+                <input
+                  type="text"
+                  value={action.value}
+                  onFocus={() => setFocusedField('value')}
+                  onChange={(e) => onChange({ value: e.target.value })}
+                  placeholder="{{prev.result}}"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+            </div>
+          )}
+
+          {action.type === 'get-clipboard' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Save to Parameter (optional)' : 'Parametre Adı (isteğe bağlı)'}
+              </label>
+              <input
+                type="text"
+                value={action.outputVar || ''}
+                onChange={(e) => onChange({ outputVar: e.target.value })}
+                placeholder="e.g. clipText"
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+              />
+            </div>
+          )}
+
+          {action.type === 'copy-to-clipboard' && (
+            <div>
+              <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                {isEn ? 'Value to Copy' : 'Kopyalanacak Değer'}
+              </label>
+              <input
+                type="text"
+                value={action.value}
+                onFocus={() => setFocusedField('value')}
+                onChange={(e) => onChange({ value: e.target.value })}
+                placeholder="{{prev.result}}"
+                className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+              />
+            </div>
+          )}
+
+          {action.type === 'count-items' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Input / Parameter' : 'Kaynak / Parametre'}
+                </label>
+                <input
+                  type="text"
+                  value={action.source}
+                  onFocus={() => setFocusedField('source')}
+                  onChange={(e) => onChange({ source: e.target.value })}
+                  placeholder="{{prev.result}}"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Count Mode' : 'Sayım Türü'}
+                </label>
+                <AppSelect
+                  size="xs"
+                  value={action.mode}
+                  onChange={(val) =>
+                    onChange({ mode: val as 'lines' | 'words' | 'chars' })
+                  }
+                  options={[
+                    { value: 'lines', label: isEn ? 'Lines / Items' : 'Satır / Öğe' },
+                    { value: 'words', label: isEn ? 'Words' : 'Kelime' },
+                    { value: 'chars', label: isEn ? 'Characters' : 'Karakter' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Save to Parameter (optional)' : 'Parametre Adı (isteğe bağlı)'}
+                </label>
+                <input
+                  type="text"
+                  value={action.outputVar || ''}
+                  onChange={(e) => onChange({ outputVar: e.target.value })}
+                  placeholder="e.g. itemCount"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
+                />
+              </div>
+            </div>
+          )}
+
+          {action.type === 'get-urls' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Source Text / Parameter' : 'Kaynak Metin / Parametre'}
+                </label>
+                <input
+                  type="text"
+                  value={action.source}
+                  onFocus={() => setFocusedField('source')}
+                  onChange={(e) => onChange({ source: e.target.value })}
+                  placeholder="{{prev.result}}"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Save to Parameter (optional)' : 'Parametre Adı (isteğe bağlı)'}
+                </label>
+                <input
+                  type="text"
+                  value={action.outputVar || ''}
+                  onChange={(e) => onChange({ outputVar: e.target.value })}
+                  placeholder="e.g. extractedUrls"
+                  className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] font-mono-code"
                 />
               </div>
             </div>
