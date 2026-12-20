@@ -119,6 +119,10 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const { onOpenNote: workspaceOpenNote, resolveAssetUrl } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const altKeyLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? 'Option'
+      : 'Alt';
   const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
 
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
@@ -846,8 +850,8 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                               title={
                                 card.isUnresolved
                                   ? isEn
-                                    ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
-                                    : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                                    ? `Unresolved — click to create .md & open full page · ${altKeyLabel}+Click: side view`
+                                    : `Çözümlenmemiş — açıldığında .md oluşturulur · ${altKeyLabel}+Tık: yan görünüm`
                                   : undefined
                               }
                             >

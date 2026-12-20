@@ -99,6 +99,10 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
   const { resolveAssetUrl, onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const altKeyLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? 'Option'
+      : 'Alt';
   const activeView =
     base.views.find((v) => v.id === base.activeViewId) || base.views[0];
   const showCardCover = activeView?.cardPreview !== 'none';
@@ -361,8 +365,8 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                           title={
                             card.isUnresolved
                               ? isEn
-                                ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
-                                : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                                ? `Unresolved — click to create .md & open full page · ${altKeyLabel}+Click: side view`
+                                : `Çözümlenmemiş — açıldığında .md oluşturulur · ${altKeyLabel}+Tık: yan görünüm`
                               : undefined
                           }
                         >

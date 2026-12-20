@@ -180,6 +180,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const { openContextMenu } = useContextMenu();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const altKeyLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? 'Option'
+      : 'Alt';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
@@ -1275,14 +1279,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             rec.isUnresolved
                               ? `${stripInlineLinksToPlainText(rec.title)} (${
                                   isEn
-                                    ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
-                                    : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                                    ? `Unresolved — click to create .md & open full page · ${altKeyLabel}+Click: side view`
+                                    : `Çözümlenmemiş — açıldığında .md oluşturulur · ${altKeyLabel}+Tık: yan görünüm`
                                 })`
                               : !readOnly && onRenameRecord
                                 ? `${stripInlineLinksToPlainText(rec.title)} (${
                                     isEn
-                                      ? 'Click to open full page · ⌥+Click: side view · Double-click to rename'
-                                      : 'Tam sayfa açmak için tıkla · ⌥+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla'
+                                      ? `Click to open full page · ${altKeyLabel}+Click: side view · Double-click to rename`
+                                      : `Tam sayfa açmak için tıkla · ${altKeyLabel}+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla`
                                   })`
                                 : stripInlineLinksToPlainText(rec.title)
                           }
@@ -1397,8 +1401,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
                             title={
                               isEn
-                                ? 'Open full page (⌥+Click: side view)'
-                                : 'Tam sayfa aç (⌥+Tık: yan görünüm)'
+                                ? `Open full page (${altKeyLabel}+Click: side view)`
+                                : `Tam sayfa aç (${altKeyLabel}+Tık: yan görünüm)`
                             }
                           >
                             <PanelRightOpen size={10} />

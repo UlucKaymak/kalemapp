@@ -91,6 +91,10 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const altKeyLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? 'Option'
+      : 'Alt';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
@@ -384,12 +388,12 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   title={
                     rec.isUnresolved
                       ? isEn
-                        ? 'Unresolved — click to create .md & open full page · ⌥+Click: side view'
-                        : 'Çözümlenmemiş — açıldığında .md oluşturulur · ⌥+Tık: yan görünüm'
+                        ? `Unresolved — click to create .md & open full page · ${altKeyLabel}+Click: side view`
+                        : `Çözümlenmemiş — açıldığında .md oluşturulur · ${altKeyLabel}+Tık: yan görünüm`
                       : !readOnly && onRenameRecord
                         ? isEn
-                          ? 'Click to open full page · ⌥+Click: side view · Double-click to rename'
-                          : 'Tam sayfa açmak için tıkla · ⌥+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla'
+                          ? `Click to open full page · ${altKeyLabel}+Click: side view · Double-click to rename`
+                          : `Tam sayfa açmak için tıkla · ${altKeyLabel}+Tık: yan görünüm · Yeniden adlandırmak için çift tıkla`
                         : undefined
                   }
                   className={`text-[13px] font-medium truncate border-b leading-snug transition-colors ${
