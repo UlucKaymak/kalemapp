@@ -14,6 +14,7 @@ import {
   Bell,
   Database,
   FilePlus,
+  FileSearch,
   FileText,
   FolderPlus,
   GitBranch,
@@ -540,6 +541,36 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                         : 'Unlinked bahisleri [[Wikilink]]e çevir'}
                     </span>
                   </div>
+                </div>
+              );
+            }
+
+            if (action.type === 'find-notes-containing') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-cyan-400">
+                    <FileSearch size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.query.trim()
+                        ? isEn
+                          ? `Find notes containing "${action.query.trim()}"`
+                          : `"${action.query.trim()}" içeren notları bul`
+                        : isEn
+                          ? 'Find notes containing keyword'
+                          : 'Anahtar kelime içeren notları bul'}
+                    </span>
+                  </div>
+                  {action.eachActions?.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {isEn
+                        ? `Run ${action.eachActions.length} action(s) on each matched note`
+                        : `Bulunan her not için ${action.eachActions.length} aksiyon çalıştır`}
+                    </div>
+                  )}
                 </div>
               );
             }

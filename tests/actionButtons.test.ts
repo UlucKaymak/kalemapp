@@ -3,13 +3,17 @@ import type { BaseConfig, NoteSummary } from '@shared/types';
 import {
   cleanLinksInMarkdown,
   collectPropertiesFromBases,
+  createDefaultAction,
   createEmptyPipelineContext,
   evaluateLogicCondition,
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
+  formatMatchedNotesOutput,
   formatMemberMentions,
+  getActionSummaryLabel,
   getAvailableOutputVars,
+  noteContentMatchesQuery,
   noteMatchesPropertyRule,
   recordStepOutput,
   resolveActionParams,
@@ -293,5 +297,54 @@ describe('actionButtons', () => {
     expect(removed.count).toBe(2);
     expect(removed.content).not.toContain('Missing');
     expect(removed.content).not.toContain('Ghost');
+  });
+
+  it('matches note content/title by keyword and formats pipeline outputs', () => {
+    const noteA = makeNote('Alpha Plan', 'Work', {});
+    const noteB = makeNote('Beta Urgent', 'Work', {});
+
+    expect(
+      noteContentMatchesQuery(noteA, 'This has a TODO item inside.', 'todo')
+    ).toBe(true);
+    expect(
+      noteContentMatchesQuery(noteA, 'This has a TODO item inside.', 'todo', {
+        caseSensitive: true,
+      })
+    ).toBe(false);
+    expect(
+      noteContentMatchesQuery(noteB, 'Regular body text.', 'urgent', {
+        searchIn: 'content',
+      })
+    ).toBe(false);
+    expect(
+      noteContentMatchesQuery(noteB, 'Regular body text.', 'urgent', {
+        searchIn: 'title_and_content',
+      })
+    ).toBe(true);
+    expect(noteContentMatchesQuery(noteA, 'Some text', '   ')).toBe(false);
+
+    const out = formatMatchedNotesOutput([noteA, noteB]);
+    expect(out.count).toBe(2);
+    expect(out.noteId).toBe(noteA.id);
+    expect(out.noteTitle).toBe('Alpha Plan');
+    expect(out.matchedLinks).toBe('- [[Alpha Plan]]\n- [[Beta Urgent]]');
+    expect(out.matchedTitles).toBe('Alpha Plan, Beta Urgent');
+
+    const ctx = createEmptyPipelineContext();
+    recordStepOutput(ctx, 1, out);
+    expect(
+      resolveActionParams('Found {{prev.count}}:\n{{prev.matchedLinks}}', ctx)
+    ).toBe('Found 2:\n- [[Alpha Plan]]\n- [[Beta Urgent]]');
+
+    const findAct = createDefaultAction('find-notes-containing');
+    expect(findAct.type).toBe('find-notes-containing');
+    if (findAct.type === 'find-notes-containing') {
+      findAct.query = 'TODO';
+      expect(getActionSummaryLabel(findAct, 'en')).toBe('Notes containing "TODO"');
+      expect(getActionSummaryLabel(findAct, 'tr')).toBe('"TODO" içeren notları bul');
+      const vars = getAvailableOutputVars([findAct], 'en');
+      expect(vars.map((v) => v.token)).toContain('{{prev.matchedLinks}}');
+      expect(vars.map((v) => v.token)).toContain('{{prev.count}}');
+    }
   });
 });

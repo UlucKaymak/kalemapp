@@ -198,6 +198,17 @@ export interface LinkUnlinkedMentionsAction {
   targetNoteId?: string;
 }
 
+export interface FindNotesContainingAction {
+  id: string;
+  type: 'find-notes-containing';
+  query: string;
+  scope: 'vault' | 'bases';
+  baseIds: string[];
+  searchIn?: 'content' | 'title_and_content';
+  caseSensitive?: boolean;
+  eachActions: ButtonAction[];
+}
+
 export const PREV_FOLDER_TOKEN = '__prev_folder__';
 export const PREV_NOTE_TOKEN = '__prev_note__';
 
@@ -208,6 +219,8 @@ export interface StepOutputValues {
   baseName?: string;
   count?: number;
   input?: string;
+  matchedLinks?: string;
+  matchedTitles?: string;
 }
 
 export interface PipelineContext {
@@ -243,7 +256,7 @@ export function resolveActionParams(
 ): string {
   if (!raw) return '';
   return raw.replace(
-    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count|input)\s*\}\}/gi,
+    /\{\{\s*(prev|step(\d+))\.(folder|noteId|noteTitle|baseName|count|input|matchedLinks|matchedTitles)\s*\}\}/gi,
     (_match, scope: string, stepNumStr: string | undefined, field: string) => {
       const source: StepOutputValues | undefined =
         scope.toLowerCase() === 'prev'
@@ -318,6 +331,16 @@ export function getAvailableOutputVars(
       if (act.type === 'collect-links') {
         add('{{prev.noteTitle}}', isEn ? 'Target note title' : 'Hedef not başlığı');
       }
+    } else if (act.type === 'find-notes-containing') {
+      add('{{prev.count}}', isEn ? 'Matched notes count' : 'Bulunan not sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.noteTitle}}', isEn ? 'First matched note' : 'Bulunan ilk not');
+      add('{{prev.matchedLinks}}', isEn ? 'Matched note links' : 'Bulunan not bağlantıları');
+      add(
+        `{{step${stepNum}.matchedLinks}}`,
+        isEn ? `Step ${stepNum} note links` : `${stepNum}. adım not bağlantıları`
+      );
+      add('{{prev.matchedTitles}}', isEn ? 'Matched note titles' : 'Bulunan not başlıkları');
     }
   });
 
@@ -341,7 +364,8 @@ export type ButtonAction =
   | StopFlowAction
   | CollectLinksAction
   | CleanLinksAction
-  | LinkUnlinkedMentionsAction;
+  | LinkUnlinkedMentionsAction
+  | FindNotesContainingAction;
 
 export interface ActionButtonConfig {
   id: string;
@@ -534,6 +558,17 @@ export function createDefaultAction(
         scope: 'vault',
         baseIds: [],
         targetNoteId: '',
+      };
+    case 'find-notes-containing':
+      return {
+        id: createActionId('fnd'),
+        type: 'find-notes-containing',
+        query: '',
+        scope: 'vault',
+        baseIds: [],
+        searchIn: 'content',
+        caseSensitive: false,
+        eachActions: [],
       };
   }
 }
@@ -810,6 +845,14 @@ export function getActionSummaryLabel(
       return isEn
         ? 'Link unlinked mentions'
         : 'Unlinked bahisleri bağla';
+    case 'find-notes-containing':
+      return action.query.trim()
+        ? isEn
+          ? `Notes containing "${action.query.trim()}"`
+          : `"${action.query.trim()}" içeren notları bul`
+        : isEn
+          ? 'Notes that contain...'
+          : 'İçeren notları bul...';
   }
 }
 
@@ -1077,4 +1120,41 @@ export function formatMemberMentions(
   return targets
     .map((m) => `@[${m.name || m.handle}](member:${m.handle})`)
     .join(' ');
+}
+
+export function noteContentMatchesQuery(
+  note: Pick<NoteSummary, 'title'>,
+  content: string,
+  query: string,
+  options?: {
+    searchIn?: 'content' | 'title_and_content';
+    caseSensitive?: boolean;
+  }
+): boolean {
+  const needle = query.trim();
+  if (!needle) return false;
+  const caseSensitive = Boolean(options?.caseSensitive);
+  const searchIn = options?.searchIn ?? 'content';
+  const haystack =
+    searchIn === 'title_and_content'
+      ? `${note.title || ''}\n${content || ''}`
+      : content || '';
+  if (caseSensitive) {
+    return haystack.includes(needle);
+  }
+  return haystack.toLowerCase().includes(needle.toLowerCase());
+}
+
+export function formatMatchedNotesOutput(
+  matched: Pick<NoteSummary, 'id' | 'title' | 'folder'>[]
+): StepOutputValues {
+  const first = matched[0];
+  return {
+    count: matched.length,
+    noteId: first?.id,
+    noteTitle: first?.title,
+    folder: first?.folder,
+    matchedLinks: matched.map((n) => `- [[${n.title}]]`).join('\n'),
+    matchedTitles: matched.map((n) => n.title).join(', '),
+  };
 }

@@ -132,8 +132,10 @@ import {
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   findMatchingNotesInBases,
+  formatMatchedNotesOutput,
   formatMemberMentions,
   loadActionButtons,
+  noteContentMatchesQuery,
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
   recordStepOutput,
@@ -3885,6 +3887,55 @@ export const App: React.FC = () => {
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
+          } else if (action.type === 'find-notes-containing') {
+            const resolvedQuery = resolveActionParams(
+              action.query,
+              pipelineCtx
+            ).trim();
+            const scopedBases =
+              action.scope === 'bases'
+                ? currentBases.filter((b) => action.baseIds.includes(b.id))
+                : [];
+            const scopedNotes =
+              action.scope === 'bases'
+                ? currentNotes.filter((n) =>
+                    scopedBases.some((b) => noteMatchesBase(n, b))
+                  )
+                : currentNotes;
+
+            const matchedNotes: NoteSummary[] = [];
+            if (resolvedQuery) {
+              for (const n of scopedNotes) {
+                const doc = await client.readNote(n.id);
+                if (!doc) continue;
+                if (
+                  noteContentMatchesQuery(n, doc.content || '', resolvedQuery, {
+                    searchIn: action.searchIn,
+                    caseSensitive: action.caseSensitive,
+                  })
+                ) {
+                  matchedNotes.push(n);
+                }
+              }
+            }
+
+            const outputs = formatMatchedNotesOutput(matchedNotes);
+            recordStepOutput(pipelineCtx, stepNum, outputs);
+
+            if (action.eachActions?.length && matchedNotes.length > 0) {
+              const savedPrev = { ...pipelineCtx.prev };
+              for (const matchedNote of matchedNotes) {
+                if (stopped) break;
+                pipelineCtx.prev = {
+                  ...savedPrev,
+                  noteId: matchedNote.id,
+                  noteTitle: matchedNote.title,
+                  folder: matchedNote.folder,
+                };
+                await runActionList(action.eachActions);
+              }
+              pipelineCtx.prev = { ...pipelineCtx.prev, ...savedPrev };
+            }
           }
         }
       };

@@ -25,6 +25,7 @@ import {
   type BasePropertyOperator,
   type ButtonAction,
   type ButtonColorId,
+  type FindNotesContainingAction,
   type IfConditionAction,
   type LogicCondition,
   type LogicOperator,
@@ -40,6 +41,7 @@ import {
   Copy,
   Database,
   FilePlus,
+  FileSearch,
   FileText,
   FolderPlus,
   GitBranch,
@@ -189,6 +191,16 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     descEn: 'Append or prepend a line or task to a note',
     badgeBg: '#0D9488',
     icon: <ListPlus size={14} className="text-white" />,
+  },
+  {
+    type: 'find-notes-containing',
+    category: 'templates',
+    titleTr: 'İçeren Notları Bul',
+    titleEn: 'Notes That Contain',
+    descTr: 'Not içinde anahtar kelime ara ve bulduklarını aksiyona sok',
+    descEn: 'Search for a keyword inside notes and run actions on matches',
+    badgeBg: '#0891B2',
+    icon: <FileSearch size={14} className="text-white" />,
   },
   {
     type: 'ask-input',
@@ -383,7 +395,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<CatalogCategory | null>(null);
   const [insertTarget, setInsertTarget] = useState<{
     parentId: string;
-    branch: 'then' | 'else';
+    branch: 'then' | 'else' | 'each';
   } | null>(null);
 
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -547,21 +559,32 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
     const appendToBranch = (
       list: ButtonAction[],
       parentId: string,
-      branch: 'then' | 'else',
+      branch: 'then' | 'else' | 'each',
       item: ButtonAction
     ): ButtonAction[] =>
       list.map((act) => {
-        if (act.type !== 'if-condition') return act;
-        if (act.id === parentId) {
-          return branch === 'then'
-            ? { ...act, thenActions: [...act.thenActions, item] }
-            : { ...act, elseActions: [...act.elseActions, item] };
+        if (act.type === 'if-condition') {
+          if (act.id === parentId && (branch === 'then' || branch === 'else')) {
+            return branch === 'then'
+              ? { ...act, thenActions: [...act.thenActions, item] }
+              : { ...act, elseActions: [...act.elseActions, item] };
+          }
+          return {
+            ...act,
+            thenActions: appendToBranch(act.thenActions, parentId, branch, item),
+            elseActions: appendToBranch(act.elseActions, parentId, branch, item),
+          };
         }
-        return {
-          ...act,
-          thenActions: appendToBranch(act.thenActions, parentId, branch, item),
-          elseActions: appendToBranch(act.elseActions, parentId, branch, item),
-        };
+        if (act.type === 'find-notes-containing') {
+          if (act.id === parentId && branch === 'each') {
+            return { ...act, eachActions: [...(act.eachActions || []), item] };
+          }
+          return {
+            ...act,
+            eachActions: appendToBranch(act.eachActions || [], parentId, branch, item),
+          };
+        }
+        return act;
       });
 
     if (insertTarget) {
@@ -779,9 +802,13 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
                       ? isEn
                         ? 'Adding to: If (True)'
                         : 'Ekleniyor: Eğer (Doğruysa)'
-                      : isEn
-                        ? 'Adding to: Otherwise (Else)'
-                        : 'Ekleniyor: Değilse (Else)'}
+                      : insertTarget.branch === 'else'
+                        ? isEn
+                          ? 'Adding to: Otherwise (Else)'
+                          : 'Ekleniyor: Değilse (Else)'
+                        : isEn
+                          ? 'Adding to: For Each Found Note'
+                          : 'Ekleniyor: Bulunan Her Not İçin'}
                   </span>
                   <button
                     type="button"
@@ -874,9 +901,9 @@ interface ShortcutStepRowProps {
   members: MemberProfile[];
   locale: ResolvedLocale;
   expandedIds: Record<string, boolean>;
-  insertTarget: { parentId: string; branch: 'then' | 'else' } | null;
+  insertTarget: { parentId: string; branch: 'then' | 'else' | 'each' } | null;
   onSetInsertTarget: (
-    target: { parentId: string; branch: 'then' | 'else' } | null
+    target: { parentId: string; branch: 'then' | 'else' | 'each' } | null
   ) => void;
   onToggleExpandId: (id: string) => void;
   onToggleExpand: () => void;
@@ -927,7 +954,8 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
       a.type === 'create-folder-with-templates' ||
       a.type === 'create-note' ||
       a.type === 'create-note-from-template' ||
-      a.type === 'open-note'
+      a.type === 'open-note' ||
+      a.type === 'find-notes-containing'
   );
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -953,7 +981,9 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     ? 'message'
                     : action.type === 'append-to-note'
                       ? 'content'
-                      : null);
+                      : action.type === 'find-notes-containing'
+                        ? 'query'
+                        : null);
     if (!field) return;
     const current = String(
       (action as unknown as Record<string, unknown>)[field] ?? ''
@@ -1608,6 +1638,29 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   ? 'Entire Vault'
                   : 'Tüm Vault'}
             </span>
+          </span>
+        );
+      case 'find-notes-containing':
+        return (
+          <span>
+            {isEn ? 'Notes containing' : 'İçeren notlar:'}
+            <span className={pillClass}>
+              {action.query.trim() || (isEn ? 'keyword...' : 'anahtar kelime...')}
+            </span>
+            {isEn ? 'in' : 'kapsam:'}
+            <span className={pillClass}>
+              {action.scope === 'bases'
+                ? `${action.baseIds.length} Base`
+                : isEn
+                  ? 'Entire Vault'
+                  : 'Tüm Vault'}
+            </span>
+            {(action.eachActions?.length || 0) > 0 && (
+              <span className={pillClass}>
+                → {action.eachActions.length}{' '}
+                {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
           </span>
         );
     }
@@ -2876,6 +2929,236 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     : 'Görev kutucuğu olarak ekle (- [ ])'}
                 </span>
               </label>
+            </div>
+          )}
+
+          {action.type === 'find-notes-containing' && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Keyword / Phrase to Find' : 'Aranacak Anahtar Kelime'}
+                  </label>
+                  <input
+                    type="text"
+                    value={action.query}
+                    onFocus={() => setFocusedField('query')}
+                    onChange={(e) => onChange({ query: e.target.value })}
+                    placeholder={
+                      isEn
+                        ? 'e.g. TODO, #urgent, {{prev.input}}'
+                        : 'örn. TODO, acil, {{prev.input}}'
+                    }
+                    className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Search In' : 'Nerede Ara'}
+                  </label>
+                  <AppSelect
+                    size="xs"
+                    value={action.searchIn || 'content'}
+                    onChange={(val) =>
+                      onChange({
+                        searchIn: val as 'content' | 'title_and_content',
+                      })
+                    }
+                    options={[
+                      {
+                        value: 'content',
+                        label: isEn ? 'Note Content Only' : 'Sadece Not İçeriği',
+                      },
+                      {
+                        value: 'title_and_content',
+                        label: isEn ? 'Title & Content' : 'Başlık ve İçerik',
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                    {isEn ? 'Scope' : 'Kapsam'}
+                  </label>
+                  <AppSelect
+                    size="xs"
+                    value={action.scope}
+                    onChange={(val) =>
+                      onChange({ scope: val as 'vault' | 'bases' })
+                    }
+                    options={[
+                      {
+                        value: 'vault',
+                        label: isEn ? 'Entire Vault' : 'Tüm Vault',
+                      },
+                      {
+                        value: 'bases',
+                        label: isEn
+                          ? 'Selected Bases Only'
+                          : "Sadece Seçili Base'ler",
+                      },
+                    ]}
+                  />
+                </div>
+
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pb-1.5">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(action.caseSensitive)}
+                    onChange={(e) => onChange({ caseSensitive: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn ? 'Case sensitive' : 'Büyük/küçük harf duyarlı'}
+                  </span>
+                </label>
+              </div>
+
+              {action.scope === 'bases' && bases.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bases.map((base) => {
+                    const selected = action.baseIds.includes(base.id);
+                    return (
+                      <button
+                        key={base.id}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? action.baseIds.filter((id) => id !== base.id)
+                            : [...action.baseIds, base.id];
+                          onChange({ baseIds: next });
+                        }}
+                        className={`px-2 py-1 rounded-md border text-[11px] flex items-center gap-1 cursor-pointer transition ${
+                          selected
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-medium'
+                            : 'bg-[var(--vsc-sidebar-bg)] border-[var(--vsc-border)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {selected && <Check size={10} />}
+                        <span>{base.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Nested For-Each-Matched-Note Actions */}
+              <div className="pl-3.5 ml-1 border-l-2 border-cyan-500/40 space-y-2 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                    {isEn
+                      ? 'For each matched note, run'
+                      : 'Bulunan her not için çalıştır'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetInsertTarget(
+                        insertTarget?.parentId === action.id &&
+                          insertTarget?.branch === 'each'
+                          ? null
+                          : { parentId: action.id, branch: 'each' }
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium flex items-center gap-1 cursor-pointer transition border ${
+                      insertTarget?.parentId === action.id &&
+                      insertTarget?.branch === 'each'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] border-[var(--vsc-border)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <Plus size={10} />
+                    <span>
+                      {insertTarget?.parentId === action.id &&
+                      insertTarget?.branch === 'each'
+                        ? isEn
+                          ? 'Click action on right →'
+                          : 'Sağdan aksiyon seç →'
+                        : isEn
+                          ? 'Add step'
+                          : 'Adım ekle'}
+                    </span>
+                  </button>
+                </div>
+
+                {(action.eachActions?.length || 0) === 0 ? (
+                  <div className="text-[11px] text-[var(--text-faint)] italic py-0.5">
+                    {isEn
+                      ? 'Optional: add actions to run on every matched note, or use {{prev.matchedLinks}} in later steps.'
+                      : 'İsteğe bağlı: bulunan her notta çalışacak aksiyonlar ekleyin veya sonraki adımlarda {{prev.matchedLinks}} kullanın.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {action.eachActions.map((child, cIdx) => (
+                      <ShortcutStepRow
+                        key={child.id}
+                        index={cIdx}
+                        total={action.eachActions.length}
+                        action={child}
+                        isExpanded={Boolean(expandedIds[child.id])}
+                        previousActions={[
+                          ...previousActions,
+                          action,
+                          ...action.eachActions.slice(0, cIdx),
+                        ]}
+                        bases={bases}
+                        notes={notes}
+                        folders={folders}
+                        templates={templates}
+                        members={members}
+                        locale={locale}
+                        expandedIds={expandedIds}
+                        insertTarget={insertTarget}
+                        onSetInsertTarget={onSetInsertTarget}
+                        onToggleExpandId={onToggleExpandId}
+                        onToggleExpand={() => onToggleExpandId(child.id)}
+                        onChange={(patch) => {
+                          const next = action.eachActions.map((a, i) =>
+                            i === cIdx ? ({ ...a, ...patch } as ButtonAction) : a
+                          );
+                          onChange({
+                            eachActions: next,
+                          } as Partial<FindNotesContainingAction>);
+                        }}
+                        onMove={(delta) => {
+                          const target = cIdx + delta;
+                          if (target < 0 || target >= action.eachActions.length)
+                            return;
+                          const next = [...action.eachActions];
+                          const [item] = next.splice(cIdx, 1);
+                          next.splice(target, 0, item);
+                          onChange({
+                            eachActions: next,
+                          } as Partial<FindNotesContainingAction>);
+                        }}
+                        onDuplicate={() => {
+                          const copy = {
+                            ...child,
+                            id: createActionId('act'),
+                          } as ButtonAction;
+                          const next = [...action.eachActions];
+                          next.splice(cIdx + 1, 0, copy);
+                          onChange({
+                            eachActions: next,
+                          } as Partial<FindNotesContainingAction>);
+                        }}
+                        onRemove={() => {
+                          const next = action.eachActions.filter(
+                            (_, i) => i !== cIdx
+                          );
+                          onChange({
+                            eachActions: next,
+                          } as Partial<FindNotesContainingAction>);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
