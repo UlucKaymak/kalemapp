@@ -1651,9 +1651,15 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
             <span className={pillClass}>
               {action.scope === 'bases'
                 ? `${action.baseIds.length} Base`
-                : isEn
-                  ? 'Entire Vault'
-                  : 'Tüm Vault'}
+                : action.scope === 'folder'
+                  ? action.folderPath === PREV_FOLDER_TOKEN
+                    ? isEn
+                      ? 'Previous Folder'
+                      : 'Önceki Klasör'
+                    : action.folderPath || (isEn ? 'Root' : 'Ana Klasör')
+                  : isEn
+                    ? 'Entire Vault'
+                    : 'Tüm Vault'}
             </span>
             {(action.eachActions?.length || 0) > 0 && (
               <span className={pillClass}>
@@ -2988,12 +2994,16 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     size="xs"
                     value={action.scope}
                     onChange={(val) =>
-                      onChange({ scope: val as 'vault' | 'bases' })
+                      onChange({ scope: val as 'vault' | 'bases' | 'folder' })
                     }
                     options={[
                       {
                         value: 'vault',
                         label: isEn ? 'Entire Vault' : 'Tüm Vault',
+                      },
+                      {
+                        value: 'folder',
+                        label: isEn ? 'Selected Folder' : 'Seçili Klasör',
                       },
                       {
                         value: 'bases',
@@ -3017,6 +3027,52 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   </span>
                 </label>
               </div>
+
+              {action.scope === 'folder' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                      {isEn ? 'Target Folder' : 'Hedef Klasör'}
+                    </label>
+                    <AppSelect
+                      size="xs"
+                      value={action.folderPath ?? ''}
+                      onChange={(val) => onChange({ folderPath: val })}
+                      options={[
+                        ...(hasPrevFolderStep
+                          ? [
+                              {
+                                value: PREV_FOLDER_TOKEN,
+                                label: isEn
+                                  ? 'Folder from previous step'
+                                  : 'Önceki adımdaki klasör',
+                              },
+                            ]
+                          : []),
+                        {
+                          value: '',
+                          label: isEn ? 'Root Folder (/)' : 'Ana Klasör (/)',
+                        },
+                        ...folders.map((f) => ({ value: f, label: f })),
+                      ]}
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pb-1.5">
+                    <input
+                      type="checkbox"
+                      checked={action.includeSubfolders !== false}
+                      onChange={(e) =>
+                        onChange({ includeSubfolders: e.target.checked })
+                      }
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {isEn ? 'Include subfolders' : 'Alt klasörleri dahil et'}
+                    </span>
+                  </label>
+                </div>
+              )}
 
               {action.scope === 'bases' && bases.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">

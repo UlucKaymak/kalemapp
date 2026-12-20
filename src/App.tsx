@@ -136,6 +136,7 @@ import {
   formatMemberMentions,
   loadActionButtons,
   noteContentMatchesQuery,
+  noteMatchesFolderScope,
   PREV_FOLDER_TOKEN,
   PREV_NOTE_TOKEN,
   recordStepOutput,
@@ -3896,12 +3897,26 @@ export const App: React.FC = () => {
               action.scope === 'bases'
                 ? currentBases.filter((b) => action.baseIds.includes(b.id))
                 : [];
+            const resolvedTargetFolder =
+              action.scope === 'folder'
+                ? action.folderPath === PREV_FOLDER_TOKEN
+                  ? pipelineCtx.prev.folder || ''
+                  : resolveActionParams(action.folderPath || '', pipelineCtx)
+                : '';
             const scopedNotes =
               action.scope === 'bases'
                 ? currentNotes.filter((n) =>
                     scopedBases.some((b) => noteMatchesBase(n, b))
                   )
-                : currentNotes;
+                : action.scope === 'folder'
+                  ? currentNotes.filter((n) =>
+                      noteMatchesFolderScope(
+                        n.folder,
+                        resolvedTargetFolder,
+                        action.includeSubfolders !== false
+                      )
+                    )
+                  : currentNotes;
 
             const matchedNotes: NoteSummary[] = [];
             if (resolvedQuery) {

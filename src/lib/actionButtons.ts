@@ -202,8 +202,10 @@ export interface FindNotesContainingAction {
   id: string;
   type: 'find-notes-containing';
   query: string;
-  scope: 'vault' | 'bases';
+  scope: 'vault' | 'bases' | 'folder';
   baseIds: string[];
+  folderPath?: string;
+  includeSubfolders?: boolean;
   searchIn?: 'content' | 'title_and_content';
   caseSensitive?: boolean;
   eachActions: ButtonAction[];
@@ -566,6 +568,8 @@ export function createDefaultAction(
         query: '',
         scope: 'vault',
         baseIds: [],
+        folderPath: '',
+        includeSubfolders: true,
         searchIn: 'content',
         caseSensitive: false,
         eachActions: [],
@@ -1157,4 +1161,18 @@ export function formatMatchedNotesOutput(
     matchedLinks: matched.map((n) => `- [[${n.title}]]`).join('\n'),
     matchedTitles: matched.map((n) => n.title).join(', '),
   };
+}
+
+export function noteMatchesFolderScope(
+  noteFolder: string,
+  targetFolder: string,
+  includeSubfolders = true
+): boolean {
+  const normalizedNote = (noteFolder || '').replace(/^\/+|\/+$/g, '');
+  const normalizedTarget = (targetFolder || '').replace(/^\/+|\/+$/g, '');
+  if (!normalizedTarget) {
+    return includeSubfolders ? true : normalizedNote === '';
+  }
+  if (normalizedNote === normalizedTarget) return true;
+  return includeSubfolders && normalizedNote.startsWith(`${normalizedTarget}/`);
 }

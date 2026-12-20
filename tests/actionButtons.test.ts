@@ -14,6 +14,7 @@ import {
   getActionSummaryLabel,
   getAvailableOutputVars,
   noteContentMatchesQuery,
+  noteMatchesFolderScope,
   noteMatchesPropertyRule,
   recordStepOutput,
   resolveActionParams,
@@ -346,5 +347,13 @@ describe('actionButtons', () => {
       expect(vars.map((v) => v.token)).toContain('{{prev.matchedLinks}}');
       expect(vars.map((v) => v.token)).toContain('{{prev.count}}');
     }
+
+    expect(noteMatchesFolderScope('Work/Sprints', 'Work', true)).toBe(true);
+    expect(noteMatchesFolderScope('Work/Sprints', 'Work', false)).toBe(false);
+    expect(noteMatchesFolderScope('Work', 'Work', false)).toBe(true);
+    expect(noteMatchesFolderScope('Personal', 'Work', true)).toBe(false);
+    expect(noteMatchesFolderScope('Work', '', true)).toBe(true);
+    expect(noteMatchesFolderScope('Work', '', false)).toBe(false);
+    expect(noteMatchesFolderScope('', '', false)).toBe(true);
   });
 });
