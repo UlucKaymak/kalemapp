@@ -102,7 +102,7 @@ interface SideBarProps {
   favoriteNoteIds?: string[];
   onToggleFavoriteNote?: (noteId: string) => void;
   onReorderFavoriteNotes?: (nextIds: string[]) => void;
-  onSelectNote: (noteId: string) => void;
+  onSelectNote: (noteId: string, e?: React.MouseEvent) => void;
   onSelectDatabase: (dbId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
   onSelectFile?: (node: VaultTreeNode) => void;
@@ -1015,7 +1015,7 @@ export const SideBar: React.FC<SideBarProps> = ({
           } else if (isGenericFile) {
             onSelectFile?.(node);
           } else {
-            onSelectNote(node.id);
+            onSelectNote(node.id, e);
           }
         }}
         onContextMenu={(e) => {
@@ -1321,7 +1321,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                                   } else if (isChildFile) {
                                     onSelectFile?.(child);
                                   } else {
-                                    onSelectNote(child.id);
+                                    onSelectNote(child.id, e);
                                   }
                                 }}
                                 onContextMenu={(e) => {
@@ -1460,9 +1460,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                                 setDraggedFavoriteId(null);
                                 setFavoriteDropTargetId(null);
                               }}
-                              onClick={() => {
+                              onClick={(e) => {
                                 if (fav.kind === 'note') {
-                                  onSelectNote(fav.id);
+                                  onSelectNote(fav.id, e);
                                 } else if (fav.kind === 'base') {
                                   onSelectDatabase(fav.id);
                                 } else if (fav.kind === 'canvas') {
@@ -2148,7 +2148,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               <button
                 key={n.id}
                 type="button"
-                onClick={() => onSelectNote(n.id)}
+                onClick={(e) => onSelectNote(n.id, e)}
                 className="w-full text-left p-2 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer border border-transparent hover:border-[var(--vsc-border)]"
               >
                 <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
@@ -2339,7 +2339,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => onSelectNote(t.id)}
+                      onClick={(e) => onSelectNote(t.id, e)}
                       className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
@@ -2497,7 +2497,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                         <button
                           key={n.id}
                           type="button"
-                          onClick={() => onSelectNote(n.id)}
+                          onClick={(e) => onSelectNote(n.id, e)}
                           className="w-full h-[23px] px-2 flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] rounded cursor-pointer text-left"
                         >
                           <AppIcon

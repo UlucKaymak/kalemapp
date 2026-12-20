@@ -6324,7 +6324,9 @@ export const App: React.FC = () => {
             onEditActionButton={(btn) => setButtonEditorModal({ editing: btn })}
             onDuplicateActionButton={handleDuplicateActionButton}
             onDeleteActionButton={handleDeleteActionButton}
-            onSelectNote={openNote}
+            onSelectNote={(noteId, e) =>
+              e?.altKey ? void openPeekNote(noteId) : void openNote(noteId)
+            }
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
             onSelectFile={(node) => openFile(node)}
