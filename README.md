@@ -44,7 +44,7 @@ Kalemlique/
 
 **Vault Files:** `*.md` (notes) · `*.base` (databases) · `*.canvas` (boards) · `.kalem/members.json` & `.kalem/team.json` (team config) · `.kalem/ink/<hash>.json` (ink sidecars) · `_assets/` (local attachments)
 
-## Development & Self-Hosting
+## Development
 
 **Prerequisites:** Node.js 20+ and npm.
 
@@ -58,7 +58,25 @@ npm run build        # Production build (Electron + Renderer)
 npm run package      # Package desktop app (electron-builder)
 ```
 
-**Self-Hosting:** See [workers/auth-api/README.md](workers/auth-api/README.md) to deploy your own Teamspace Homeserver, then configure its URL under **Settings → Profile → Identity & Recovery → Homeserver**.
+## Self-Hosting a Teamspace Homeserver
+
+Teams can run their own federated Homeserver on **Cloudflare Workers + D1 + Durable Objects** (`workers/auth-api`):
+
+1. **Create a D1 database & update config:**
+   ```bash
+   cd workers/auth-api
+   npm install
+   npx wrangler d1 create kalemlique-auth-db
+   ```
+   In [`workers/auth-api/wrangler.jsonc`](workers/auth-api/wrangler.jsonc), set `d1_databases[0].database_id` to the returned ID and `vars.PUBLIC_HOST` to your Worker hostname or custom domain.
+2. **Apply migrations & deploy:**
+   ```bash
+   npm run db:migrate:remote
+   npm run deploy
+   ```
+3. **Connect the desktop app:** Open **Settings → Profile → Identity & Recovery → Homeserver** and enter your deployed Worker URL (`https://<your-host>`).
+
+For local Worker testing (`http://localhost:8787`), run `npm run db:migrate:local && npm run dev`. See [`workers/auth-api/README.md`](workers/auth-api/README.md) for endpoints and architecture details.
 
 ## Key Shortcuts
 
