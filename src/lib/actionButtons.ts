@@ -10,6 +10,7 @@ import type {
   MemberProfile,
   NoteSummary,
   ResolvedLocale,
+  VaultTreeNode,
 } from '@shared/types';
 
 export type ButtonColorId =
@@ -269,6 +270,22 @@ export interface FindFoldersContainingAction {
   eachActions: ButtonAction[];
 }
 
+export interface FindEmptyFoldersAction {
+  id: string;
+  type: 'find-empty-folders';
+  parentFolder?: string;
+  includeNestedEmpty?: boolean;
+  eachActions: ButtonAction[];
+}
+
+export interface DeleteFolderAction {
+  id: string;
+  type: 'delete-folder';
+  folder: string;
+  onlyIfEmpty?: boolean;
+  recursive?: boolean;
+}
+
 export interface FindCanvasesContainingAction {
   id: string;
   type: 'find-canvases-containing';
@@ -505,6 +522,16 @@ export function getAvailableOutputVars(
       add('{{prev.folder}}', isEn ? 'First matched folder' : 'Bulunan ilk klasör');
       add('{{prev.matchedLinks}}', isEn ? 'Matched folder list' : 'Bulunan klasör listesi');
       add('{{prev.matchedTitles}}', isEn ? 'Matched folder names' : 'Bulunan klasör adları');
+    } else if (act.type === 'find-empty-folders') {
+      add('{{prev.count}}', isEn ? 'Empty folders count' : 'Boş klasör sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.folder}}', isEn ? 'First empty folder' : 'Bulunan ilk boş klasör');
+      add('{{prev.matchedLinks}}', isEn ? 'Empty folder list' : 'Boş klasör listesi');
+      add('{{prev.matchedTitles}}', isEn ? 'Empty folder names' : 'Boş klasör adları');
+    } else if (act.type === 'delete-folder') {
+      add('{{prev.count}}', isEn ? 'Deleted folder count' : 'Silinen klasör sayısı');
+      add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
+      add('{{prev.folder}}', isEn ? 'Deleted folder' : 'Silinen klasör');
     } else if (act.type === 'find-canvases-containing') {
       add('{{prev.count}}', isEn ? 'Matched canvases count' : 'Bulunan canvas sayısı');
       add(`{{step${stepNum}.count}}`, isEn ? `Step ${stepNum} count` : `${stepNum}. adım sayısı`);
@@ -552,6 +579,8 @@ export type ButtonAction =
   | LinkUnlinkedMentionsAction
   | FindNotesContainingAction
   | FindFoldersContainingAction
+  | FindEmptyFoldersAction
+  | DeleteFolderAction
   | FindCanvasesContainingAction
   | FindBasesContainingAction;
 
@@ -817,6 +846,22 @@ export function createDefaultAction(
         parentFolder: '',
         caseSensitive: false,
         eachActions: [],
+      };
+    case 'find-empty-folders':
+      return {
+        id: createActionId('fef'),
+        type: 'find-empty-folders',
+        parentFolder: '',
+        includeNestedEmpty: false,
+        eachActions: [],
+      };
+    case 'delete-folder':
+      return {
+        id: createActionId('delf'),
+        type: 'delete-folder',
+        folder: '',
+        onlyIfEmpty: true,
+        recursive: false,
       };
     case 'find-canvases-containing':
       return {
@@ -1147,6 +1192,26 @@ export function getActionSummaryLabel(
         : isEn
           ? 'Folders that contain...'
           : 'İçeren klasörleri bul...';
+    case 'find-empty-folders':
+      return action.parentFolder?.trim()
+        ? isEn
+          ? `Empty folders in "${action.parentFolder.trim()}"`
+          : `"${action.parentFolder.trim()}" içindeki boş klasörleri bul`
+        : isEn
+          ? 'Find empty folders'
+          : 'Boş klasörleri bul';
+    case 'delete-folder':
+      return action.folder === PREV_FOLDER_TOKEN
+        ? isEn
+          ? 'Delete previous folder'
+          : 'Önceki klasörü sil'
+        : action.folder.trim()
+          ? isEn
+            ? `Delete folder "${action.folder.trim()}"`
+            : `"${action.folder.trim()}" klasörünü sil`
+          : isEn
+            ? 'Delete folder'
+            : 'Klasör sil';
     case 'find-canvases-containing':
       return action.query.trim()
         ? isEn
@@ -1627,4 +1692,95 @@ export function extractUrlsFromText(text: string): string[] {
   return Array.from(
     new Set(matches.map((u) => u.replace(/[.,;:!?]+$/, '')).filter(Boolean))
   );
+}
+
+function normalizeFolderPath(folderPath: string): string {
+  return (folderPath || '').trim().replace(/^\/+|\/+$/g, '');
+}
+
+export function getParentFolderPath(folderPath: string): string {
+  const clean = normalizeFolderPath(folderPath);
+  const idx = clean.lastIndexOf('/');
+  return idx >= 0 ? clean.slice(0, idx) : '';
+}
+
+function findFolderNodeInTree(
+  nodes: VaultTreeNode[],
+  targetPath: string
+): VaultTreeNode | null {
+  for (const node of nodes) {
+    if (node.type === 'folder') {
+      if (normalizeFolderPath(node.path) === targetPath) {
+        return node;
+      }
+      if (node.children?.length) {
+        const found = findFolderNodeInTree(node.children, targetPath);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
+export function isFolderEmptyInTree(
+  tree: VaultTreeNode[],
+  folderPath: string
+): boolean {
+  const clean = normalizeFolderPath(folderPath);
+  if (!clean) return false;
+  const node = findFolderNodeInTree(tree, clean);
+  if (!node) return false;
+  return !node.children || node.children.length === 0;
+}
+
+/**
+ * Finds empty folders in the vault tree (post-order, deepest first).
+ * When `includeNestedEmpty` is true, folders that only contain empty subfolders
+ * are also included. Hidden folders (starting with `.`) are always skipped.
+ */
+export function findEmptyFoldersInTree(
+  tree: VaultTreeNode[],
+  options?: {
+    parentFolder?: string;
+    includeNestedEmpty?: boolean;
+  }
+): string[] {
+  const parentFilter = normalizeFolderPath(options?.parentFolder || '');
+  const includeNested = Boolean(options?.includeNestedEmpty);
+  const results: string[] = [];
+
+  const visit = (nodes: VaultTreeNode[]): boolean => {
+    let allSubfoldersEmpty = true;
+    for (const node of nodes) {
+      if (node.type !== 'folder') {
+        allSubfoldersEmpty = false;
+        continue;
+      }
+      if (node.name.startsWith('.')) {
+        allSubfoldersEmpty = false;
+        continue;
+      }
+      const children = node.children || [];
+      const strictlyEmpty = children.length === 0;
+      const childrenAreEmpty = strictlyEmpty ? true : visit(children);
+      const isEffectivelyEmpty = includeNested ? childrenAreEmpty : strictlyEmpty;
+
+      if (!isEffectivelyEmpty) {
+        allSubfoldersEmpty = false;
+      }
+
+      if (isEffectivelyEmpty) {
+        const nodePath = normalizeFolderPath(node.path);
+        const matchesParent =
+          !parentFilter || noteMatchesFolderScope(nodePath, parentFilter, true);
+        if (matchesParent) {
+          results.push(nodePath);
+        }
+      }
+    }
+    return allSubfoldersEmpty;
+  };
+
+  visit(tree);
+  return results;
 }

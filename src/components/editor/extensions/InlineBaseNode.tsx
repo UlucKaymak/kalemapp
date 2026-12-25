@@ -322,7 +322,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     [activeView?.filters, filterStr]
   );
 
-  const [filterBarHidden, setFilterBarHidden] = useState(false);
+  const [filterBarHidden, setFilterBarHidden] = useState(true);
   const [filterBarRequest, setFilterBarRequest] = useState<FilterSortBarRequest | null>(null);
 
   const records = useMemo(() => {

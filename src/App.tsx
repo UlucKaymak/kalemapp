@@ -135,6 +135,7 @@ import {
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   extractUrlsFromText,
+  findEmptyFoldersInTree,
   findMatchingNotesInBases,
   folderMatchesQuery,
   formatMatchedBasesOutput,
@@ -142,6 +143,8 @@ import {
   formatMatchedFoldersOutput,
   formatMatchedNotesOutput,
   formatMemberMentions,
+  getParentFolderPath,
+  isFolderEmptyInTree,
   loadActionButtons,
   noteContentMatchesQuery,
   noteMatchesFolderScope,
@@ -3597,6 +3600,7 @@ export const App: React.FC = () => {
       let customToastMessage: string | undefined;
       let stopped = false;
       let currentNotes = vaultRef.current.notes;
+      let currentTree = vaultRef.current.tree;
       const currentBases = vaultRef.current.databases;
 
       const runActionList = async (list: ButtonAction[]): Promise<void> => {
@@ -3625,6 +3629,47 @@ export const App: React.FC = () => {
             const refreshed = await client.scanVault();
             setVault(refreshed);
             currentNotes = refreshed.notes;
+            currentTree = refreshed.tree;
+          } else if (action.type === 'delete-folder') {
+            const rawFolder =
+              action.folder === PREV_FOLDER_TOKEN
+                ? pipelineCtx.prev.folder || ''
+                : resolveActionParams(action.folder, pipelineCtx);
+            const targetFolder = rawFolder.trim().replace(/^\/+|\/+$/g, '');
+            let stepDeleted = 0;
+            if (targetFolder) {
+              const latestTree = vaultRef.current?.tree ?? currentTree;
+              const onlyIfEmpty = action.onlyIfEmpty ?? true;
+              const canDelete =
+                !onlyIfEmpty || isFolderEmptyInTree(latestTree, targetFolder);
+              if (canDelete) {
+                await handleDeleteFolder(targetFolder);
+                deletedCount += 1;
+                stepDeleted += 1;
+                let latestIndex = await client.scanVault();
+                setVault(latestIndex);
+                currentNotes = latestIndex.notes;
+                currentTree = latestIndex.tree;
+
+                if (action.recursive) {
+                  let parent = getParentFolderPath(targetFolder);
+                  while (parent && isFolderEmptyInTree(currentTree, parent)) {
+                    await handleDeleteFolder(parent);
+                    deletedCount += 1;
+                    stepDeleted += 1;
+                    latestIndex = await client.scanVault();
+                    setVault(latestIndex);
+                    currentNotes = latestIndex.notes;
+                    currentTree = latestIndex.tree;
+                    parent = getParentFolderPath(parent);
+                  }
+                }
+              }
+            }
+            recordStepOutput(pipelineCtx, stepNum, {
+              count: stepDeleted,
+              folder: targetFolder || undefined,
+            });
           } else if (action.type === 'update-base-property') {
             const resolvedFilterVal = resolveActionParams(action.value, pipelineCtx);
             const resolvedTargetVal = resolveActionParams(
@@ -4297,6 +4342,32 @@ export const App: React.FC = () => {
                 }
               }
             }
+
+            const outputs = formatMatchedFoldersOutput(matchedFolders);
+            recordStepOutput(pipelineCtx, stepNum, outputs);
+
+            if (action.eachActions?.length && matchedFolders.length > 0) {
+              const savedPrev = { ...pipelineCtx.prev };
+              for (const folder of matchedFolders) {
+                if (stopped) break;
+                pipelineCtx.prev = {
+                  ...savedPrev,
+                  folder,
+                };
+                await runActionList(action.eachActions);
+              }
+              pipelineCtx.prev = { ...pipelineCtx.prev, ...savedPrev };
+            }
+          } else if (action.type === 'find-empty-folders') {
+            const parentFilter = resolveActionParams(
+              action.parentFolder || '',
+              pipelineCtx
+            ).trim();
+            const latestTree = vaultRef.current?.tree ?? currentTree;
+            const matchedFolders = findEmptyFoldersInTree(latestTree, {
+              parentFolder: parentFilter || undefined,
+              includeNestedEmpty: Boolean(action.includeNestedEmpty),
+            });
 
             const outputs = formatMatchedFoldersOutput(matchedFolders);
             recordStepOutput(pipelineCtx, stepNum, outputs);

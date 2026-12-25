@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BaseConfig, NoteSummary } from '@shared/types';
+import type { BaseConfig, NoteSummary, VaultTreeNode } from '@shared/types';
 import {
   baseMetaMatchesQuery,
   canvasDataMatchesQuery,
@@ -12,6 +12,7 @@ import {
   evaluateLogicGroup,
   extractMatchingLinksFromMarkdown,
   extractUrlsFromText,
+  findEmptyFoldersInTree,
   findMatchingNotesInBases,
   folderMatchesQuery,
   formatMatchedBasesOutput,
@@ -21,6 +22,8 @@ import {
   formatMemberMentions,
   getActionSummaryLabel,
   getAvailableOutputVars,
+  getParentFolderPath,
+  isFolderEmptyInTree,
   noteContentMatchesQuery,
   noteMatchesFolderScope,
   noteMatchesPropertyRule,
@@ -455,5 +458,100 @@ describe('actionButtons', () => {
     expect(tokens).toContain('{{vars.targetUrl}}');
     expect(tokens).toContain('{{vars.customParam}}');
     expect(tokens).toContain('{{prev.result}}');
+  });
+
+  it('finds empty folders in vault tree and checks folder emptiness', () => {
+    const tree: VaultTreeNode[] = [
+      {
+        id: 'f-kalem',
+        name: '.kalem',
+        path: '.kalem',
+        type: 'folder',
+        children: [],
+      },
+      {
+        id: 'f-empty',
+        name: 'EmptyRoot',
+        path: 'EmptyRoot',
+        type: 'folder',
+        children: [],
+      },
+      {
+        id: 'f-nested',
+        name: 'Nested',
+        path: 'Nested',
+        type: 'folder',
+        children: [
+          {
+            id: 'f-nested-sub',
+            name: 'SubEmpty',
+            path: 'Nested/SubEmpty',
+            type: 'folder',
+            children: [],
+          },
+        ],
+      },
+      {
+        id: 'f-projects',
+        name: 'Projects',
+        path: 'Projects',
+        type: 'folder',
+        children: [
+          {
+            id: 'f-proj-empty',
+            name: 'EmptyChild',
+            path: 'Projects/EmptyChild',
+            type: 'folder',
+            children: [],
+          },
+          {
+            id: 'n-1',
+            name: 'Note.md',
+            path: 'Projects/Note.md',
+            type: 'note',
+          },
+        ],
+      },
+    ];
+
+    // Strict empty: skips .kalem, includes leaf empty folders only
+    expect(findEmptyFoldersInTree(tree)).toEqual([
+      'EmptyRoot',
+      'Nested/SubEmpty',
+      'Projects/EmptyChild',
+    ]);
+
+    // Include nested empty: Nested is also included after Nested/SubEmpty
+    expect(findEmptyFoldersInTree(tree, { includeNestedEmpty: true })).toEqual([
+      'EmptyRoot',
+      'Nested/SubEmpty',
+      'Nested',
+      'Projects/EmptyChild',
+    ]);
+
+    // Scoped to parentFolder
+    expect(findEmptyFoldersInTree(tree, { parentFolder: 'Projects' })).toEqual([
+      'Projects/EmptyChild',
+    ]);
+
+    expect(isFolderEmptyInTree(tree, 'EmptyRoot')).toBe(true);
+    expect(isFolderEmptyInTree(tree, 'Projects')).toBe(false);
+    expect(isFolderEmptyInTree(tree, 'Nested')).toBe(false);
+    expect(isFolderEmptyInTree(tree, '')).toBe(false);
+    expect(getParentFolderPath('Nested/SubEmpty')).toBe('Nested');
+    expect(getParentFolderPath('EmptyRoot')).toBe('');
+
+    const findEmptyAct = createDefaultAction('find-empty-folders');
+    const delFolderAct = createDefaultAction('delete-folder');
+    expect(findEmptyAct.type).toBe('find-empty-folders');
+    expect(delFolderAct.type).toBe('delete-folder');
+    expect(getActionSummaryLabel(findEmptyAct, 'en')).toBe('Find empty folders');
+    expect(getActionSummaryLabel(delFolderAct, 'en')).toBe('Delete folder');
+    expect(getAvailableOutputVars([findEmptyAct], 'en').map((v) => v.token)).toContain(
+      '{{prev.folder}}'
+    );
+    expect(getAvailableOutputVars([delFolderAct], 'en').map((v) => v.token)).toContain(
+      '{{prev.count}}'
+    );
   });
 });

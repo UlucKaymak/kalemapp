@@ -6,6 +6,7 @@ import {
   findMatchingNotesInBases,
   getActionSummaryLabel,
   getButtonColorHex,
+  PREV_FOLDER_TOKEN,
   resolveFolderNameTemplate,
   type ActionButtonConfig,
 } from '@/lib/actionButtons';
@@ -604,6 +605,75 @@ export const ButtonRunModal: React.FC<ButtonRunModalProps> = ({
                         : `Bulunan her klasör için ${action.eachActions.length} aksiyon çalıştır`}
                     </div>
                   )}
+                </div>
+              );
+            }
+
+            if (action.type === 'find-empty-folders') {
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-emerald-400">
+                    <FolderSearch size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {action.parentFolder?.trim()
+                        ? isEn
+                          ? `Find empty folders in "${action.parentFolder.trim()}"`
+                          : `"${action.parentFolder.trim()}" içindeki boş klasörleri bul`
+                        : isEn
+                          ? 'Find empty folders in vault'
+                          : 'Vault içindeki boş klasörleri bul'}
+                    </span>
+                  </div>
+                  {action.eachActions?.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {isEn
+                        ? `Run ${action.eachActions.length} action(s) on each empty folder`
+                        : `Bulunan her boş klasör için ${action.eachActions.length} aksiyon çalıştır`}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (action.type === 'delete-folder') {
+              const folderLabel =
+                action.folder === PREV_FOLDER_TOKEN
+                  ? isEn
+                    ? 'Previous matched folder'
+                    : 'Önceki adımdaki klasör'
+                  : action.folder.trim() || (isEn ? '(unspecified)' : '(belirtilmedi)');
+              return (
+                <div
+                  key={action.id}
+                  className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 space-y-1"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-rose-400">
+                    <Trash2 size={14} />
+                    <span>
+                      #{idx + 1}{' '}
+                      {isEn
+                        ? `Move folder "${folderLabel}" to trash`
+                        : `"${folderLabel}" klasörünü çöp kutusuna taşı`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {(action.onlyIfEmpty ?? true)
+                      ? isEn
+                        ? 'Only deletes if the folder is empty'
+                        : 'Yalnızca klasör boşsa silinir'
+                      : isEn
+                        ? 'Deletes folder even if non-empty'
+                        : 'Klasör dolu olsa bile silinir'}
+                    {action.recursive
+                      ? isEn
+                        ? ' · Also cleans up empty parent folders'
+                        : ' · Boş kalan üst klasörleri de temizler'
+                      : ''}
+                  </div>
                 </div>
               );
             }

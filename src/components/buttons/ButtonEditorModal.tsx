@@ -30,6 +30,7 @@ import {
   type ButtonColorId,
   type FindBasesContainingAction,
   type FindCanvasesContainingAction,
+  type FindEmptyFoldersAction,
   type FindFoldersContainingAction,
   type FindNotesContainingAction,
   type IfConditionAction,
@@ -245,6 +246,26 @@ const ACTION_CATALOG: ActionCatalogItem[] = [
     descEn: 'Find folders by name or note content and run actions on matches',
     badgeBg: '#059669',
     icon: <FolderSearch size={14} className="text-white" />,
+  },
+  {
+    type: 'find-empty-folders',
+    category: 'templates',
+    titleTr: 'Boş Klasörleri Bul',
+    titleEn: 'Find Empty Folders',
+    descTr: 'Alt dosya/klasör içermeyen boş klasörleri bul ve işle',
+    descEn: 'Find empty folders with no files or subfolders and run actions on matches',
+    badgeBg: '#10B981',
+    icon: <FolderSearch size={14} className="text-white" />,
+  },
+  {
+    type: 'delete-folder',
+    category: 'templates',
+    titleTr: 'Klasör Sil',
+    titleEn: 'Delete Folder',
+    descTr: 'Belirtilen klasörü çöp kutusuna taşı (isteğe bağlı boşsa)',
+    descEn: 'Move a folder to trash (optionally only if empty)',
+    badgeBg: '#E11D48',
+    icon: <Trash2 size={14} className="text-white" />,
   },
   {
     type: 'find-canvases-containing',
@@ -621,7 +642,8 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         a.type === 'create-folder-with-templates' ||
         a.type === 'create-note' ||
         a.type === 'create-note-from-template' ||
-        a.type === 'find-folders-containing'
+        a.type === 'find-folders-containing' ||
+        a.type === 'find-empty-folders'
     );
     const prevHasNote = actions.some(
       (a) =>
@@ -649,6 +671,8 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         }
       }
     } else if (next.type === 'create-note' && prevHasFolder) {
+      next.folder = PREV_FOLDER_TOKEN;
+    } else if (next.type === 'delete-folder' && prevHasFolder) {
       next.folder = PREV_FOLDER_TOKEN;
     } else if (type === 'create-note-from-template' && templates[0]) {
       (next as Extract<ButtonAction, { type: 'create-note-from-template' }>).templateId =
@@ -713,6 +737,7 @@ export const ButtonEditorModal: React.FC<ButtonEditorModalProps> = ({
         if (
           act.type === 'find-notes-containing' ||
           act.type === 'find-folders-containing' ||
+          act.type === 'find-empty-folders' ||
           act.type === 'find-canvases-containing' ||
           act.type === 'find-bases-containing'
         ) {
@@ -1091,7 +1116,8 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
       a.type === 'create-folder-with-templates' ||
       a.type === 'create-note' ||
       a.type === 'create-note-from-template' ||
-      a.type === 'find-folders-containing'
+      a.type === 'find-folders-containing' ||
+      a.type === 'find-empty-folders'
   );
   const hasPrevNoteStep = previousActions.some(
     (a) =>
@@ -1136,6 +1162,8 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                           action.type === 'find-canvases-containing' ||
                           action.type === 'find-bases-containing'
                         ? 'query'
+                        : action.type === 'delete-folder'
+                          ? 'folder'
                         : action.type === 'text-block'
                           ? 'text'
                           : action.type === 'set-variable' ||
@@ -1949,6 +1977,48 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
             {(action.eachActions?.length || 0) > 0 && (
               <span className={pillClass}>
                 → {action.eachActions.length} {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
+          </span>
+        );
+      case 'find-empty-folders':
+        return (
+          <span>
+            {isEn ? 'Empty folders' : 'Boş klasörler'}
+            {action.parentFolder?.trim() && (
+              <span className={pillClass}>{action.parentFolder.trim()}</span>
+            )}
+            {action.includeNestedEmpty && (
+              <span className={pillClass}>
+                {isEn ? 'Incl. nested empty' : 'İç içe boşlar dahil'}
+              </span>
+            )}
+            {(action.eachActions?.length || 0) > 0 && (
+              <span className={pillClass}>
+                → {action.eachActions.length} {isEn ? 'step(s)' : 'adım'}
+              </span>
+            )}
+          </span>
+        );
+      case 'delete-folder':
+        return (
+          <span>
+            {isEn ? 'Delete folder' : 'Klasör sil:'}
+            <span className={pillClass}>
+              {action.folder === PREV_FOLDER_TOKEN
+                ? isEn
+                  ? 'Previous Folder'
+                  : 'Önceki Klasör'
+                : action.folder.trim() || (isEn ? 'Not selected' : 'Seçilmedi')}
+            </span>
+            {(action.onlyIfEmpty ?? true) && (
+              <span className={pillClass}>
+                {isEn ? 'Only if empty' : 'Sadece boşsa'}
+              </span>
+            )}
+            {action.recursive && (
+              <span className={pillClass}>
+                {isEn ? 'Recursive parents' : 'Özyinelemeli üst'}
               </span>
             )}
           </span>
@@ -3767,9 +3837,11 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
           )}
 
           {(action.type === 'find-folders-containing' ||
+            action.type === 'find-empty-folders' ||
             action.type === 'find-canvases-containing' ||
             action.type === 'find-bases-containing') && (
             <div className="space-y-2.5">
+              {action.type !== 'find-empty-folders' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
@@ -3876,9 +3948,11 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   </div>
                 )}
               </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {action.type === 'find-folders-containing' && (
+                {(action.type === 'find-folders-containing' ||
+                  action.type === 'find-empty-folders') && (
                   <div className="flex-1 min-w-[180px]">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
                       {isEn ? 'Parent Folder Filter (optional)' : 'Üst Klasör Filtresi (isteğe bağlı)'}
@@ -3898,24 +3972,43 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                   </div>
                 )}
 
-                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(action.caseSensitive)}
-                    onChange={(e) => onChange({ caseSensitive: e.target.checked })}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>
-                    {isEn ? 'Case sensitive' : 'Büyük/küçük harf duyarlı'}
-                  </span>
-                </label>
+                {action.type === 'find-empty-folders' ? (
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(action.includeNestedEmpty)}
+                      onChange={(e) =>
+                        onChange({ includeNestedEmpty: e.target.checked })
+                      }
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {isEn
+                        ? 'Include nested empty folders'
+                        : 'İç içe boş klasörleri dahil et'}
+                    </span>
+                  </label>
+                ) : (
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(action.caseSensitive)}
+                      onChange={(e) => onChange({ caseSensitive: e.target.checked })}
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {isEn ? 'Case sensitive' : 'Büyük/küçük harf duyarlı'}
+                    </span>
+                  </label>
+                )}
               </div>
 
               {/* Nested For-Each-Matched-Item Actions */}
               <div className="pl-3.5 ml-1 border-l-2 border-cyan-500/40 space-y-2 py-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                    {action.type === 'find-folders-containing'
+                    {action.type === 'find-folders-containing' ||
+                    action.type === 'find-empty-folders'
                       ? isEn
                         ? 'For each matched folder, run'
                         : 'Bulunan her klasör için çalıştır'
@@ -3998,6 +4091,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                             eachActions: next,
                           } as Partial<
                             | FindFoldersContainingAction
+                            | FindEmptyFoldersAction
                             | FindCanvasesContainingAction
                             | FindBasesContainingAction
                           >);
@@ -4013,6 +4107,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                             eachActions: next,
                           } as Partial<
                             | FindFoldersContainingAction
+                            | FindEmptyFoldersAction
                             | FindCanvasesContainingAction
                             | FindBasesContainingAction
                           >);
@@ -4028,6 +4123,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                             eachActions: next,
                           } as Partial<
                             | FindFoldersContainingAction
+                            | FindEmptyFoldersAction
                             | FindCanvasesContainingAction
                             | FindBasesContainingAction
                           >);
@@ -4040,6 +4136,7 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                             eachActions: next,
                           } as Partial<
                             | FindFoldersContainingAction
+                            | FindEmptyFoldersAction
                             | FindCanvasesContainingAction
                             | FindBasesContainingAction
                           >);
@@ -4048,6 +4145,94 @@ const ShortcutStepRow: React.FC<ShortcutStepRowProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {action.type === 'delete-folder' && (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+                  {isEn ? 'Folder to Delete' : 'Silinecek Klasör'}
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex-1">
+                    <AppSelect
+                      size="xs"
+                      value={
+                        action.folder === PREV_FOLDER_TOKEN ||
+                        folders.includes(action.folder)
+                          ? action.folder
+                          : '__custom__'
+                      }
+                      onChange={(val) => {
+                        if (val === '__custom__') {
+                          onChange({ folder: '' });
+                        } else {
+                          onChange({ folder: val });
+                        }
+                      }}
+                      options={[
+                        ...(hasPrevFolderStep
+                          ? [
+                              {
+                                value: PREV_FOLDER_TOKEN,
+                                label: isEn
+                                  ? 'Previous Folder ({{prev.folder}})'
+                                  : 'Önceki Klasör ({{prev.folder}})',
+                              },
+                            ]
+                          : []),
+                        ...folders.map((f) => ({ value: f, label: f })),
+                        {
+                          value: '__custom__',
+                          label: isEn
+                            ? 'Custom path / variable...'
+                            : 'Özel yol / değişken...',
+                        },
+                      ]}
+                    />
+                  </div>
+                  {action.folder !== PREV_FOLDER_TOKEN &&
+                    !folders.includes(action.folder) && (
+                      <input
+                        type="text"
+                        value={action.folder}
+                        onFocus={() => setFocusedField('folder')}
+                        onChange={(e) => onChange({ folder: e.target.value })}
+                        placeholder="{{prev.folder}}"
+                        className="flex-1 px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)]"
+                      />
+                    )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={action.onlyIfEmpty ?? true}
+                    onChange={(e) => onChange({ onlyIfEmpty: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn ? 'Only delete if empty' : 'Yalnızca boşsa sil'}
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(action.recursive)}
+                    onChange={(e) => onChange({ recursive: e.target.checked })}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    {isEn
+                      ? 'Also clean up empty parent folders'
+                      : 'Boş kalan üst klasörleri de temizle'}
+                  </span>
+                </label>
               </div>
             </div>
           )}
