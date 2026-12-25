@@ -56,6 +56,7 @@ import {
   findPairedRelation,
   getBaseSourceFolder,
   getFilterRuleValues,
+  getRelationTargetCandidates,
   isStatusOptionFinished,
   matchesFilterRule,
   normalizeBaseConfig,
@@ -3805,6 +3806,47 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     expect(noteMatchesBase(p1, base)).toBe(true);
     expect(noteMatchesBase(p2, base)).toBe(true);
     expect(noteMatchesBase(extraInVoidle, base)).toBe(false);
+
+    // Relation candidate picker and filter options targeting a folderPerRecord Base
+    // must also exclude extra notes inside record subfolders (like Design.md)
+    const tasksBase: BaseConfig = {
+      id: 'Tasks.base',
+      name: 'Tasks',
+      sourceFolder: 'Tasks',
+      properties: [
+        {
+          key: 'project',
+          label: 'Project',
+          type: 'relation',
+          relationTarget: base.id,
+        },
+      ],
+      views: [],
+    };
+    const taskNote: NoteSummary = {
+      id: 'Tasks/T1.md',
+      path: 'Tasks/T1.md',
+      folder: 'Tasks',
+      name: 'T1',
+      title: 'T1',
+      frontmatter: {},
+      updatedAt: 1,
+    };
+    const candidates = getRelationTargetCandidates(
+      base.id,
+      [base, tasksBase],
+      [p1, p2, extraInVoidle, taskNote],
+      taskNote.id
+    );
+    expect(candidates.map((c) => c.id)).toEqual([p1.id, p2.id]);
+
+    const filterOpts = resolveRelationFilterOptions(
+      tasksBase,
+      tasksBase.properties[0],
+      [base, tasksBase],
+      [p1, p2, extraInVoidle, taskNote]
+    );
+    expect(filterOpts.map((o) => o.value)).toEqual(['Kalemlique', 'Voidle']);
   });
 
   it('prunes deleted record IDs and remaps materialized IDs in Base views', () => {

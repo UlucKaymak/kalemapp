@@ -355,6 +355,9 @@ export function resolveRelationFilterOptions(
       addNoteOption(rec);
     }
   } else if (targetFolder) {
+    const targetBase = prop.relationTarget
+      ? resolveRelationTargetBase(prop.relationTarget, allBases)
+      : undefined;
     const baseSourceFolder = getBaseSourceFolder(base);
     const moreSpecificBaseFolders = allBases
       .map((b) => getBaseSourceFolder(b))
@@ -366,9 +369,13 @@ export function resolveRelationFilterOptions(
       );
 
     for (const n of allNotes) {
-      const inTarget =
-        n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`);
-      if (!inTarget) continue;
+      if (targetBase) {
+        if (!noteMatchesBase(n, targetBase)) continue;
+      } else {
+        const inTarget =
+          n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`);
+        if (!inTarget) continue;
+      }
 
       // Exclude records that belong to a different more-specific nested Base
       const inNestedOtherBase = moreSpecificBaseFolders.some(
@@ -391,6 +398,37 @@ export function resolveRelationFilterOptions(
   }
 
   return out;
+}
+
+/**
+ * Returns the candidate target notes for a `relation` property cell picker.
+ * When `relationTarget` resolves to a Base, uses `noteMatchesBase` so
+ * `folderPerRecord` bases only expose primary record notes (matching the Base rows).
+ */
+export function getRelationTargetCandidates(
+  relationTarget: string | undefined,
+  allBases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder' | 'folderPerRecord'>[],
+  allNotes: NoteSummary[],
+  excludeNoteId?: string
+): NoteSummary[] {
+  if (!relationTarget || !relationTarget.trim()) {
+    return excludeNoteId ? allNotes.filter((n) => n.id !== excludeNoteId) : allNotes;
+  }
+  const targetBase = resolveRelationTargetBase(relationTarget, allBases);
+  if (targetBase) {
+    return allNotes.filter(
+      (n) => n.id !== excludeNoteId && noteMatchesBase(n, targetBase)
+    );
+  }
+  const targetFolder = resolveRelationFolder(relationTarget, allBases);
+  if (!targetFolder) {
+    return excludeNoteId ? allNotes.filter((n) => n.id !== excludeNoteId) : allNotes;
+  }
+  return allNotes.filter(
+    (n) =>
+      n.id !== excludeNoteId &&
+      (n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`))
+  );
 }
 
 export function resolveRelationFolder(

@@ -15,6 +15,7 @@ import {
   formatNumberValue,
   getBaseSourceFolder,
   getNoteRelationRef,
+  getRelationTargetCandidates,
   hasNoteNameCollision,
   isStatusOptionFinished,
   noteMatchesBase,
@@ -2027,15 +2028,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const targetFolder = prop.relationTarget
       ? resolveRelationFolder(prop.relationTarget, bases)
       : '';
-    const candidates = prop.relationTarget
-      ? allNotes.filter(
-          (n) =>
-            n.id !== note.id &&
-            (!targetFolder ||
-              n.folder === targetFolder ||
-              n.folder.startsWith(`${targetFolder}/`))
-        )
-      : allNotes.filter((n) => n.id !== note.id);
+    const candidates = getRelationTargetCandidates(
+      prop.relationTarget,
+      bases,
+      allNotes,
+      note.id
+    );
 
     const resolveTarget = (val: string) =>
       resolveRelationTargetNote(val, allNotes, targetFolder);
