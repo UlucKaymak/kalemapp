@@ -2213,6 +2213,72 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Configure multi-language spellchecker (English + Turkish when available) and right-click spelling suggestions
+  try {
+    const ses = mainWindow.webContents.session;
+    ses.setSpellCheckerEnabled(true);
+    const available = ses.availableSpellCheckerLanguages || [];
+    const preferred = ['en-US', 'en', 'tr'].filter((lang) =>
+      available.includes(lang)
+    );
+    if (preferred.length > 0) {
+      ses.setSpellCheckerLanguages(preferred);
+    }
+  } catch {
+    // non-fatal (e.g., macOS native spellchecker manages languages automatically)
+  }
+
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const hasMisspelling = Boolean(params.misspelledWord);
+    if (!hasMisspelling && !params.isEditable) return;
+    const isEn = activeLocale === 'en';
+    const template: Electron.MenuItemConstructorOptions[] = [];
+
+    if (hasMisspelling) {
+      if (params.dictionarySuggestions.length > 0) {
+        for (const suggestion of params.dictionarySuggestions.slice(0, 6)) {
+          template.push({
+            label: suggestion,
+            click: () => {
+              mainWindow?.webContents.replaceMisspelling(suggestion);
+            },
+          });
+        }
+      } else {
+        template.push({
+          label: isEn ? 'No spelling suggestions' : 'Yazım önerisi yok',
+          enabled: false,
+        });
+      }
+      template.push({ type: 'separator' });
+      template.push({
+        label: isEn
+          ? `Add "${params.misspelledWord}" to Dictionary`
+          : `"${params.misspelledWord}" Sözlüğe Ekle`,
+        click: () => {
+          mainWindow?.webContents.session.addWordToSpellCheckerDictionary(
+            params.misspelledWord
+          );
+        },
+      });
+    }
+
+    if (params.isEditable) {
+      if (template.length > 0) template.push({ type: 'separator' });
+      template.push(
+        { label: isEn ? 'Cut' : 'Kes', role: 'cut', enabled: params.editFlags.canCut },
+        { label: isEn ? 'Copy' : 'Kopyala', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: isEn ? 'Paste' : 'Yapıştır', role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: isEn ? 'Select All' : 'Tümünü Seç', role: 'selectAll' }
+      );
+    }
+
+    if (template.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      Menu.buildFromTemplate(template).popup({ window: mainWindow });
+    }
+  });
+
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
     const isAllowed =

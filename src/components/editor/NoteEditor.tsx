@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
 import {
   PROTECTED_ATOMIC_BLOCKS,
   createFocusBodyStartTransaction,
@@ -681,16 +682,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, []);
 
   const scheduleRichSave = useCallback(
-    (nextContent: string, nextFm: NoteFrontmatter, source?: 'yjs') => {
+    (nextContent: string | (() => string), nextFm: NoteFrontmatter, source?: 'yjs') => {
       if (readOnly) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
       const run = async () => {
         pendingSaveRef.current = null;
+        const resolvedContent =
+          typeof nextContent === 'function' ? nextContent() : nextContent;
+        setRawText(serializeFrontmatter(nextFm, resolvedContent));
         const now = Date.now();
         lastLocalSaveAtRef.current = now;
         setLastEditedAt(now);
-        await onSave(targetId, nextContent, nextFm, source);
+        await onSave(targetId, resolvedContent, nextFm, source);
       };
       pendingSaveRef.current = run;
       // In Yjs mode, deltas stream every 100ms over WS; persist canonical .md snapshot gently (1100ms)
@@ -1925,15 +1929,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setTrigger(null);
       }
 
-      const md = tiptapDocToMarkdown(ed.state.doc);
-      setRawText(serializeFrontmatter(frontmatterRef.current, md));
+      const isPasteTx =
+        transaction.getMeta('uiEvent') === 'paste' ||
+        Boolean(transaction.getMeta('paste'));
+      if (isPasteTx && !activeCollabProviderRef.current) {
+        queueMicrotask(() => {
+          if (!ed.isDestroyed) {
+            ed.view.dispatch(closeHistory(ed.state.tr));
+          }
+        });
+      }
+
       const isRemoteYjs =
         isRemoteYjsUpdateRef.current ||
         Boolean(activeCollabProviderRef.current?.isApplyingRemote) ||
         Boolean(transaction.getMeta('y-sync$'));
       if (!isRemoteYjs) {
         scheduleRichSave(
-          md,
+          () => tiptapDocToMarkdown(ed.state.doc),
           frontmatterRef.current,
           activeCollabProviderRef.current ? 'yjs' : undefined
         );

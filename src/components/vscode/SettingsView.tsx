@@ -82,6 +82,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  HelpCircle,
   Keyboard,
   Link2,
   Loader2,
@@ -1149,9 +1150,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="pt-1">
                     <SettingToggleRow
                       title={
-                        isEn
-                          ? 'Sync OS App Icon with Accent Color'
-                          : 'OS Uygulama İkonunu Temayla Eşitle'
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>
+                            {isEn
+                              ? 'Sync OS App Icon with Accent Color'
+                              : 'OS Uygulama İkonunu Temayla Eşitle'}
+                          </span>
+                          <span
+                            title={
+                              isEn
+                                ? 'Windows note: Taskbar/Start Menu shortcuts update automatically. To replace the embedded icon inside the .exe file itself, convert the generated PNG to .ico and apply it with a resource editor such as Resource Hacker.'
+                                : 'Windows notu: Görev Çubuğu ve Başlat Menüsü kısayolları otomatik güncellenir. Doğrudan .exe dosyasının gömülü ikonunu değiştirmek isterseniz üretilen PNG’yi .ico formatına çevirip Resource Hacker gibi bir araçla uygulayabilirsiniz.'
+                            }
+                            className="inline-flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-help"
+                          >
+                            <HelpCircle size={13} />
+                          </span>
+                        </span>
                       }
                       description={
                         isEn
@@ -2711,7 +2726,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 };
 
 const SettingToggleRow: React.FC<{
-  title: string;
+  title: React.ReactNode;
   description: string;
   control: React.ReactNode;
 }> = ({ title, description, control }) => (

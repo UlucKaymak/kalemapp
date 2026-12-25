@@ -1904,7 +1904,13 @@ export const App: React.FC = () => {
       );
 
       const changedSet =
-        changedPaths && changedPaths.length > 0 ? new Set(changedPaths) : null;
+        changedPaths && changedPaths.length > 0
+          ? new Set(
+              changedPaths.map((p) =>
+                p.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC')
+              )
+            )
+          : null;
 
       // Refresh any currently loaded open notes whose mtime changed on disk (WS sync / external edit / Git pull),
       // and suppress stale unmount saves for notes that were remotely deleted/renamed.
@@ -1924,8 +1930,8 @@ export const App: React.FC = () => {
           }
           if (
             summary &&
-            (summary.updatedAt > prev[id].updatedAt ||
-              (changedSet && changedSet.has(id)))
+            (summary.updatedAt !== prev[id].updatedAt ||
+              (changedSet && changedSet.has(id.normalize('NFC'))))
           ) {
             void client.readNote(id).then((fresh) => {
               if (!mounted || !fresh) return;
@@ -1957,8 +1963,8 @@ export const App: React.FC = () => {
           const summary = index.canvases.find((c) => c.id === id);
           if (
             summary &&
-            (summary.updatedAt > prev[id].updatedAt ||
-              (changedSet && changedSet.has(id)))
+            (summary.updatedAt !== prev[id].updatedAt ||
+              (changedSet && changedSet.has(id.normalize('NFC'))))
           ) {
             void client.readCanvas(id).then((fresh) => {
               if (!mounted || !fresh) return;
@@ -2591,6 +2597,30 @@ export const App: React.FC = () => {
       }
       const index = await client.scanVault();
       setVault(index);
+      // Reload other open notes in memory so propagated wikilink updates are reflected immediately
+      const otherLoadedIds = Object.keys(loadedNotesRef.current).filter(
+        (id) => id !== noteId && id !== renamed.id && !id.startsWith('ext::')
+      );
+      if (otherLoadedIds.length > 0) {
+        void Promise.all(
+          otherLoadedIds.map(async (id) => {
+            const fresh = await client.readNote(id);
+            return fresh ? ([id, fresh] as const) : null;
+          })
+        ).then((entries) => {
+          const valid = entries.filter(
+            (e): e is readonly [string, NoteDocument] => Boolean(e)
+          );
+          if (valid.length === 0) return;
+          setLoadedNotes((prev) => {
+            const next = { ...prev };
+            for (const [id, fresh] of valid) {
+              if (next[id]) next[id] = fresh;
+            }
+            return next;
+          });
+        });
+      }
     },
     [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
   );
@@ -5100,6 +5130,8 @@ export const App: React.FC = () => {
 
   const applySwitchedVault = useCallback(
     async (newIndex: VaultIndex, options?: { skipDefaultNote?: boolean }) => {
+      // Prevent session persistence effect from overwriting the target vault's saved session with []
+      sessionRestoredRef.current = null;
       setRolePreview(null);
       setVault(newIndex);
       setOpenTabs([]);
@@ -5110,6 +5142,59 @@ export const App: React.FC = () => {
       setSplitActiveTabId(null);
       setFocusedGroup('primary');
       setPeekNoteId(null);
+
+      let restored = false;
+      try {
+        const raw = localStorage.getItem(`terracota_session_v1:${newIndex.vaultPath}`);
+        if (raw) {
+          const saved = JSON.parse(raw) as {
+            openTabs?: EditorTab[];
+            activeTabId?: string | null;
+            splitTabs?: EditorTab[];
+            splitActiveTabId?: string | null;
+            splitTabId?: string | null;
+          };
+          const noteIdSet = new Set(newIndex.notes.map((n) => n.id));
+          const baseIdSet = new Set(newIndex.bases.map((b) => b.id));
+          const canvasIdSet = new Set((newIndex.canvases || []).map((c) => c.id));
+          const filterValid = (list?: EditorTab[]) =>
+            (list || []).filter((t) => {
+              if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
+              if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
+              if (t.kind === 'canvas') return canvasIdSet.has(t.id.replace(/^canvas:/, ''));
+              return t.kind === 'graph' || t.kind === 'settings' || t.kind === 'home';
+            });
+          const validTabs = normalizeTabOrder(filterValid(saved.openTabs));
+          const validSplitTabs = normalizeTabOrder(filterValid(saved.splitTabs));
+          if (validTabs.length > 0) {
+            const nextActive =
+              saved.activeTabId && validTabs.some((t) => t.id === saved.activeTabId)
+                ? saved.activeTabId
+                : validTabs[0].id;
+            setOpenTabs(validTabs);
+            setActiveTabId(nextActive);
+            if (validSplitTabs.length > 0) {
+              const nextSplitActive =
+                saved.splitActiveTabId &&
+                validSplitTabs.some((t) => t.id === saved.splitActiveTabId)
+                  ? saved.splitActiveTabId
+                  : validSplitTabs[0].id;
+              setSplitTabs(validSplitTabs);
+              setSplitActiveTabId(nextSplitActive);
+            } else if (saved.splitTabId) {
+              const legacy = validTabs.find((t) => t.id === saved.splitTabId);
+              if (legacy) {
+                setSplitTabs([legacy]);
+                setSplitActiveTabId(legacy.id);
+              }
+            }
+            restored = true;
+          }
+        }
+      } catch {
+        // fallback to default note
+      }
+
       sessionRestoredRef.current = newIndex.vaultPath;
       const [info, profiles] = await Promise.all([
         client.getVaultInfo().catch(() => null),
@@ -5122,7 +5207,7 @@ export const App: React.FC = () => {
           ? `Vault switched: ${newIndex.vaultName}`
           : `Vault değiştirildi: ${newIndex.vaultName}`
       );
-      if (!options?.skipDefaultNote && newIndex.notes.length > 0) {
+      if (!restored && !options?.skipDefaultNote && newIndex.notes.length > 0) {
         const activeProfile = profiles.find((p) => p.path === newIndex.vaultPath);
         const profileFavorites = activeProfile?.favoriteNoteIds?.length
           ? activeProfile.favoriteNoteIds
@@ -5146,7 +5231,7 @@ export const App: React.FC = () => {
         }
       }
     },
-    [client, appendLog]
+    [client, appendLog, normalizeTabOrder]
   );
 
   const handleOpenTarget = useCallback(

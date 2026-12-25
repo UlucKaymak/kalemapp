@@ -125,7 +125,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
   const [toolsCollapsed, setToolsCollapsed] = useState<boolean>(
-    () => localStorage.getItem('terracota_base_tools_collapsed') === 'true'
+    () => localStorage.getItem('terracota_inline_base_tools_collapsed') !== 'false'
   );
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const now = new Date();
@@ -821,7 +821,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onClick={() =>
                 setToolsCollapsed((prev) => {
                   const next = !prev;
-                  localStorage.setItem('terracota_base_tools_collapsed', String(next));
+                  localStorage.setItem('terracota_inline_base_tools_collapsed', String(next));
                   return next;
                 })
               }

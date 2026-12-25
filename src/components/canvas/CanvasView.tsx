@@ -586,10 +586,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const canvasIdRef = useRef(canvas.id);
   const saveTimerRef = useRef<number | null>(null);
   const lastLocalSaveAtRef = useRef<number>(0);
+  const pendingRemoteDataRef = useRef<CanvasData | null>(null);
+  const remoteRetryTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (canvasIdRef.current !== canvas.id) {
       canvasIdRef.current = canvas.id;
+      pendingRemoteDataRef.current = null;
+      if (remoteRetryTimerRef.current) {
+        window.clearTimeout(remoteRetryTimerRef.current);
+        remoteRetryTimerRef.current = null;
+      }
       setData(canvas.data);
       setSelectedNodeIds([]);
       setSelectedEdgeId(null);
@@ -598,17 +605,36 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setHistoryVersion((v) => v + 1);
       return;
     }
-    // Live realtime sync from remote Teamspace peers (skip while local save/edit is active)
-    if (saveTimerRef.current) return;
-    if (Date.now() - lastLocalSaveAtRef.current < 650) return;
-    setData((prev) => {
-      try {
-        if (JSON.stringify(prev) === JSON.stringify(canvas.data)) return prev;
-      } catch {
-        // fall through
+
+    const applyRemoteData = (remoteData: CanvasData) => {
+      setData((prev) => {
+        try {
+          if (JSON.stringify(prev) === JSON.stringify(remoteData)) return prev;
+        } catch {
+          // fall through
+        }
+        return remoteData;
+      });
+    };
+
+    const elapsedSinceLocal = Date.now() - lastLocalSaveAtRef.current;
+    if (saveTimerRef.current || elapsedSinceLocal < 650) {
+      pendingRemoteDataRef.current = canvas.data;
+      if (remoteRetryTimerRef.current) {
+        window.clearTimeout(remoteRetryTimerRef.current);
       }
-      return canvas.data;
-    });
+      const waitMs = Math.max(200, 700 - elapsedSinceLocal);
+      remoteRetryTimerRef.current = window.setTimeout(() => {
+        remoteRetryTimerRef.current = null;
+        if (saveTimerRef.current) return;
+        const pending = pendingRemoteDataRef.current;
+        pendingRemoteDataRef.current = null;
+        if (pending) applyRemoteData(pending);
+      }, waitMs);
+      return;
+    }
+    pendingRemoteDataRef.current = null;
+    applyRemoteData(canvas.data);
   }, [canvas.id, canvas.updatedAt, canvas.data]);
 
   // Debounced auto-save to disk (.canvas)

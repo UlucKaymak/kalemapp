@@ -862,7 +862,8 @@ async function propagateNoteRename(
   vaultPath: string,
   excludeNoteId: string,
   oldTargets: string[],
-  newTarget: string
+  newTarget: string,
+  oldNoteId?: string
 ): Promise<number> {
   const oldSet = new Set(
     oldTargets.map((t) => t.trim().toLowerCase()).filter((t) => t && t !== newTarget.toLowerCase())
@@ -953,7 +954,6 @@ async function propagateNoteRename(
     try {
       const absPath = ensureInsideVault(vaultPath, relPath);
       const raw = await fs.readFile(absPath, 'utf8');
-      if (!raw.includes('[[')) continue;
       const parsed = JSON.parse(raw) as {
         nodes?: Array<Record<string, unknown>>;
         edges?: Array<Record<string, unknown>>;
@@ -961,6 +961,15 @@ async function propagateNoteRename(
       let canvasChanged = false;
       if (Array.isArray(parsed.nodes)) {
         for (const node of parsed.nodes) {
+          if (
+            oldNoteId &&
+            node.type === 'file' &&
+            typeof node.file === 'string' &&
+            node.file.normalize('NFC') === oldNoteId.normalize('NFC')
+          ) {
+            node.file = excludeNoteId;
+            canvasChanged = true;
+          }
           for (const field of ['text', 'label', 'content'] as const) {
             const val = node[field];
             if (typeof val === 'string' && val.includes('[[')) {
@@ -993,6 +1002,70 @@ async function propagateNoteRename(
     }
   }
 
+  // Propagate renamed target to unresolved base records (.kalem/base-records.json)
+  try {
+    const baseRecordsAbs = ensureInsideVault(vaultPath, '.kalem/base-records.json');
+    const rawRecords = await fs.readFile(baseRecordsAbs, 'utf8').catch(() => null);
+    if (rawRecords) {
+      const parsedRecords = JSON.parse(rawRecords) as {
+        version?: number;
+        updatedAt?: number;
+        records?: Array<{ frontmatter?: NoteFrontmatter } & Record<string, unknown>>;
+      };
+      if (Array.isArray(parsedRecords.records)) {
+        let recordsChanged = false;
+        for (const rec of parsedRecords.records) {
+          if (!rec.frontmatter || typeof rec.frontmatter !== 'object') continue;
+          for (const [key, val] of Object.entries(rec.frontmatter)) {
+            if (key === 'title' || key === 'icon' || key === 'cover' || key === 'created' || key === 'updated') {
+              continue;
+            }
+            if (typeof val === 'string') {
+              if (oldSet.has(val.trim().toLowerCase())) {
+                rec.frontmatter[key] = newTarget;
+                recordsChanged = true;
+              } else if (val.includes('[[')) {
+                const res = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
+                if (res.changed) {
+                  rec.frontmatter[key] = res.content;
+                  recordsChanged = true;
+                }
+              }
+            } else if (Array.isArray(val)) {
+              let arrChanged = false;
+              const mapped = val.map((item) => {
+                const s = String(item);
+                if (oldSet.has(s.trim().toLowerCase())) {
+                  arrChanged = true;
+                  return newTarget;
+                }
+                if (s.includes('[[')) {
+                  const res = rewriteWikilinksInMarkdown(s, oldTargets, newTarget);
+                  if (res.changed) {
+                    arrChanged = true;
+                    return res.content;
+                  }
+                }
+                return item;
+              });
+              if (arrChanged) {
+                rec.frontmatter[key] = mapped;
+                recordsChanged = true;
+              }
+            }
+          }
+        }
+        if (recordsChanged) {
+          parsedRecords.updatedAt = Date.now();
+          await atomicWriteFile(baseRecordsAbs, JSON.stringify(parsedRecords, null, 2));
+          updatedCount += 1;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[kalem] Failed to propagate rename to base-records.json:', err);
+  }
+
   return updatedCount;
 }
 
@@ -1022,7 +1095,7 @@ export async function renameNote(
       frontmatter: updatedFrontmatter,
     });
     if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
-      await propagateNoteRename(vaultPath, noteId, [existing.title], propagatedTarget);
+      await propagateNoteRename(vaultPath, noteId, [existing.title], propagatedTarget, noteId);
     }
     return updated;
   }
@@ -1048,7 +1121,7 @@ export async function renameNote(
   invalidateCachedNote(vaultPath, targetRel);
   await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
 
-  await propagateNoteRename(vaultPath, targetRel, oldTargets, propagatedTarget);
+  await propagateNoteRename(vaultPath, targetRel, oldTargets, propagatedTarget, noteId);
 
   // Keep any MemberProfile.noteId pointing to the renamed page in sync
   try {
