@@ -3900,7 +3900,7 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     ]);
   });
 
-  it('creates, updates, materializes, and prunes unresolved Base records via .kalem/base-records.json', async () => {
+  it('creates, updates, materializes, and prunes unresolved Base records inside .base JSON (and migrates legacy .kalem/base-records.json)', async () => {
     const tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-unresolved-'));
     try {
       await fs.mkdir(path.join(tmpVault, 'Tasks'), { recursive: true });
@@ -3920,7 +3920,7 @@ describe('Graph View Base Connections & Coloring Engine', () => {
         'utf8'
       );
 
-      // 1. Create unresolved record -> stored in .kalem/base-records.json, no .md on disk
+      // 1. Create unresolved record -> stored inside Tasks.base JSON, no .md on disk
       const created = await createUnresolvedBaseRecord(tmpVault, {
         folder: 'Tasks',
         title: 'Draft Spec',
@@ -3931,7 +3931,13 @@ describe('Graph View Base Connections & Coloring Engine', () => {
       const mdFilesBefore = await fs.readdir(path.join(tmpVault, 'Tasks'));
       expect(mdFilesBefore).toEqual([]);
 
-      // 2. Update unresolved record -> updates JSON, still no .md on disk
+      const rawBaseAfterCreate = JSON.parse(
+        await fs.readFile(path.join(tmpVault, 'Tasks.base'), 'utf8')
+      ) as { unresolvedRecords?: Array<{ id: string; title: string }> };
+      expect(rawBaseAfterCreate.unresolvedRecords?.length).toBe(1);
+      expect(rawBaseAfterCreate.unresolvedRecords?.[0].id).toBe(created.id);
+
+      // 2. Update unresolved record -> updates Tasks.base JSON, still no .md on disk
       const updated = await updateUnresolvedBaseRecord(tmpVault, created.id, {
         title: 'Final Spec',
         frontmatter: { status: 'In progress', priority: 'High' },
@@ -3946,14 +3952,20 @@ describe('Graph View Base Connections & Coloring Engine', () => {
       expect(found?.title).toBe('Final Spec');
       const tasksBase = idx1.databases.find((b) => b.id === 'Tasks.base');
       expect(tasksBase?.views[0].boardCardOrder).toBeUndefined();
+      expect(tasksBase?.unresolvedRecords?.length).toBe(1);
 
-      // 4. Materialize on open -> creates Tasks/Final Spec.md and removes from JSON
+      // 4. Materialize on open -> creates Tasks/Final Spec.md and removes from Tasks.base
       const doc = await materializeBaseRecord(tmpVault, created.id);
       expect(doc).not.toBeNull();
       expect(doc?.id).toBe('Tasks/Final Spec.md');
       expect(doc?.frontmatter.status).toBe('In progress');
       const mdFilesAfter = await fs.readdir(path.join(tmpVault, 'Tasks'));
       expect(mdFilesAfter).toContain('Final Spec.md');
+
+      const rawBaseAfterMat = JSON.parse(
+        await fs.readFile(path.join(tmpVault, 'Tasks.base'), 'utf8')
+      ) as { unresolvedRecords?: unknown[] };
+      expect(rawBaseAfterMat.unresolvedRecords).toBeUndefined();
 
       const idx2 = await scanVault(tmpVault, 'en');
       expect(idx2.notes.some((n) => n.id === created.id)).toBe(false);
@@ -3965,6 +3977,39 @@ describe('Graph View Base Connections & Coloring Engine', () => {
         title: 'Temp',
       });
       expect(await deleteUnresolvedBaseRecord(tmpVault, tempRec.id)).toBe(true);
+      const rawBaseAfterDel = JSON.parse(
+        await fs.readFile(path.join(tmpVault, 'Tasks.base'), 'utf8')
+      ) as { unresolvedRecords?: unknown[] };
+      expect(rawBaseAfterDel.unresolvedRecords).toBeUndefined();
+
+      // 6. Legacy .kalem/base-records.json migration into Tasks.base on scanVault
+      await fs.mkdir(path.join(tmpVault, '.kalem'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpVault, '.kalem/base-records.json'),
+        JSON.stringify({
+          version: 1,
+          updatedAt: Date.now(),
+          records: [
+            {
+              id: 'unresolved:base:legacy-1',
+              folder: 'Tasks',
+              name: 'Legacy Task',
+              title: 'Legacy Task',
+              frontmatter: { title: 'Legacy Task', status: 'Todo' },
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+        }),
+        'utf8'
+      );
+      const idx3 = await scanVault(tmpVault, 'en');
+      expect(idx3.notes.some((n) => n.id === 'unresolved:base:legacy-1' && n.isUnresolved)).toBe(true);
+      const rawBaseAfterMig = JSON.parse(
+        await fs.readFile(path.join(tmpVault, 'Tasks.base'), 'utf8')
+      ) as { unresolvedRecords?: Array<{ id: string }> };
+      expect(rawBaseAfterMig.unresolvedRecords?.some((r) => r.id === 'unresolved:base:legacy-1')).toBe(true);
+
       const summary = unresolvedRecordToNoteSummary({
         id: tempRec.id,
         folder: 'Tasks',

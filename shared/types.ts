@@ -269,6 +269,8 @@ export interface BaseConfig {
   views: BaseViewConfig[];
   /** Optional reusable page templates for new records in this Base */
   recordTemplates?: BaseRecordTemplate[];
+  /** Unresolved records (without a .md file on disk yet) stored inside this .base file */
+  unresolvedRecords?: UnresolvedBaseRecord[];
 }
 
 export interface BaseGoogleCalendarSyncConfig {
@@ -423,7 +425,7 @@ export interface NoteSummary {
   wordCount: number;
   updatedAt: number;
   createdAt: number;
-  /** True when the record exists only in .kalem/base-records.json and has no .md file on disk yet */
+  /** True when the record has no .md file on disk yet (stored in .base or .kalem/base-records.json) */
   isUnresolved?: boolean;
 }
 

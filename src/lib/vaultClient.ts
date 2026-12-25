@@ -52,6 +52,7 @@ import {
   slugifyHandle,
 } from '@shared/frontmatter';
 import {
+  findMatchingBaseForUnresolvedRecord,
   isBaseFilePath,
   isUnresolvedBaseRecordId,
   normalizeBaseConfig,
@@ -322,8 +323,9 @@ function createBrowserFallbackAPI(): KalemAPI {
       bases.push(cfg);
     }
 
-    // Load unresolved Base records from .kalem/base-records.json
-    let unresolvedRecords: UnresolvedBaseRecord[] = [];
+    // Collect unresolved Base records from .base files and migrate legacy .kalem/base-records.json
+    const dirtyBaseIds = new Set<string>();
+    let legacyUnresolved: UnresolvedBaseRecord[] = [];
     const baseRecordsEntry = store.files['.kalem/base-records.json'];
     if (baseRecordsEntry) {
       try {
@@ -333,13 +335,54 @@ function createBrowserFallbackAPI(): KalemAPI {
           : parsed && Array.isArray(parsed.records)
             ? parsed.records
             : [];
-        unresolvedRecords = list.filter(
+        legacyUnresolved = list.filter(
           (r): r is UnresolvedBaseRecord =>
             Boolean(r && typeof r === 'object' && typeof (r as UnresolvedBaseRecord).id === 'string')
         );
       } catch {
-        unresolvedRecords = [];
+        legacyUnresolved = [];
       }
+    }
+    if (legacyUnresolved.length > 0) {
+      const remaining: UnresolvedBaseRecord[] = [];
+      for (const rec of legacyUnresolved) {
+        const targetBase = findMatchingBaseForUnresolvedRecord(bases, rec.folder, rec.baseId);
+        if (targetBase && targetBase.filePath) {
+          const nextList = targetBase.unresolvedRecords ? [...targetBase.unresolvedRecords] : [];
+          if (!nextList.some((r) => r.id === rec.id)) {
+            nextList.push({ ...rec, baseId: targetBase.id });
+            targetBase.unresolvedRecords = nextList;
+            dirtyBaseIds.add(targetBase.id);
+          }
+        } else {
+          remaining.push(rec);
+        }
+      }
+      if (remaining.length !== legacyUnresolved.length) {
+        store.files['.kalem/base-records.json'] = {
+          raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: remaining }, null, 2),
+          updatedAt: Date.now(),
+          createdAt: baseRecordsEntry?.createdAt || Date.now(),
+        };
+        saveMemoryStore(store);
+      }
+      legacyUnresolved = remaining;
+    }
+
+    const seenUnresolvedIds = new Set<string>();
+    const unresolvedRecords: UnresolvedBaseRecord[] = [];
+    for (const b of bases) {
+      if (b.systemKind === 'members' || !Array.isArray(b.unresolvedRecords)) continue;
+      for (const rec of b.unresolvedRecords) {
+        if (seenUnresolvedIds.has(rec.id)) continue;
+        seenUnresolvedIds.add(rec.id);
+        unresolvedRecords.push(rec);
+      }
+    }
+    for (const rec of legacyUnresolved) {
+      if (seenUnresolvedIds.has(rec.id)) continue;
+      seenUnresolvedIds.add(rec.id);
+      unresolvedRecords.push(rec);
     }
     const realNoteIds = new Set(notes.map((n) => n.id));
     for (const rec of unresolvedRecords) {
@@ -352,7 +395,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     for (let i = 0; i < bases.length; i++) {
       if (bases[i].systemKind === 'members') continue;
       const { base: pruned, changed } = pruneDeletedRecordIdsFromBase(bases[i], validRecordIds);
-      if (changed) {
+      if (changed || dirtyBaseIds.has(bases[i].id)) {
         bases[i] = pruned;
         if (bases[i].filePath && store.files[bases[i].filePath!]) {
           store.files[bases[i].filePath!] = {
@@ -923,6 +966,33 @@ function createBrowserFallbackAPI(): KalemAPI {
     deleteNote: async (noteId) => {
       const store = loadMemoryStore();
       if (isUnresolvedBaseRecordId(noteId)) {
+        const now = Date.now();
+        for (const [fPath, fEntry] of Object.entries(store.files)) {
+          if (!fPath.toLowerCase().endsWith('.base')) continue;
+          try {
+            const parsed = parseBaseFileContent(fEntry.raw);
+            const norm = normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath });
+            if (Array.isArray(norm.unresolvedRecords)) {
+              const nextList = norm.unresolvedRecords.filter((r) => r.id !== noteId);
+              if (nextList.length !== norm.unresolvedRecords.length) {
+                const updatedBase: BaseConfig = {
+                  ...norm,
+                  unresolvedRecords: nextList.length > 0 ? nextList : undefined,
+                };
+                store.files[fPath] = {
+                  raw: serializeBaseFileContent(updatedBase),
+                  updatedAt: now,
+                  createdAt: fEntry.createdAt || now,
+                };
+                saveMemoryStore(store);
+                notify();
+                return true;
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
         const entry = store.files['.kalem/base-records.json'];
         if (!entry) return false;
         try {
@@ -931,9 +1001,9 @@ function createBrowserFallbackAPI(): KalemAPI {
           const next = list.filter((r) => r.id !== noteId);
           if (next.length === list.length) return false;
           store.files['.kalem/base-records.json'] = {
-            raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: next }, null, 2),
-            updatedAt: Date.now(),
-            createdAt: entry.createdAt || Date.now(),
+            raw: JSON.stringify({ version: 1, updatedAt: now, records: next }, null, 2),
+            updatedAt: now,
+            createdAt: entry.createdAt || now,
           };
           saveMemoryStore(store);
           notify();
@@ -950,6 +1020,49 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     createUnresolvedBaseRecord: async (payload) => {
       const store = loadMemoryStore();
+      const now = Date.now();
+      const cleanTitle = (payload.title || 'New Page').trim() || 'New Page';
+      const cleanFolder = (payload.folder || '').replace(/^\/+|\/+$/g, '');
+      const fm: NoteFrontmatter = { ...(payload.frontmatter || {}), title: cleanTitle };
+
+      const fileBases: BaseConfig[] = [];
+      for (const [fPath, fEntry] of Object.entries(store.files)) {
+        if (!fPath.toLowerCase().endsWith('.base')) continue;
+        try {
+          const parsed = parseBaseFileContent(fEntry.raw);
+          fileBases.push(normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath }));
+        } catch {
+          // ignore
+        }
+      }
+      const targetBase = findMatchingBaseForUnresolvedRecord(fileBases, cleanFolder, payload.baseId);
+      const resolvedBaseId = targetBase?.id || payload.baseId;
+
+      const rec: UnresolvedBaseRecord = {
+        id: `${UNRESOLVED_BASE_RECORD_PREFIX}${crypto.randomUUID()}`,
+        ...(resolvedBaseId ? { baseId: resolvedBaseId } : {}),
+        folder: cleanFolder,
+        name: cleanTitle,
+        title: cleanTitle,
+        ...(payload.icon ? { icon: payload.icon } : {}),
+        ...(payload.cover ? { cover: payload.cover } : {}),
+        frontmatter: fm,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      if (targetBase && targetBase.filePath && store.files[targetBase.filePath]) {
+        const nextList = [...(targetBase.unresolvedRecords || []), rec];
+        store.files[targetBase.filePath] = {
+          raw: serializeBaseFileContent({ ...targetBase, unresolvedRecords: nextList }),
+          updatedAt: now,
+          createdAt: store.files[targetBase.filePath].createdAt || now,
+        };
+        saveMemoryStore(store);
+        notify();
+        return unresolvedRecordToNoteSummary(rec);
+      }
+
       let list: UnresolvedBaseRecord[] = [];
       const entry = store.files['.kalem/base-records.json'];
       if (entry) {
@@ -960,21 +1073,6 @@ function createBrowserFallbackAPI(): KalemAPI {
           list = [];
         }
       }
-      const now = Date.now();
-      const cleanTitle = (payload.title || 'New Page').trim() || 'New Page';
-      const fm: NoteFrontmatter = { ...(payload.frontmatter || {}), title: cleanTitle };
-      const rec: UnresolvedBaseRecord = {
-        id: `${UNRESOLVED_BASE_RECORD_PREFIX}${crypto.randomUUID()}`,
-        ...(payload.baseId ? { baseId: payload.baseId } : {}),
-        folder: (payload.folder || '').replace(/^\/+|\/+$/g, ''),
-        name: cleanTitle,
-        title: cleanTitle,
-        ...(payload.icon ? { icon: payload.icon } : {}),
-        ...(payload.cover ? { cover: payload.cover } : {}),
-        frontmatter: fm,
-        createdAt: now,
-        updatedAt: now,
-      };
       list.push(rec);
       store.files['.kalem/base-records.json'] = {
         raw: JSON.stringify({ version: 1, updatedAt: now, records: list }, null, 2),
@@ -987,6 +1085,59 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     updateUnresolvedBaseRecord: async (recordId, patch) => {
       const store = loadMemoryStore();
+      const applyPatch = (prev: UnresolvedBaseRecord): UnresolvedBaseRecord => {
+        const nextFm: NoteFrontmatter = patch.frontmatter
+          ? patch.mergeFrontmatter
+            ? { ...prev.frontmatter, ...patch.frontmatter }
+            : { ...patch.frontmatter }
+          : { ...prev.frontmatter };
+        for (const [k, v] of Object.entries(nextFm)) {
+          if (v === null || v === undefined) delete nextFm[k];
+        }
+        const nextTitle =
+          (patch.title !== undefined ? patch.title.trim() : undefined) ||
+          (typeof nextFm.title === 'string' ? nextFm.title.trim() : '') ||
+          prev.title ||
+          'New Page';
+        nextFm.title = nextTitle;
+        return {
+          ...prev,
+          folder: patch.folder !== undefined ? patch.folder.replace(/^\/+|\/+$/g, '') : prev.folder,
+          name: nextTitle,
+          title: nextTitle,
+          icon: patch.icon !== undefined ? patch.icon || undefined : prev.icon,
+          cover: patch.cover !== undefined ? patch.cover || undefined : prev.cover,
+          frontmatter: nextFm,
+          updatedAt: Date.now(),
+        };
+      };
+
+      for (const [fPath, fEntry] of Object.entries(store.files)) {
+        if (!fPath.toLowerCase().endsWith('.base')) continue;
+        try {
+          const parsed = parseBaseFileContent(fEntry.raw);
+          const norm = normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath });
+          if (Array.isArray(norm.unresolvedRecords)) {
+            const idx = norm.unresolvedRecords.findIndex((r) => r.id === recordId);
+            if (idx !== -1) {
+              const updated = applyPatch(norm.unresolvedRecords[idx]);
+              const nextList = [...norm.unresolvedRecords];
+              nextList[idx] = updated;
+              store.files[fPath] = {
+                raw: serializeBaseFileContent({ ...norm, unresolvedRecords: nextList }),
+                updatedAt: Date.now(),
+                createdAt: fEntry.createdAt || Date.now(),
+              };
+              saveMemoryStore(store);
+              notify();
+              return unresolvedRecordToNoteSummary(updated);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
       const entry = store.files['.kalem/base-records.json'];
       if (!entry) return null;
       let list: UnresolvedBaseRecord[] = [];
@@ -998,31 +1149,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
       const idx = list.findIndex((r) => r.id === recordId);
       if (idx === -1) return null;
-      const prev = list[idx];
-      const nextFm: NoteFrontmatter = patch.frontmatter
-        ? patch.mergeFrontmatter
-          ? { ...prev.frontmatter, ...patch.frontmatter }
-          : { ...patch.frontmatter }
-        : { ...prev.frontmatter };
-      for (const [k, v] of Object.entries(nextFm)) {
-        if (v === null || v === undefined) delete nextFm[k];
-      }
-      const nextTitle =
-        (patch.title !== undefined ? patch.title.trim() : undefined) ||
-        (typeof nextFm.title === 'string' ? nextFm.title.trim() : '') ||
-        prev.title ||
-        'New Page';
-      nextFm.title = nextTitle;
-      const updated: UnresolvedBaseRecord = {
-        ...prev,
-        folder: patch.folder !== undefined ? patch.folder.replace(/^\/+|\/+$/g, '') : prev.folder,
-        name: nextTitle,
-        title: nextTitle,
-        icon: patch.icon !== undefined ? patch.icon || undefined : prev.icon,
-        cover: patch.cover !== undefined ? patch.cover || undefined : prev.cover,
-        frontmatter: nextFm,
-        updatedAt: Date.now(),
-      };
+      const updated = applyPatch(list[idx]);
       list[idx] = updated;
       store.files['.kalem/base-records.json'] = {
         raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: list }, null, 2),
@@ -1035,6 +1162,32 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     deleteUnresolvedBaseRecord: async (recordId) => {
       const store = loadMemoryStore();
+      const now = Date.now();
+      for (const [fPath, fEntry] of Object.entries(store.files)) {
+        if (!fPath.toLowerCase().endsWith('.base')) continue;
+        try {
+          const parsed = parseBaseFileContent(fEntry.raw);
+          const norm = normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath });
+          if (Array.isArray(norm.unresolvedRecords)) {
+            const nextList = norm.unresolvedRecords.filter((r) => r.id !== recordId);
+            if (nextList.length !== norm.unresolvedRecords.length) {
+              store.files[fPath] = {
+                raw: serializeBaseFileContent({
+                  ...norm,
+                  unresolvedRecords: nextList.length > 0 ? nextList : undefined,
+                }),
+                updatedAt: now,
+                createdAt: fEntry.createdAt || now,
+              };
+              saveMemoryStore(store);
+              notify();
+              return true;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
       const entry = store.files['.kalem/base-records.json'];
       if (!entry) return false;
       try {
@@ -1043,9 +1196,9 @@ function createBrowserFallbackAPI(): KalemAPI {
         const next = list.filter((r) => r.id !== recordId);
         if (next.length === list.length) return false;
         store.files['.kalem/base-records.json'] = {
-          raw: JSON.stringify({ version: 1, updatedAt: Date.now(), records: next }, null, 2),
-          updatedAt: Date.now(),
-          createdAt: entry.createdAt || Date.now(),
+          raw: JSON.stringify({ version: 1, updatedAt: now, records: next }, null, 2),
+          updatedAt: now,
+          createdAt: entry.createdAt || now,
         };
         saveMemoryStore(store);
         notify();
@@ -1056,18 +1209,55 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     materializeBaseRecord: async (recordId) => {
       const store = loadMemoryStore();
-      const entry = store.files['.kalem/base-records.json'];
-      if (!entry) return null;
-      let list: UnresolvedBaseRecord[] = [];
-      try {
-        const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
-        if (Array.isArray(parsed.records)) list = parsed.records;
-      } catch {
-        return null;
+      const now = Date.now();
+      let rec: UnresolvedBaseRecord | null = null;
+      for (const [fPath, fEntry] of Object.entries(store.files)) {
+        if (!fPath.toLowerCase().endsWith('.base')) continue;
+        try {
+          const parsed = parseBaseFileContent(fEntry.raw);
+          const norm = normalizeBaseConfig(parsed, fPath, parsed.name || fPath, [], { filePath: fPath });
+          if (Array.isArray(norm.unresolvedRecords)) {
+            const idx = norm.unresolvedRecords.findIndex((r) => r.id === recordId);
+            if (idx !== -1) {
+              rec = norm.unresolvedRecords[idx];
+              const nextList = norm.unresolvedRecords.filter((r) => r.id !== recordId);
+              store.files[fPath] = {
+                raw: serializeBaseFileContent({
+                  ...norm,
+                  unresolvedRecords: nextList.length > 0 ? nextList : undefined,
+                }),
+                updatedAt: now,
+                createdAt: fEntry.createdAt || now,
+              };
+              break;
+            }
+          }
+        } catch {
+          // ignore
+        }
       }
-      const idx = list.findIndex((r) => r.id === recordId);
-      if (idx === -1) return null;
-      const rec = list[idx];
+
+      if (!rec) {
+        const entry = store.files['.kalem/base-records.json'];
+        if (!entry) return null;
+        let list: UnresolvedBaseRecord[] = [];
+        try {
+          const parsed = JSON.parse(entry.raw) as { records?: UnresolvedBaseRecord[] };
+          if (Array.isArray(parsed.records)) list = parsed.records;
+        } catch {
+          return null;
+        }
+        const idx = list.findIndex((r) => r.id === recordId);
+        if (idx === -1) return null;
+        rec = list[idx];
+        list.splice(idx, 1);
+        store.files['.kalem/base-records.json'] = {
+          raw: JSON.stringify({ version: 1, updatedAt: now, records: list }, null, 2),
+          updatedAt: now,
+          createdAt: entry.createdAt || now,
+        };
+      }
+
       const cleanTitle = rec.title || rec.name || 'New Page';
       const fm: NoteFrontmatter = {
         ...(rec.frontmatter || {}),
@@ -1084,14 +1274,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         counter += 1;
       }
       const raw = serializeFrontmatter(fm, '');
-      const now = Date.now();
       store.files[filePath] = { raw, updatedAt: now, createdAt: now };
-      list.splice(idx, 1);
-      store.files['.kalem/base-records.json'] = {
-        raw: JSON.stringify({ version: 1, updatedAt: now, records: list }, null, 2),
-        updatedAt: now,
-        createdAt: entry.createdAt || now,
-      };
       for (const [fPath, fEntry] of Object.entries(store.files)) {
         if (!fPath.toLowerCase().endsWith('.base')) continue;
         try {
@@ -1443,21 +1626,35 @@ function createBrowserFallbackAPI(): KalemAPI {
       const now = Date.now();
       const targetFile = config.filePath || (isBaseFilePath(config.id) ? config.id : null);
       if (targetFile) {
+        let nextConfig = config;
+        if (nextConfig.unresolvedRecords === undefined && store.files[targetFile]) {
+          try {
+            const existingParsed = parseBaseFileContent(store.files[targetFile].raw);
+            if (Array.isArray(existingParsed.unresolvedRecords) && existingParsed.unresolvedRecords.length > 0) {
+              nextConfig = { ...nextConfig, unresolvedRecords: existingParsed.unresolvedRecords };
+            }
+          } catch {
+            // ignore
+          }
+        }
         store.files[targetFile] = {
-          raw: serializeBaseFileContent(config),
+          raw: serializeBaseFileContent(nextConfig),
           updatedAt: now,
           createdAt: store.files[targetFile]?.createdAt || now,
         };
+        saveMemoryStore(store);
+        notify();
+        return nextConfig;
       } else {
         store.files[`${config.id}/.kalem-base.json`] = {
           raw: JSON.stringify(config, null, 2),
           updatedAt: now,
           createdAt: now,
         };
+        saveMemoryStore(store);
+        notify();
+        return config;
       }
-      saveMemoryStore(store);
-      notify();
-      return config;
     },
     renameDatabase: async (baseId, newName) => {
       const store = loadMemoryStore();

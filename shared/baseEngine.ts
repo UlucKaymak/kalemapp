@@ -518,6 +518,9 @@ export function serializeBaseFileContent(config: BaseConfig): string {
   if (config.recordTemplates && config.recordTemplates.length > 0) {
     payload.recordTemplates = config.recordTemplates;
   }
+  if (config.unresolvedRecords && config.unresolvedRecords.length > 0) {
+    payload.unresolvedRecords = config.unresolvedRecords;
+  }
   payload.properties = config.properties;
   payload.views = config.views;
   return `${JSON.stringify(payload, null, 2)}\n`;
@@ -701,6 +704,12 @@ export function normalizeBaseConfig(
   }
 
   const filePath = opts?.filePath || raw.filePath;
+  const unresolvedRecords = Array.isArray(raw.unresolvedRecords)
+    ? raw.unresolvedRecords.filter(
+        (r): r is UnresolvedBaseRecord =>
+          Boolean(r && typeof r === 'object' && typeof r.id === 'string')
+      )
+    : undefined;
   const sourceFolder =
     typeof raw.sourceFolder === 'string'
       ? raw.sourceFolder
@@ -757,6 +766,7 @@ export function normalizeBaseConfig(
       : {}),
     properties,
     views,
+    ...(unresolvedRecords && unresolvedRecords.length > 0 ? { unresolvedRecords } : {}),
   };
 }
 
@@ -3310,4 +3320,35 @@ export function remapRecordIdInBase(
     return res.view;
   });
   return changed ? { base: { ...base, views: nextViews }, changed: true } : { base, changed: false };
+}
+
+/**
+ * Finds the best matching .base config for a given baseId or target folder.
+ */
+export function findMatchingBaseForUnresolvedRecord<
+  T extends Pick<BaseConfig, 'id' | 'filePath' | 'sourceFolder' | 'systemKind'>,
+>(bases: T[], folder: string, baseId?: string): T | undefined {
+  const fileBases = bases.filter(
+    (b) => b.systemKind !== 'members' && Boolean(b.filePath || isBaseFilePath(b.id))
+  );
+  if (baseId) {
+    const byId = fileBases.find((b) => b.id === baseId || b.filePath === baseId);
+    if (byId) return byId;
+  }
+  const cleanFolder = (folder || '').replace(/^\/+|\/+$/g, '');
+  const exact = fileBases.find((b) => getBaseSourceFolder(b) === cleanFolder);
+  if (exact) return exact;
+  if (cleanFolder) {
+    let best: T | undefined;
+    let bestLen = -1;
+    for (const b of fileBases) {
+      const src = getBaseSourceFolder(b);
+      if (src && cleanFolder.startsWith(`${src}/`) && src.length > bestLen) {
+        best = b;
+        bestLen = src.length;
+      }
+    }
+    if (best) return best;
+  }
+  return fileBases.find((b) => getBaseSourceFolder(b) === '');
 }

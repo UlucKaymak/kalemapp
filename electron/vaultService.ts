@@ -57,6 +57,7 @@ import {
   getFileExtension,
 } from '../shared/fileKinds';
 import {
+  findMatchingBaseForUnresolvedRecord,
   isBaseFilePath,
   isUnresolvedBaseRecordId,
   normalizeBaseConfig,
@@ -700,22 +701,59 @@ export async function scanVault(
   // Compute unlinked mentions across notes (only real .md notes)
   const unlinkedMentions = findUnlinkedMentions(notes, noteContents, backlinks);
 
-  // Load unresolved Base records from .kalem/base-records.json and merge into notes
-  const unresolvedRecords = await readUnresolvedBaseRecordsFile(vaultPath);
-  for (const rec of unresolvedRecords) {
+  // Collect unresolved Base records stored inside .base files and migrate any legacy records from .kalem/base-records.json
+  const dirtyBaseIds = new Set<string>();
+  const legacyUnresolved = await readUnresolvedBaseRecordsFile(vaultPath);
+  if (legacyUnresolved.length > 0) {
+    const remainingLegacy: UnresolvedBaseRecord[] = [];
+    for (const rec of legacyUnresolved) {
+      const targetBase = findMatchingBaseForUnresolvedRecord(bases, rec.folder, rec.baseId);
+      if (targetBase && targetBase.filePath) {
+        const list = targetBase.unresolvedRecords ? [...targetBase.unresolvedRecords] : [];
+        if (!list.some((r) => r.id === rec.id)) {
+          list.push({ ...rec, baseId: targetBase.id });
+          targetBase.unresolvedRecords = list;
+          dirtyBaseIds.add(targetBase.id);
+        }
+      } else {
+        remainingLegacy.push(rec);
+      }
+    }
+    if (remainingLegacy.length !== legacyUnresolved.length) {
+      await writeUnresolvedBaseRecordsFile(vaultPath, remainingLegacy);
+    }
+  }
+
+  const seenUnresolvedIds = new Set<string>();
+  const allUnresolvedRecords: UnresolvedBaseRecord[] = [];
+  for (const b of bases) {
+    if (b.systemKind === 'members' || !Array.isArray(b.unresolvedRecords)) continue;
+    for (const rec of b.unresolvedRecords) {
+      if (seenUnresolvedIds.has(rec.id)) continue;
+      seenUnresolvedIds.add(rec.id);
+      allUnresolvedRecords.push(rec);
+    }
+  }
+  const remainingLegacyAfter = await readUnresolvedBaseRecordsFile(vaultPath);
+  for (const rec of remainingLegacyAfter) {
+    if (seenUnresolvedIds.has(rec.id)) continue;
+    seenUnresolvedIds.add(rec.id);
+    allUnresolvedRecords.push(rec);
+  }
+  for (const rec of allUnresolvedRecords) {
     notes.push(unresolvedRecordToNoteSummary(rec));
   }
 
   // Prune deleted record IDs from all .base configs (boardCardOrder / tableRowOrder)
   const validRecordIds = new Set<string>([
     ...seenNoteIds,
-    ...unresolvedRecords.map((r) => r.id),
+    ...allUnresolvedRecords.map((r) => r.id),
   ]);
   for (let i = 0; i < bases.length; i++) {
     const b = bases[i];
     if (b.systemKind === 'members') continue;
     const { base: pruned, changed } = pruneDeletedRecordIdsFromBase(b, validRecordIds);
-    if (changed) {
+    if (changed || dirtyBaseIds.has(b.id)) {
       bases[i] = pruned;
       if (b.filePath) {
         try {
@@ -1002,7 +1040,68 @@ async function propagateNoteRename(
     }
   }
 
-  // Propagate renamed target to unresolved base records (.kalem/base-records.json)
+  const rewriteRecordFrontmatter = (fm: NoteFrontmatter): boolean => {
+    let fmChanged = false;
+    for (const [key, val] of Object.entries(fm)) {
+      if (key === 'title' || key === 'icon' || key === 'cover' || key === 'created' || key === 'updated') {
+        continue;
+      }
+      if (typeof val === 'string') {
+        if (oldSet.has(val.trim().toLowerCase())) {
+          fm[key] = newTarget;
+          fmChanged = true;
+        } else if (val.includes('[[')) {
+          const res = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
+          if (res.changed) {
+            fm[key] = res.content;
+            fmChanged = true;
+          }
+        }
+      } else if (Array.isArray(val)) {
+        let arrChanged = false;
+        const mapped = val.map((item) => {
+          const s = String(item);
+          if (oldSet.has(s.trim().toLowerCase())) {
+            arrChanged = true;
+            return newTarget;
+          }
+          if (s.includes('[[')) {
+            const res = rewriteWikilinksInMarkdown(s, oldTargets, newTarget);
+            if (res.changed) {
+              arrChanged = true;
+              return res.content;
+            }
+          }
+          return item;
+        });
+        if (arrChanged) {
+          fm[key] = mapped;
+          fmChanged = true;
+        }
+      }
+    }
+    return fmChanged;
+  };
+
+  // Propagate renamed target to unresolved records inside .base files
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    if (!Array.isArray(base.unresolvedRecords) || base.unresolvedRecords.length === 0) {
+      return { base, changed: false };
+    }
+    let changed = false;
+    const nextRecords = base.unresolvedRecords.map((rec) => {
+      if (!rec.frontmatter || typeof rec.frontmatter !== 'object') return rec;
+      const clonedFm: NoteFrontmatter = { ...rec.frontmatter };
+      if (!rewriteRecordFrontmatter(clonedFm)) return rec;
+      changed = true;
+      return { ...rec, frontmatter: clonedFm, updatedAt: Date.now() };
+    });
+    if (!changed) return { base, changed: false };
+    updatedCount += 1;
+    return { base: { ...base, unresolvedRecords: nextRecords }, changed: true };
+  });
+
+  // Propagate renamed target to legacy unresolved base records (.kalem/base-records.json)
   try {
     const baseRecordsAbs = ensureInsideVault(vaultPath, '.kalem/base-records.json');
     const rawRecords = await fs.readFile(baseRecordsAbs, 'utf8').catch(() => null);
@@ -1016,43 +1115,8 @@ async function propagateNoteRename(
         let recordsChanged = false;
         for (const rec of parsedRecords.records) {
           if (!rec.frontmatter || typeof rec.frontmatter !== 'object') continue;
-          for (const [key, val] of Object.entries(rec.frontmatter)) {
-            if (key === 'title' || key === 'icon' || key === 'cover' || key === 'created' || key === 'updated') {
-              continue;
-            }
-            if (typeof val === 'string') {
-              if (oldSet.has(val.trim().toLowerCase())) {
-                rec.frontmatter[key] = newTarget;
-                recordsChanged = true;
-              } else if (val.includes('[[')) {
-                const res = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
-                if (res.changed) {
-                  rec.frontmatter[key] = res.content;
-                  recordsChanged = true;
-                }
-              }
-            } else if (Array.isArray(val)) {
-              let arrChanged = false;
-              const mapped = val.map((item) => {
-                const s = String(item);
-                if (oldSet.has(s.trim().toLowerCase())) {
-                  arrChanged = true;
-                  return newTarget;
-                }
-                if (s.includes('[[')) {
-                  const res = rewriteWikilinksInMarkdown(s, oldTargets, newTarget);
-                  if (res.changed) {
-                    arrChanged = true;
-                    return res.content;
-                  }
-                }
-                return item;
-              });
-              if (arrChanged) {
-                rec.frontmatter[key] = mapped;
-                recordsChanged = true;
-              }
-            }
+          if (rewriteRecordFrontmatter(rec.frontmatter)) {
+            recordsChanged = true;
           }
         }
         if (recordsChanged) {
@@ -1480,8 +1544,20 @@ export async function updateDatabaseConfig(
   const targetFile = config.filePath || (isBaseFilePath(config.id) ? config.id : null);
   if (targetFile) {
     const abs = ensureInsideVault(vaultPath, targetFile);
-    await atomicWriteFile(abs, serializeBaseFileContent(config));
-    return config;
+    let nextConfig = config;
+    if (nextConfig.unresolvedRecords === undefined) {
+      try {
+        const existingRaw = await fs.readFile(abs, 'utf8');
+        const existingParsed = parseBaseFileContent(existingRaw);
+        if (Array.isArray(existingParsed.unresolvedRecords) && existingParsed.unresolvedRecords.length > 0) {
+          nextConfig = { ...nextConfig, unresolvedRecords: existingParsed.unresolvedRecords };
+        }
+      } catch {
+        // ignore if file doesn't exist yet
+      }
+    }
+    await atomicWriteFile(abs, serializeBaseFileContent(nextConfig));
+    return nextConfig;
   }
   const configAbs = ensureInsideVault(
     vaultPath,
@@ -2922,46 +2998,17 @@ export async function writeUnresolvedBaseRecordsFile(
   return true;
 }
 
-export async function createUnresolvedBaseRecord(
-  vaultPath: string,
-  payload: {
-    folder: string;
-    title: string;
-    frontmatter?: NoteFrontmatter;
-    baseId?: string;
-    icon?: string;
-    cover?: string;
-  }
-): Promise<NoteSummary> {
-  const records = await readUnresolvedBaseRecordsFile(vaultPath);
-  const now = Date.now();
-  const cleanTitle = (payload.title || 'New Page').trim() || 'New Page';
-  const fm: NoteFrontmatter = {
-    ...(payload.frontmatter || {}),
-    title: cleanTitle,
-  };
-  const icon = payload.icon || (typeof fm.icon === 'string' ? fm.icon : undefined);
-  const cover = payload.cover || (typeof fm.cover === 'string' ? fm.cover : undefined);
-  const rec: UnresolvedBaseRecord = {
-    id: `${UNRESOLVED_BASE_RECORD_PREFIX}${crypto.randomUUID()}`,
-    ...(payload.baseId ? { baseId: payload.baseId } : {}),
-    folder: toPosix(payload.folder || '').replace(/^\/+|\/+$/g, ''),
-    name: cleanTitle,
-    title: cleanTitle,
-    ...(icon ? { icon } : {}),
-    ...(cover ? { cover } : {}),
-    frontmatter: fm,
-    createdAt: now,
-    updatedAt: now,
-  };
-  records.push(rec);
-  await writeUnresolvedBaseRecordsFile(vaultPath, records);
-  return unresolvedRecordToNoteSummary(rec);
+async function readAllBaseFileConfigs(vaultPath: string): Promise<BaseConfig[]> {
+  const result: BaseConfig[] = [];
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    result.push(base);
+    return { base, changed: false };
+  });
+  return result;
 }
 
-export async function updateUnresolvedBaseRecord(
-  vaultPath: string,
-  recordId: string,
+function applyUnresolvedRecordPatch(
+  prev: UnresolvedBaseRecord,
   patch: {
     title?: string;
     folder?: string;
@@ -2970,11 +3017,7 @@ export async function updateUnresolvedBaseRecord(
     frontmatter?: NoteFrontmatter;
     mergeFrontmatter?: boolean;
   }
-): Promise<NoteSummary | null> {
-  const records = await readUnresolvedBaseRecordsFile(vaultPath);
-  const idx = records.findIndex((r) => r.id === recordId);
-  if (idx === -1) return null;
-  const prev = records[idx];
+): UnresolvedBaseRecord {
   const nextFm: NoteFrontmatter = patch.frontmatter
     ? patch.mergeFrontmatter
       ? { ...prev.frontmatter, ...patch.frontmatter }
@@ -3003,7 +3046,7 @@ export async function updateUnresolvedBaseRecord(
       : typeof nextFm.cover === 'string'
         ? nextFm.cover
         : prev.cover;
-  const updated: UnresolvedBaseRecord = {
+  return {
     ...prev,
     folder:
       patch.folder !== undefined
@@ -3016,6 +3059,95 @@ export async function updateUnresolvedBaseRecord(
     frontmatter: nextFm,
     updatedAt: Date.now(),
   };
+}
+
+export async function createUnresolvedBaseRecord(
+  vaultPath: string,
+  payload: {
+    folder: string;
+    title: string;
+    frontmatter?: NoteFrontmatter;
+    baseId?: string;
+    icon?: string;
+    cover?: string;
+  }
+): Promise<NoteSummary> {
+  const now = Date.now();
+  const cleanTitle = (payload.title || 'New Page').trim() || 'New Page';
+  const fm: NoteFrontmatter = {
+    ...(payload.frontmatter || {}),
+    title: cleanTitle,
+  };
+  const icon = payload.icon || (typeof fm.icon === 'string' ? fm.icon : undefined);
+  const cover = payload.cover || (typeof fm.cover === 'string' ? fm.cover : undefined);
+  const cleanFolder = toPosix(payload.folder || '').replace(/^\/+|\/+$/g, '');
+
+  const allBases = await readAllBaseFileConfigs(vaultPath);
+  const targetBase = findMatchingBaseForUnresolvedRecord(allBases, cleanFolder, payload.baseId);
+  const resolvedBaseId = targetBase?.id || payload.baseId;
+
+  const rec: UnresolvedBaseRecord = {
+    id: `${UNRESOLVED_BASE_RECORD_PREFIX}${crypto.randomUUID()}`,
+    ...(resolvedBaseId ? { baseId: resolvedBaseId } : {}),
+    folder: cleanFolder,
+    name: cleanTitle,
+    title: cleanTitle,
+    ...(icon ? { icon } : {}),
+    ...(cover ? { cover } : {}),
+    frontmatter: fm,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (targetBase && targetBase.filePath) {
+    const absBase = ensureInsideVault(vaultPath, targetBase.filePath);
+    const nextList = [...(targetBase.unresolvedRecords || []), rec];
+    await atomicWriteFile(
+      absBase,
+      serializeBaseFileContent({ ...targetBase, unresolvedRecords: nextList })
+    );
+    return unresolvedRecordToNoteSummary(rec);
+  }
+
+  const records = await readUnresolvedBaseRecordsFile(vaultPath);
+  records.push(rec);
+  await writeUnresolvedBaseRecordsFile(vaultPath, records);
+  return unresolvedRecordToNoteSummary(rec);
+}
+
+export async function updateUnresolvedBaseRecord(
+  vaultPath: string,
+  recordId: string,
+  patch: {
+    title?: string;
+    folder?: string;
+    icon?: string;
+    cover?: string;
+    frontmatter?: NoteFrontmatter;
+    mergeFrontmatter?: boolean;
+  }
+): Promise<NoteSummary | null> {
+  let updatedInBase: UnresolvedBaseRecord | null = null;
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    if (updatedInBase || !Array.isArray(base.unresolvedRecords)) {
+      return { base, changed: false };
+    }
+    const idx = base.unresolvedRecords.findIndex((r) => r.id === recordId);
+    if (idx === -1) return { base, changed: false };
+    const updated = applyUnresolvedRecordPatch(base.unresolvedRecords[idx], patch);
+    updatedInBase = updated;
+    const nextList = [...base.unresolvedRecords];
+    nextList[idx] = updated;
+    return { base: { ...base, unresolvedRecords: nextList }, changed: true };
+  });
+  if (updatedInBase) {
+    return unresolvedRecordToNoteSummary(updatedInBase);
+  }
+
+  const records = await readUnresolvedBaseRecordsFile(vaultPath);
+  const idx = records.findIndex((r) => r.id === recordId);
+  if (idx === -1) return null;
+  const updated = applyUnresolvedRecordPatch(records[idx], patch);
   records[idx] = updated;
   await writeUnresolvedBaseRecordsFile(vaultPath, records);
   return unresolvedRecordToNoteSummary(updated);
@@ -3025,6 +3157,25 @@ export async function deleteUnresolvedBaseRecord(
   vaultPath: string,
   recordId: string
 ): Promise<boolean> {
+  let deletedFromBase = false;
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    if (!Array.isArray(base.unresolvedRecords)) return { base, changed: false };
+    const nextList = base.unresolvedRecords.filter((r) => r.id !== recordId);
+    if (nextList.length === base.unresolvedRecords.length) return { base, changed: false };
+    deletedFromBase = true;
+    return {
+      base: {
+        ...base,
+        unresolvedRecords: nextList.length > 0 ? nextList : undefined,
+      },
+      changed: true,
+    };
+  });
+  if (deletedFromBase) {
+    await pruneRecordIdFromAllBases(vaultPath, recordId);
+    return true;
+  }
+
   const records = await readUnresolvedBaseRecordsFile(vaultPath);
   const next = records.filter((r) => r.id !== recordId);
   if (next.length === records.length) return false;
@@ -3037,19 +3188,53 @@ export async function materializeBaseRecord(
   vaultPath: string,
   recordId: string
 ): Promise<NoteDocument | null> {
+  let rec: UnresolvedBaseRecord | null = null;
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    if (rec || !Array.isArray(base.unresolvedRecords)) return { base, changed: false };
+    const idx = base.unresolvedRecords.findIndex((r) => r.id === recordId);
+    if (idx === -1) return { base, changed: false };
+    rec = base.unresolvedRecords[idx];
+    const nextList = base.unresolvedRecords.filter((r) => r.id !== recordId);
+    return {
+      base: {
+        ...base,
+        unresolvedRecords: nextList.length > 0 ? nextList : undefined,
+      },
+      changed: true,
+    };
+  });
+
+  if (rec) {
+    const found: UnresolvedBaseRecord = rec;
+    const fm: NoteFrontmatter = {
+      ...(found.frontmatter || {}),
+      title: found.title || found.name || 'New Page',
+      ...(found.icon ? { icon: found.icon } : {}),
+      ...(found.cover ? { cover: found.cover } : {}),
+    };
+    const created = await createNote(vaultPath, {
+      folder: found.folder,
+      title: found.title || found.name || 'New Page',
+      frontmatter: fm,
+      content: '',
+    });
+    await mutateAllBaseFiles(vaultPath, (base) => remapRecordIdInBase(base, recordId, created.id));
+    return created;
+  }
+
   const records = await readUnresolvedBaseRecordsFile(vaultPath);
   const idx = records.findIndex((r) => r.id === recordId);
   if (idx === -1) return null;
-  const rec = records[idx];
+  const legacyRec = records[idx];
   const fm: NoteFrontmatter = {
-    ...(rec.frontmatter || {}),
-    title: rec.title || rec.name || 'New Page',
-    ...(rec.icon ? { icon: rec.icon } : {}),
-    ...(rec.cover ? { cover: rec.cover } : {}),
+    ...(legacyRec.frontmatter || {}),
+    title: legacyRec.title || legacyRec.name || 'New Page',
+    ...(legacyRec.icon ? { icon: legacyRec.icon } : {}),
+    ...(legacyRec.cover ? { cover: legacyRec.cover } : {}),
   };
   const created = await createNote(vaultPath, {
-    folder: rec.folder,
-    title: rec.title || rec.name || 'New Page',
+    folder: legacyRec.folder,
+    title: legacyRec.title || legacyRec.name || 'New Page',
     frontmatter: fm,
     content: '',
   });
