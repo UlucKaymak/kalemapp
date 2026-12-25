@@ -253,7 +253,7 @@ export const GoogleCalendarSyncPopover: React.FC<
   };
 
   return (
-    <div className="w-[345px] rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] shadow-xl p-3.5 space-y-3 text-xs z-50">
+    <div className="w-[345px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] shadow-xl p-3.5 space-y-3 text-xs z-50">
       <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
         <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
           <Calendar size={14} className="text-[var(--accent)]" />

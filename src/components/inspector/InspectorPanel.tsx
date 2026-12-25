@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   BacklinkEntry,
   BaseConfig,
@@ -3231,6 +3232,31 @@ const BaseInspectorBody: React.FC<{
 }) => {
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   const [showGcalPopover, setShowGcalPopover] = useState(false);
+  const gcalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [gcalPopoverRect, setGcalPopoverRect] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!showGcalPopover) return;
+    const updatePos = () => {
+      const el = gcalBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const right = Math.max(12, window.innerWidth - rect.right);
+      const maxTop = Math.max(12, window.innerHeight - 440);
+      const top = Math.min(rect.bottom + 6, maxTop);
+      setGcalPopoverRect({ top, right });
+    };
+    updatePos();
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [showGcalPopover]);
   const [gcalMeta, setGcalMeta] = useState<GoogleCalendarSyncMeta>(
     () => base.googleCalendarSync || {}
   );
@@ -3680,6 +3706,7 @@ const BaseInspectorBody: React.FC<{
                 {onUpdateNoteFrontmatter && onCreateBaseRecord && (
                   <div className="relative pt-1.5 border-t border-[var(--vsc-border)]/70">
                     <button
+                      ref={gcalBtnRef}
                       type="button"
                       onClick={() => setShowGcalPopover((v) => !v)}
                       className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded border text-[11px] transition cursor-pointer outline-none ${
@@ -3697,23 +3724,32 @@ const BaseInspectorBody: React.FC<{
                         </span>
                       </span>
                     </button>
-                    {showGcalPopover && (
-                      <div className="absolute right-0 top-full mt-1.5 z-50">
-                        <GoogleCalendarSyncPopover
-                          base={base}
-                          records={matchingNotes}
-                          dateProps={dateProps}
-                          activeDateKey={activeCalendarDateKey}
-                          readOnly={!canEdit}
-                          onCreateRecord={(fm, title) =>
-                            onCreateBaseRecord(base, fm, title)
-                          }
-                          onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-                          onSyncMetaChanged={(meta) => setGcalMeta(meta)}
-                          onClose={() => setShowGcalPopover(false)}
-                        />
-                      </div>
-                    )}
+                    {showGcalPopover &&
+                      gcalPopoverRect &&
+                      createPortal(
+                        <div
+                          className="fixed z-[220]"
+                          style={{
+                            top: gcalPopoverRect.top,
+                            right: gcalPopoverRect.right,
+                          }}
+                        >
+                          <GoogleCalendarSyncPopover
+                            base={base}
+                            records={matchingNotes}
+                            dateProps={dateProps}
+                            activeDateKey={activeCalendarDateKey}
+                            readOnly={!canEdit}
+                            onCreateRecord={(fm, title) =>
+                              onCreateBaseRecord(base, fm, title)
+                            }
+                            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+                            onSyncMetaChanged={(meta) => setGcalMeta(meta)}
+                            onClose={() => setShowGcalPopover(false)}
+                          />
+                        </div>,
+                        document.body
+                      )}
                   </div>
                 )}
               </>
