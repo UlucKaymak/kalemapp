@@ -23,6 +23,7 @@ import {
 } from '../electron/vaultService';
 import { getRawPropertyValue } from '../shared/baseEngine';
 import { isValidUsername, sanitizeUsernameInput } from '../shared/frontmatter';
+import { formatTeamspaceRev } from '../shared/teamspace';
 import {
   buildInviteEmailContent,
   deriveNameFromEmail,
@@ -458,5 +459,15 @@ describe('Automatic Author Metadata & Member Resolution', () => {
     expect(isValidUsername('uluç')).toBe(false);
     expect(isValidUsername('uluc kaymak')).toBe(false);
     expect(isValidUsername('')).toBe(false);
+  });
+
+  it('wraps formatted Teamspace revisions back to rev #1 when reaching 1000', () => {
+    expect(formatTeamspaceRev(0)).toBe('rev #0');
+    expect(formatTeamspaceRev(1)).toBe('rev #1');
+    expect(formatTeamspaceRev(999)).toBe('rev #999');
+    expect(formatTeamspaceRev(1000)).toBe('rev #1');
+    expect(formatTeamspaceRev(1001)).toBe('rev #2');
+    expect(formatTeamspaceRev(1998)).toBe('rev #999');
+    expect(formatTeamspaceRev(1999)).toBe('rev #1');
   });
 });

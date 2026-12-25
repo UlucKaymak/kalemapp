@@ -1,5 +1,6 @@
 import React from 'react';
 import type { TeamspaceSyncStatus, VaultKind } from '@shared/types';
+import { formatTeamspaceRev } from '@shared/teamspace';
 import { useI18n } from '@/lib/i18n';
 import { useContextMenu } from '@/context/ContextMenuContext';
 import { ALL_STATUS_BAR_ITEMS, type StatusBarItemKey } from '@/lib/interfacePrefs';
@@ -192,7 +193,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                   ? isEn
                     ? 'Offline'
                     : 'Çevrimdışı'
-                  : `${teamspaceStatus.wsConnected ? (isEn ? 'Live' : 'Canlı') : 'Sync'} · rev #${teamspaceStatus.rev}`}
+                  : `${teamspaceStatus.wsConnected ? (isEn ? 'Live' : 'Canlı') : 'Sync'} · ${formatTeamspaceRev(teamspaceStatus.rev)}`}
             </span>
             {(teamspaceStatus.peers?.length || 0) > 1 && (
               <span className="text-[10px] text-[var(--sage)] font-medium">

@@ -8,6 +8,7 @@ import type {
   TeamspaceSyncStatus,
   VaultKind,
 } from '@shared/types';
+import { formatTeamspaceRev } from '@shared/teamspace';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { AppCheckbox, AppSelect } from '@/components/common/AppFormControls';
 import { MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
@@ -250,7 +251,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                           <RefreshCw size={11} className={syncingSpace ? 'animate-spin' : ''} />
                           <span>
                             {typeof teamConfig.lastSyncedRev === 'number'
-                              ? `rev #${teamConfig.lastSyncedRev}`
+                              ? formatTeamspaceRev(teamConfig.lastSyncedRev)
                               : isEn
                                 ? 'Sync Now'
                                 : 'Şimdi Senkronize Et'}

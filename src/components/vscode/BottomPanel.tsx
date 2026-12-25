@@ -5,6 +5,7 @@ import type {
   VaultKind,
   VaultTaskEntry,
 } from '@shared/types';
+import { formatTeamspaceRev } from '@shared/teamspace';
 import { useI18n } from '@/lib/i18n';
 import { formatEditedAgo } from '@/lib/timeFormat';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -688,11 +689,11 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 <span>
                   {teamspaceStatus.wsConnected
                     ? isEn
-                      ? `Live · rev #${teamspaceStatus.rev}`
-                      : `Canlı · rev #${teamspaceStatus.rev}`
+                      ? `Live · ${formatTeamspaceRev(teamspaceStatus.rev)}`
+                      : `Canlı · ${formatTeamspaceRev(teamspaceStatus.rev)}`
                     : isEn
-                      ? `Sync · rev #${teamspaceStatus.rev}`
-                      : `Senkron · rev #${teamspaceStatus.rev}`}
+                      ? `Sync · ${formatTeamspaceRev(teamspaceStatus.rev)}`
+                      : `Senkron · ${formatTeamspaceRev(teamspaceStatus.rev)}`}
                 </span>
               </button>
             )}

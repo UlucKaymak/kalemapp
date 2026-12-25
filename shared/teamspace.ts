@@ -327,3 +327,13 @@ export function isSyncableAssetPath(relativePath: string): boolean {
   if (norm.includes('/.')) return false;
   return /^_assets\/[a-z0-9._/@ -]+$/i.test(norm);
 }
+
+/**
+ * Formats a monotonic Teamspace revision number for UI display,
+ * wrapping back to `rev #1` once it reaches 1000 (1–999 cycle).
+ */
+export function formatTeamspaceRev(rev: number): string {
+  if (!Number.isFinite(rev) || rev <= 0) return 'rev #0';
+  const wrapped = ((Math.floor(rev) - 1) % 999) + 1;
+  return `rev #${wrapped}`;
+}
