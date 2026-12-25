@@ -294,6 +294,23 @@ export async function persistAndApplyOsAppIcon(
   await fsp.writeFile(pngPath, pngBuffer);
 
   let icoPath: string | undefined;
+  if (process.platform === 'win32') {
+    try {
+      const icoBuffer = createMultiSizeIcoFromPng(pngBuffer);
+      icoPath = path.join(dir, `${ICO_PREFIX}${hash}.ico`);
+      await fsp.writeFile(icoPath, icoBuffer);
+      // Clean up older hashed .ico files so cache stays small
+      const existingFiles = await fsp.readdir(dir).catch(() => [] as string[]);
+      for (const f of existingFiles) {
+        if (f.startsWith(ICO_PREFIX) && f.endsWith('.ico') && f !== `${ICO_PREFIX}${hash}.ico`) {
+          await fsp.unlink(path.join(dir, f)).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.warn('[kalem] Windows ICO generation skipped:', err);
+      icoPath = undefined;
+    }
+  }
 
   await writeState(userDataPath, {
     enabled: options.syncOsBundle,
@@ -307,6 +324,7 @@ export async function persistAndApplyOsAppIcon(
     // Debounce OS bundle icon writes (e.g. while dragging the custom color picker)
     if (pendingOsTimer) clearTimeout(pendingOsTimer);
     const targetPng = pngPath;
+    const targetIco = icoPath;
     const targetHash = hash;
     pendingOsTimer = setTimeout(() => {
       pendingOsTimer = null;
@@ -314,6 +332,9 @@ export async function persistAndApplyOsAppIcon(
         .then(async () => {
           if (process.platform === 'darwin') {
             const ok = await applyMacBundleIcon(targetPng);
+            if (ok) lastAppliedOsHash = targetHash;
+          } else if (process.platform === 'win32' && targetIco) {
+            const ok = await applyWindowsShortcutIcons(targetIco);
             if (ok) lastAppliedOsHash = targetHash;
           }
         })
@@ -355,6 +376,8 @@ export async function resetOsAppIcon(userDataPath: string): Promise<boolean> {
     .then(async () => {
       if (process.platform === 'darwin') {
         await resetMacBundleIcon();
+      } else if (process.platform === 'win32') {
+        await resetWindowsShortcutIcons();
       }
     })
     .catch(() => {}));
