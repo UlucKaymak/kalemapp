@@ -164,6 +164,27 @@ let sharedCanvasClipboard: {
 } | null = null;
 let activeCanvasInstanceId: string | null = null;
 
+const canvasHistoryCache = new Map<
+  string,
+  { past: CanvasData[]; future: CanvasData[] }
+>();
+
+function getCanvasHistoryBucket(canvasId: string): {
+  past: CanvasData[];
+  future: CanvasData[];
+} {
+  let bucket = canvasHistoryCache.get(canvasId);
+  if (!bucket) {
+    bucket = { past: [], future: [] };
+    canvasHistoryCache.set(canvasId, bucket);
+  }
+  return bucket;
+}
+
+export function clearCanvasHistoryCache(): void {
+  canvasHistoryCache.clear();
+}
+
 interface CanvasViewProps {
   canvas: CanvasDocument;
   allNotes: NoteSummary[];
@@ -555,11 +576,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     reportInkStrokeCount(`canvas:${canvas.id}`, (data.strokes || []).length);
   }, [canvas.id, data.strokes, reportInkStrokeCount]);
 
-  // Undo / Redo history stacks
-  const historyRef = useRef<{ past: CanvasData[]; future: CanvasData[] }>({
-    past: [],
-    future: [],
-  });
+  // Undo / Redo history stacks (persisted per canvas across tab switches)
+  const historyRef = useRef<{ past: CanvasData[]; future: CanvasData[] }>(
+    getCanvasHistoryBucket(canvas.id)
+  );
   const [historyVersion, setHistoryVersion] = useState(0);
 
   // Sync when switching to another .canvas document OR receiving live remote updates
@@ -574,7 +594,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setSelectedNodeIds([]);
       setSelectedEdgeId(null);
       setEditingNodeId(null);
-      historyRef.current = { past: [], future: [] };
+      historyRef.current = getCanvasHistoryBucket(canvas.id);
       setHistoryVersion((v) => v + 1);
       return;
     }
@@ -700,26 +720,34 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   }, [commitData, commitInlineEditHistory]);
 
   const handleUndo = useCallback(() => {
+    if (editingNodeIdRef.current || editSnapshotRef.current) {
+      exitInlineEdit();
+    }
     const past = historyRef.current.past;
     if (past.length === 0) return;
+    const current = dataRef.current;
     const prev = past[past.length - 1];
     historyRef.current.past = past.slice(0, -1);
-    historyRef.current.future = [data, ...historyRef.current.future.slice(0, 49)];
+    historyRef.current.future = [current, ...historyRef.current.future.slice(0, 49)];
     setData(prev);
     scheduleSave(prev);
     setHistoryVersion((v) => v + 1);
-  }, [data, scheduleSave]);
+  }, [exitInlineEdit, scheduleSave]);
 
   const handleRedo = useCallback(() => {
+    if (editingNodeIdRef.current || editSnapshotRef.current) {
+      exitInlineEdit();
+    }
     const future = historyRef.current.future;
     if (future.length === 0) return;
+    const current = dataRef.current;
     const next = future[0];
     historyRef.current.future = future.slice(1);
-    historyRef.current.past = [...historyRef.current.past.slice(-49), data];
+    historyRef.current.past = [...historyRef.current.past.slice(-49), current];
     setData(next);
     scheduleSave(next);
     setHistoryVersion((v) => v + 1);
-  }, [data, scheduleSave]);
+  }, [exitInlineEdit, scheduleSave]);
 
   // Coordinate conversions
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
@@ -1624,6 +1652,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       const custom = event as CustomEvent<{
         direction: 'undo' | 'redo';
         activeTabType?: string;
+        activeTabId?: string;
       }>;
       if (custom.defaultPrevented) return;
       const activeEl = document.activeElement as HTMLElement | null;
@@ -1633,9 +1662,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           activeEl.tagName === 'TEXTAREA' ||
           activeEl.isContentEditable);
       if (inEditable) return;
+      const matchesTab =
+        !custom.detail?.activeTabId ||
+        custom.detail.activeTabId === `canvas:${canvas.id}`;
       const isCanvasActive =
         (activeEl && viewportRef.current?.contains(activeEl)) ||
-        custom.detail?.activeTabType === 'canvas';
+        (custom.detail?.activeTabType === 'canvas' && matchesTab);
       if (!isCanvasActive) return;
       const dir = custom.detail?.direction;
       if (dir === 'undo' && historyRef.current.past.length > 0) {

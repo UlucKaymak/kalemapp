@@ -187,7 +187,10 @@ import {
 import { GraphView } from '@/components/graph/GraphView';
 import { MembersView } from '@/components/team/MembersView';
 import { BaseView } from '@/components/database/BaseView';
-import { CanvasView } from '@/components/canvas/CanvasView';
+import {
+  CanvasView,
+  clearCanvasHistoryCache,
+} from '@/components/canvas/CanvasView';
 import { FileViewer } from '@/components/vscode/FileViewer';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import {
@@ -528,6 +531,20 @@ export const App: React.FC = () => {
     new WorkspaceUndoStack(80)
   );
   const isReplayingWorkspaceHistoryRef = useRef(false);
+
+  const getActiveMutationScopeKey = useCallback((fallbackScopeKey: string): string => {
+    const activeTab =
+      focusedGroupRef.current === 'split'
+        ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+        : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (activeTab?.kind === 'database') {
+      return `base:${activeTab.id.replace(/^db:/, '')}`;
+    }
+    if (activeTab?.kind === 'note' || activeTab?.kind === 'canvas') {
+      return activeTab.id;
+    }
+    return fallbackScopeKey;
+  }, []);
   const pendingFrontmatterByNoteRef = useRef<Record<string, NoteFrontmatter>>({});
   const handleEditHistoryActionRef = useRef<(direction: 'undo' | 'redo') => void>(() => {});
   const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
@@ -2487,10 +2504,26 @@ export const App: React.FC = () => {
   const handleRenameNote = useCallback(
     async (noteId: string, newTitle: string) => {
       if (isUnresolvedBaseRecordId(noteId) && client.updateUnresolvedBaseRecord) {
+        const prevSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+        const prevTitle = prevSummary?.title || noteId;
         const updated = await client.updateUnresolvedBaseRecord(noteId, {
           title: newTitle,
         });
         if (!updated) return;
+        if (!isReplayingWorkspaceHistoryRef.current && updated.title !== prevTitle) {
+          workspaceUndoStackRef.current.push(
+            {
+              kind: 'rename-note',
+              beforeId: noteId,
+              afterId: updated.id,
+              beforeTitle: prevTitle,
+              afterTitle: updated.title,
+              isUnresolved: true,
+              timestamp: Date.now(),
+            },
+            getActiveMutationScopeKey('__global__')
+          );
+        }
         const index = await client.scanVault();
         setVault(index);
         return;
@@ -2680,7 +2713,23 @@ export const App: React.FC = () => {
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       if (isUnresolvedBaseRecordId(noteId) && client.deleteUnresolvedBaseRecord) {
+        const deletingSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
         await client.deleteUnresolvedBaseRecord(noteId);
+        if (!isReplayingWorkspaceHistoryRef.current && deletingSummary) {
+          workspaceUndoStackRef.current.push(
+            {
+              kind: 'delete-note',
+              noteId: deletingSummary.id,
+              title: deletingSummary.title,
+              folder: deletingSummary.folder,
+              content: '',
+              frontmatter: deletingSummary.frontmatter,
+              isUnresolved: true,
+              timestamp: Date.now(),
+            },
+            getActiveMutationScopeKey('__global__')
+          );
+        }
         const index = await client.scanVault();
         setVault(index);
         return;
@@ -2695,14 +2744,7 @@ export const App: React.FC = () => {
       }
       await client.deleteNote(noteId);
       if (!isReplayingWorkspaceHistoryRef.current && deletingDoc) {
-        const activeTab =
-          focusedGroupRef.current === 'split'
-            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
-            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
-        const scopeKey =
-          activeTab?.kind === 'database'
-            ? `base:${activeTab.id.replace(/^db:/, '')}`
-            : `note:${deletingDoc.id}`;
+        const scopeKey = getActiveMutationScopeKey(`note:${deletingDoc.id}`);
         workspaceUndoStackRef.current.push(
           {
             kind: 'delete-note',
@@ -3320,6 +3362,22 @@ export const App: React.FC = () => {
             mergedFm[k] = v;
           }
         }
+        if (!isReplayingWorkspaceHistoryRef.current) {
+          const deltas = computeFrontmatterDeltas(existingSummary.frontmatter, mergedFm);
+          if (deltas.length > 0) {
+            workspaceUndoStackRef.current.push(
+              {
+                kind: 'frontmatter',
+                noteId,
+                noteTitle: existingSummary.title || '',
+                deltas,
+                isUnresolved: true,
+                timestamp: Date.now(),
+              },
+              getActiveMutationScopeKey('__global__')
+            );
+          }
+        }
         const nextFm = applyAutoAuthorOnSave(
           mergedFm,
           effectiveAuthorHandle,
@@ -3343,14 +3401,7 @@ export const App: React.FC = () => {
       if (!isReplayingWorkspaceHistoryRef.current) {
         const deltas = computeFrontmatterDeltas(existing.frontmatter, mergedFm);
         if (deltas.length > 0) {
-          const activeTab =
-            focusedGroupRef.current === 'split'
-              ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
-              : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
-          const scopeKey =
-            activeTab?.kind === 'database'
-              ? `base:${activeTab.id.replace(/^db:/, '')}`
-              : `note:${noteId}`;
+          const scopeKey = getActiveMutationScopeKey(`note:${noteId}`);
           workspaceUndoStackRef.current.push(
             {
               kind: 'frontmatter',
@@ -4356,6 +4407,7 @@ export const App: React.FC = () => {
   const currentVaultPath = vault?.vaultPath ?? null;
   useEffect(() => {
     workspaceUndoStackRef.current.clear();
+    clearCanvasHistoryCache();
     pendingFrontmatterByNoteRef.current = {};
   }, [currentVaultPath]);
 
@@ -4373,6 +4425,30 @@ export const App: React.FC = () => {
       isReplayingWorkspaceHistoryRef.current = true;
       try {
         if (entry.kind === 'frontmatter') {
+          if (
+            (entry.isUnresolved || isUnresolvedBaseRecordId(entry.noteId)) &&
+            client.updateUnresolvedBaseRecord
+          ) {
+            const existingSummary = vaultRef.current?.notes.find(
+              (n) => n.id === entry.noteId
+            );
+            if (!existingSummary) return false;
+            const restoredFm = applyFrontmatterDeltas(
+              existingSummary.frontmatter,
+              entry.deltas,
+              direction
+            );
+            const nextFm = applyAutoAuthorOnSave(
+              restoredFm,
+              effectiveAuthorHandle,
+              autoAuthorEnabled
+            );
+            await client.updateUnresolvedBaseRecord(entry.noteId, { frontmatter: nextFm });
+            const index = await client.scanVault();
+            setVault(index);
+            showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+            return true;
+          }
           const existing = await client.readNote(entry.noteId);
           if (!existing) return false;
 
@@ -4436,6 +4512,24 @@ export const App: React.FC = () => {
         }
 
         if (entry.kind === 'create-note') {
+          if (entry.isUnresolved || isUnresolvedBaseRecordId(entry.noteId)) {
+            if (direction === 'undo') {
+              await client.deleteUnresolvedBaseRecord?.(entry.noteId);
+            } else if (client.createUnresolvedBaseRecord) {
+              const recreated = await client.createUnresolvedBaseRecord({
+                folder: entry.folder,
+                title: entry.title,
+                frontmatter: entry.frontmatter,
+              });
+              const oldId = entry.noteId;
+              entry.noteId = recreated.id;
+              stack.remapNoteId(oldId, recreated.id);
+            }
+            const index = await client.scanVault();
+            setVault(index);
+            showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+            return true;
+          }
           if (direction === 'undo') {
             await client.deleteNote(entry.noteId);
             closeTab(`note:${entry.noteId}`);
@@ -4463,6 +4557,26 @@ export const App: React.FC = () => {
         }
 
         if (entry.kind === 'delete-note') {
+          if (entry.isUnresolved || isUnresolvedBaseRecordId(entry.noteId)) {
+            if (direction === 'undo') {
+              if (client.createUnresolvedBaseRecord) {
+                const restored = await client.createUnresolvedBaseRecord({
+                  folder: entry.folder,
+                  title: entry.title,
+                  frontmatter: entry.frontmatter,
+                });
+                const oldId = entry.noteId;
+                entry.noteId = restored.id;
+                stack.remapNoteId(oldId, restored.id);
+              }
+            } else {
+              await client.deleteUnresolvedBaseRecord?.(entry.noteId);
+            }
+            const index = await client.scanVault();
+            setVault(index);
+            showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+            return true;
+          }
           if (direction === 'undo') {
             const restored = await client.createNote({
               folder: entry.folder,
@@ -4492,6 +4606,16 @@ export const App: React.FC = () => {
         if (entry.kind === 'rename-note') {
           const fromId = direction === 'undo' ? entry.afterId : entry.beforeId;
           const toTitle = direction === 'undo' ? entry.beforeTitle : entry.afterTitle;
+          if (
+            (entry.isUnresolved || isUnresolvedBaseRecordId(fromId)) &&
+            client.updateUnresolvedBaseRecord
+          ) {
+            await client.updateUnresolvedBaseRecord(fromId, { title: toTitle });
+            const index = await client.scanVault();
+            setVault(index);
+            showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+            return true;
+          }
           const renamed = await client.renameNote(fromId, toTitle);
           if (renamed) {
             if (direction === 'undo') entry.beforeId = renamed.id;
@@ -4558,23 +4682,28 @@ export const App: React.FC = () => {
           ? focusedTab.id
           : focusedTab?.kind === 'database'
             ? `base:${focusedTab.id.replace(/^db:/, '')}`
-            : null;
-      const topEntry = scopeKey
-        ? direction === 'undo'
+            : focusedTab?.kind === 'canvas'
+              ? focusedTab.id
+              : '__global__';
+      const topEntry =
+        direction === 'undo'
           ? stack.peekUndo(scopeKey)
-          : stack.peekRedo(scopeKey)
-        : undefined;
+          : stack.peekRedo(scopeKey);
 
       const detail: {
         direction: 'undo' | 'redo';
         topFrontmatterNoteId?: string;
+        hasWorkspaceHistory?: boolean;
         activeTabType?: string;
+        activeTabId?: string;
         allowFrontmatterFallback?: boolean;
       } = {
         direction,
         topFrontmatterNoteId:
           topEntry?.kind === 'frontmatter' ? topEntry.noteId : undefined,
+        hasWorkspaceHistory: Boolean(topEntry),
         activeTabType: focusedTab?.kind,
+        activeTabId: focusedTab?.id,
       };
       const historyEvent = new CustomEvent('kalemlique:edit-history', {
         detail,
@@ -4628,6 +4757,21 @@ export const App: React.FC = () => {
           title,
           frontmatter: stampedFrontmatter,
         });
+        if (!isReplayingWorkspaceHistoryRef.current) {
+          workspaceUndoStackRef.current.push(
+            {
+              kind: 'create-note',
+              noteId: createdSummary.id,
+              title: createdSummary.title,
+              folder: createdSummary.folder,
+              content: '',
+              frontmatter: createdSummary.frontmatter,
+              isUnresolved: true,
+              timestamp: Date.now(),
+            },
+            getActiveMutationScopeKey('__global__')
+          );
+        }
         const index = await client.scanVault();
         setVault(index);
         return createdSummary;
@@ -4644,14 +4788,7 @@ export const App: React.FC = () => {
       setVault(finalIndex);
       setLoadedNotes((prev) => ({ ...prev, [finalNote.id]: finalNote }));
       if (!isReplayingWorkspaceHistoryRef.current) {
-        const activeTab =
-          focusedGroupRef.current === 'split'
-            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
-            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
-        const scopeKey =
-          activeTab?.kind === 'database'
-            ? `base:${activeTab.id.replace(/^db:/, '')}`
-            : `note:${finalNote.id}`;
+        const scopeKey = getActiveMutationScopeKey(`note:${finalNote.id}`);
         workspaceUndoStackRef.current.push(
           {
             kind: 'create-note',
@@ -4781,7 +4918,7 @@ export const App: React.FC = () => {
             after: config,
             timestamp: Date.now(),
           },
-          `base:${config.id}`
+          getActiveMutationScopeKey(`base:${config.id}`)
         );
       }
       await client.updateDatabaseConfig(config);

@@ -12,6 +12,7 @@ export type WorkspaceUndoEntry =
       noteId: string;
       noteTitle: string;
       deltas: FrontmatterFieldDelta[];
+      isUnresolved?: boolean;
       timestamp: number;
     }
   | {
@@ -29,6 +30,7 @@ export type WorkspaceUndoEntry =
       folder: string;
       content: string;
       frontmatter: NoteFrontmatter;
+      isUnresolved?: boolean;
       timestamp: number;
     }
   | {
@@ -38,6 +40,7 @@ export type WorkspaceUndoEntry =
       folder: string;
       content: string;
       frontmatter: NoteFrontmatter;
+      isUnresolved?: boolean;
       timestamp: number;
     }
   | {
@@ -46,6 +49,7 @@ export type WorkspaceUndoEntry =
       afterId: string;
       beforeTitle: string;
       afterTitle: string;
+      isUnresolved?: boolean;
       timestamp: number;
     }
   | {
@@ -144,6 +148,27 @@ export class WorkspaceUndoStack {
     if (!existing) return;
     this.scopes.set(newScopeKey, existing);
     this.scopes.delete(oldScopeKey);
+  }
+
+  remapNoteId(oldNoteId: string, newNoteId: string): void {
+    if (!oldNoteId || !newNoteId || oldNoteId === newNoteId) return;
+    const updateEntry = (entry: WorkspaceUndoEntry) => {
+      if (
+        (entry.kind === 'frontmatter' ||
+          entry.kind === 'create-note' ||
+          entry.kind === 'delete-note') &&
+        entry.noteId === oldNoteId
+      ) {
+        entry.noteId = newNoteId;
+      } else if (entry.kind === 'rename-note' || entry.kind === 'move-note') {
+        if (entry.beforeId === oldNoteId) entry.beforeId = newNoteId;
+        if (entry.afterId === oldNoteId) entry.afterId = newNoteId;
+      }
+    };
+    for (const bucket of this.scopes.values()) {
+      bucket.undoStack.forEach(updateEntry);
+      bucket.redoStack.forEach(updateEntry);
+    }
   }
 
   clear(): void {

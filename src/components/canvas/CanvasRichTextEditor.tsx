@@ -748,6 +748,30 @@ const CanvasActiveRichEditor: React.FC<{
   editorRef.current = editor;
 
   useEffect(() => {
+    const onEditHistory = (event: Event) => {
+      const custom = event as CustomEvent<{
+        direction: 'undo' | 'redo';
+      }>;
+      if (custom.defaultPrevented) return;
+      if (!editor || editor.isDestroyed || !editor.isFocused) return;
+      const dir = custom.detail?.direction;
+      if (dir !== 'undo' && dir !== 'redo') return;
+      const handled =
+        dir === 'undo' ? editor.commands.undo() : editor.commands.redo();
+      if (handled) {
+        custom.preventDefault();
+        return;
+      }
+      // Keep focus inside the card editor when TipTap history is exhausted
+      custom.preventDefault();
+    };
+    window.addEventListener('kalemlique:edit-history', onEditHistory);
+    return () => {
+      window.removeEventListener('kalemlique:edit-history', onEditHistory);
+    };
+  }, [editor]);
+
+  useEffect(() => {
     return () => {
       setBubble(null);
       setTrigger(null);

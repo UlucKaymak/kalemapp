@@ -2159,6 +2159,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const custom = event as CustomEvent<{
         direction: 'undo' | 'redo';
         topFrontmatterNoteId?: string;
+        hasWorkspaceHistory?: boolean;
         allowFrontmatterFallback?: boolean;
       }>;
       if (custom.defaultPrevented) return;
@@ -2171,7 +2172,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         custom.preventDefault();
         return;
       }
-      if (custom.detail?.topFrontmatterNoteId === noteIdRef.current) {
+      if (
+        custom.detail?.topFrontmatterNoteId === noteIdRef.current ||
+        custom.detail?.hasWorkspaceHistory
+      ) {
         custom.detail.allowFrontmatterFallback = true;
       } else {
         custom.preventDefault();
