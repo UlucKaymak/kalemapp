@@ -12,12 +12,20 @@ import {
   shouldDeleteEmptyPair,
 } from '../src/components/editor/extensions/AutoPairsExtension';
 import {
+  deleteTopLevelBlocks,
   duplicateTopLevelBlocks,
   getSelectedTopLevelBlockIndices,
   handleBackspaceAfterProtectedBlock,
   handleBackspaceAtEmptyFirstLine,
+  handleBackspaceAtFirstBodyBlock,
   moveTopLevelBlocks,
 } from '../src/components/editor/blockOps';
+import {
+  ensureLeadingH1,
+  extractExcerpt,
+  extractLeadingH1,
+  replaceLeadingH1,
+} from '../shared/frontmatter';
 import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/KalemShortcuts';
 import {
   convertPastedKalemMarkdownToHtml,
@@ -866,5 +874,107 @@ describe('Backspace at empty top line transitions to Page Header', () => {
         })
       )
     ).toBeNull();
+  });
+});
+
+describe('Mandatory leading H1 page title helpers & block guards', () => {
+  const leadingH1Schema = new Schema({
+    nodes: {
+      doc: { content: 'heading block+' },
+      heading: {
+        content: 'inline*',
+        group: 'block',
+        attrs: { level: { default: 1 } },
+      },
+      paragraph: { content: 'inline*', group: 'block' },
+      text: { group: 'inline' },
+    },
+  });
+  const { doc, heading, paragraph } = leadingH1Schema.nodes;
+
+  it('extracts, ensures, and replaces leading ATX H1 in Markdown', () => {
+    expect(extractLeadingH1('# My Page\n\nBody text')).toEqual({
+      title: 'My Page',
+      rawLine: '# My Page\n',
+      rest: '\nBody text',
+    });
+    expect(extractLeadingH1('## Subtitle\nBody')).toBeNull();
+    expect(extractLeadingH1('Plain body')).toBeNull();
+
+    expect(ensureLeadingH1('Plain body', 'Legacy Note')).toBe('# Legacy Note\n\nPlain body');
+    expect(ensureLeadingH1('', 'Fresh Note')).toBe('# Fresh Note\n');
+    expect(ensureLeadingH1('# Already H1\n\nBody', 'Ignored')).toBe('# Already H1\n\nBody');
+
+    expect(replaceLeadingH1('# Old Title\n\nBody', 'New Title')).toBe('# New Title\n\nBody');
+    expect(replaceLeadingH1('Legacy body', 'Renamed')).toBe('# Renamed\n\nLegacy body');
+
+    expect(extractExcerpt('# Page Title\n\nFirst body sentence.')).toBe('First body sentence.');
+  });
+
+  it('handles Backspace at first body block below leading H1 without pulling body text into H1', () => {
+    const h1 = heading.create({ level: 1 }, leadingH1Schema.text('Page Title'));
+    // Empty first body line with more blocks below -> delete empty line and jump to H1 end
+    const withExtra = doc.create(null, [
+      h1,
+      paragraph.create(),
+      paragraph.create(null, leadingH1Schema.text('Keep me')),
+    ]);
+    const state1 = EditorState.create({
+      doc: withExtra,
+      selection: TextSelection.create(withExtra, h1.nodeSize + 1),
+    });
+    const tr1 = handleBackspaceAtFirstBodyBlock(state1);
+    expect(tr1).not.toBeNull();
+    const next1 = state1.apply(tr1!);
+    expect(next1.doc.childCount).toBe(2);
+    expect(next1.doc.child(0).textContent).toBe('Page Title');
+    expect(next1.doc.child(1).textContent).toBe('Keep me');
+    expect(next1.selection.from).toBe(h1.nodeSize - 1);
+
+    // Non-empty first body line -> preserve text and jump caret to H1 end
+    const nonEmpty = doc.create(null, [
+      h1,
+      paragraph.create(null, leadingH1Schema.text('Do not merge into title')),
+    ]);
+    const state2 = EditorState.create({
+      doc: nonEmpty,
+      selection: TextSelection.create(nonEmpty, h1.nodeSize + 1),
+    });
+    const tr2 = handleBackspaceAtFirstBodyBlock(state2);
+    expect(tr2).not.toBeNull();
+    const next2 = state2.apply(tr2!);
+    expect(next2.doc.childCount).toBe(2);
+    expect(next2.doc.child(0).textContent).toBe('Page Title');
+    expect(next2.doc.child(1).textContent).toBe('Do not merge into title');
+    expect(next2.selection.from).toBe(h1.nodeSize - 1);
+  });
+
+  it('locks block 0 from moving, duplicating, or deleting when lockFirstBlock is true', () => {
+    const pmDoc = doc.create(null, [
+      heading.create({ level: 1 }, leadingH1Schema.text('Title')),
+      paragraph.create(null, leadingH1Schema.text('First body')),
+      paragraph.create(null, leadingH1Schema.text('Second body')),
+    ]);
+    const state = EditorState.create({ doc: pmDoc });
+
+    expect(moveTopLevelBlocks(state, [0], 'down', { lockFirstBlock: true })).toBeNull();
+    expect(moveTopLevelBlocks(state, [1], 'up', { lockFirstBlock: true })).toBeNull();
+    expect(duplicateTopLevelBlocks(state, [0], { lockFirstBlock: true })).toBeNull();
+    expect(deleteTopLevelBlocks(state, [0], { lockFirstBlock: true })).toBeNull();
+
+    // Moving body block 2 up to slot 1 still works
+    const moved = moveTopLevelBlocks(state, [2], 'up', { lockFirstBlock: true });
+    expect(moved).not.toBeNull();
+    const afterMove = state.apply(moved!.tr);
+    expect(afterMove.doc.child(0).textContent).toBe('Title');
+    expect(afterMove.doc.child(1).textContent).toBe('Second body');
+
+    // Deleting all body blocks keeps block 0 and ensures a fresh empty body paragraph remains
+    const deletedBody = deleteTopLevelBlocks(state, [0, 1, 2], { lockFirstBlock: true });
+    expect(deletedBody).not.toBeNull();
+    const afterDel = state.apply(deletedBody!);
+    expect(afterDel.doc.childCount).toBe(2);
+    expect(afterDel.doc.child(0).textContent).toBe('Title');
+    expect(afterDel.doc.child(1).type.name).toBe('paragraph');
   });
 });

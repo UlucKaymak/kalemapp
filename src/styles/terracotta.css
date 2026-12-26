@@ -676,7 +676,15 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
 .terracota-editor .ProseMirror > h1:first-child,
 .terracota-editor .ProseMirror > h2:first-child,
 .terracota-editor .ProseMirror > h3:first-child {
-  margin-top: 0.25em;
+  margin-top: 0.08em;
+}
+
+.terracota-editor .ProseMirror .terracota-properties-slot {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  margin-top: 0.25rem;
 }
 
 .terracota-editor .ProseMirror h1 + h2 {

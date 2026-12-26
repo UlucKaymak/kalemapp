@@ -80,6 +80,8 @@ export interface KalemShortcutsOptions {
   onApplyLastColor?: () => boolean;
   /** Returns true when a floating popup (Slash, Wikilink, Mention, Tag) is open */
   isPopupOpen?: () => boolean;
+  /** When true, top-level block 0 (mandatory leading H1) cannot be moved, duplicated, or turned into another block type */
+  lockFirstBlock?: boolean;
 }
 
 const KALEM_SHORTCUTS_PLUGIN_KEY = new PluginKey('kalemKalemShortcuts');
@@ -143,6 +145,7 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
       onSelectCurrentBlock: undefined,
       onApplyLastColor: undefined,
       isPopupOpen: undefined,
+      lockFirstBlock: false,
     };
   },
 
@@ -221,7 +224,9 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
         () =>
         ({ state, dispatch }) => {
           const indices = getSelectedTopLevelBlockIndices(state);
-          const result = moveTopLevelBlocks(state, indices, 'up');
+          const result = moveTopLevelBlocks(state, indices, 'up', {
+            lockFirstBlock: Boolean(this.options.lockFirstBlock),
+          });
           if (!result) return false;
           if (dispatch) dispatch(result.tr.scrollIntoView());
           return true;
@@ -231,7 +236,9 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
         () =>
         ({ state, dispatch }) => {
           const indices = getSelectedTopLevelBlockIndices(state);
-          const result = moveTopLevelBlocks(state, indices, 'down');
+          const result = moveTopLevelBlocks(state, indices, 'down', {
+            lockFirstBlock: Boolean(this.options.lockFirstBlock),
+          });
           if (!result) return false;
           if (dispatch) dispatch(result.tr.scrollIntoView());
           return true;
@@ -241,7 +248,9 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
         () =>
         ({ state, dispatch }) => {
           const indices = getSelectedTopLevelBlockIndices(state);
-          const result = duplicateTopLevelBlocks(state, indices);
+          const result = duplicateTopLevelBlocks(state, indices, {
+            lockFirstBlock: Boolean(this.options.lockFirstBlock),
+          });
           if (!result) return false;
           if (dispatch) dispatch(result.tr.scrollIntoView());
           return true;
@@ -455,6 +464,13 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
             // macOS: Cmd + Opt + 0..9 | Windows/Linux: Ctrl + Shift + 0..9 (or Ctrl + Alt + 0..9)
             const digit = matchTurnIntoDigitEvent(event);
             if (digit !== null) {
+              if (options.lockFirstBlock) {
+                const { $from } = view.state.selection;
+                if ($from.depth >= 1 && $from.index(0) === 0) {
+                  event.preventDefault();
+                  return true;
+                }
+              }
               event.preventDefault();
               return applyTurnIntoDigit(editor, digit);
             }

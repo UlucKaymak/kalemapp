@@ -584,8 +584,61 @@ export function extractHeadings(markdown: string): NoteHeading[] {
   return headings;
 }
 
+const LEADING_H1_RE = /^(?:[ \t]*\r?\n)*#(?!#)(?:[ \t]+([^\r\n]*))?(?:\r?\n|$)/;
+
+/**
+ * Extracts a leading ATX H1 (`# Title`) from Markdown content if present.
+ * Returns `null` if the document does not start with an H1 heading.
+ */
+export function extractLeadingH1(
+  markdown: string
+): { title: string; rawLine: string; rest: string } | null {
+  const match = markdown.match(LEADING_H1_RE);
+  if (!match) return null;
+  const rawTitle = (match[1] ?? '').replace(/\s+#+\s*$/, '').trim();
+  const rest = markdown.slice(match[0].length);
+  return {
+    title: rawTitle,
+    rawLine: match[0],
+    rest,
+  };
+}
+
+/**
+ * Ensures Markdown content starts with a leading ATX H1 (`# Title`).
+ * If the content already starts with an H1, it is returned unchanged.
+ * Otherwise `# fallbackTitle` is prepended (legacy note migration).
+ */
+export function ensureLeadingH1(markdown: string, fallbackTitle: string): string {
+  if (extractLeadingH1(markdown)) return markdown;
+  const cleanTitle = fallbackTitle.replace(/\r?\n/g, ' ').trim();
+  const trimmedBody = markdown.replace(/^\s+/, '');
+  const h1Line = cleanTitle ? `# ${cleanTitle}` : '#';
+  if (!trimmedBody) return `${h1Line}\n`;
+  return `${h1Line}\n\n${trimmedBody}`;
+}
+
+/**
+ * Replaces the leading ATX H1 title in Markdown content, or prepends one if missing.
+ */
+export function replaceLeadingH1(markdown: string, newTitle: string): string {
+  const cleanTitle = newTitle.replace(/\r?\n/g, ' ').trim();
+  const h1Line = cleanTitle ? `# ${cleanTitle}` : '#';
+  const existing = extractLeadingH1(markdown);
+  if (existing) {
+    const rest = existing.rest;
+    if (!rest) return `${h1Line}\n`;
+    return `${h1Line}\n${rest}`;
+  }
+  const trimmedBody = markdown.replace(/^\s+/, '');
+  if (!trimmedBody) return `${h1Line}\n`;
+  return `${h1Line}\n\n${trimmedBody}`;
+}
+
 export function extractExcerpt(markdown: string, maxLength = 150): string {
-  const plain = markdown
+  const leading = extractLeadingH1(markdown);
+  const source = leading && leading.rest.trim() ? leading.rest : markdown;
+  const plain = source
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

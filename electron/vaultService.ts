@@ -35,8 +35,10 @@ import type {
 } from '../shared/types';
 import {
   countWords,
+  ensureLeadingH1,
   extractExcerpt,
   extractHeadings,
+  extractLeadingH1,
   extractLocalAssets,
   extractTags,
   extractTasks,
@@ -46,6 +48,7 @@ import {
   findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
+  replaceLeadingH1,
   resolveMemberNote,
   stripInlineLinksToPlainText,
   parseFrontmatter,
@@ -272,10 +275,13 @@ async function parseNoteFile(
   const folderRaw = path.posix.dirname(relPosixPath);
   const folder = folderRaw === '.' ? '' : folderRaw;
   const name = path.posix.basename(relPosixPath, '.md').normalize('NFC');
+  const leadingH1Title = extractLeadingH1(content)?.title?.trim();
   const title =
     typeof frontmatter.title === 'string' && frontmatter.title.trim()
       ? frontmatter.title.trim().normalize('NFC')
-      : name;
+      : leadingH1Title
+        ? leadingH1Title.normalize('NFC')
+        : name;
 
   return {
     id: relPosixPath,
@@ -844,12 +850,14 @@ export async function createNote(
       candidateName = `${baseName} ${counter}`;
     } catch {
       const today = new Date().toISOString().slice(0, 10);
+      const noteTitle = options.title.trim() || candidateName;
       const frontmatter: NoteFrontmatter = {
-        title: options.title.trim() || candidateName,
+        title: noteTitle,
         created: today,
         ...options.frontmatter,
       };
-      const raw = serializeFrontmatter(frontmatter, options.content ?? '');
+      const initialContent = ensureLeadingH1(options.content ?? '', noteTitle);
+      const raw = serializeFrontmatter(frontmatter, initialContent);
       await atomicWriteFile(absPath, raw);
       return parseNoteFile(vaultPath, relPath);
     }
@@ -1150,12 +1158,13 @@ export async function renameNote(
     ...existing.frontmatter,
     title: cleanTitle,
   };
+  const updatedContent = replaceLeadingH1(existing.content, cleanTitle);
 
   const propagatedTarget = cleanTitle.includes('[[') ? safeBase : cleanTitle;
 
   if (newRelPath.normalize('NFC') === noteId.normalize('NFC')) {
     const updated = await writeNote(vaultPath, noteId, {
-      content: existing.content,
+      content: updatedContent,
       frontmatter: updatedFrontmatter,
     });
     if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
@@ -1178,7 +1187,7 @@ export async function renameNote(
     // available
   }
 
-  const raw = serializeFrontmatter(updatedFrontmatter, existing.content);
+  const raw = serializeFrontmatter(updatedFrontmatter, updatedContent);
   await atomicWriteFile(targetAbs, raw);
   await fs.unlink(oldAbs);
   invalidateCachedNote(vaultPath, noteId);

@@ -146,27 +146,80 @@ export function getSelectedTopLevelBlockIndices(state: EditorState): number[] {
 }
 
 /**
+ * Handles Backspace when the caret is at offset 0 of child index 1 (the first body block
+ * directly below the mandatory leading H1 at index 0).
+ *
+ * - If child 1 is an empty paragraph and additional blocks follow (`doc.childCount > 2`),
+ *   deletes the empty paragraph and places the caret at the end of the leading H1.
+ * - If child 1 is the sole body paragraph (`doc.childCount === 2`) or is a non-empty
+ *   paragraph/codeBlock, moves the caret to the end of the leading H1 without sucking
+ *   body text into the Page Title H1.
+ * - Returns `null` if not at offset 0 of child 1 (or if child 1 is a heading/list that
+ *   should first convert to a paragraph via its own Backspace handler).
+ */
+export function handleBackspaceAtFirstBodyBlock(
+  state: EditorState
+): Transaction | null {
+  const { selection, doc } = state;
+  if (!selection.empty) return null;
+  const { $from } = selection;
+  if ($from.depth !== 1 || $from.index(0) !== 1 || $from.parentOffset !== 0) {
+    return null;
+  }
+
+  const firstChild = doc.firstChild;
+  if (!firstChild || firstChild.type.name !== 'heading') {
+    return null;
+  }
+
+  const bodyBlock = doc.child(1);
+  if (bodyBlock.type.name !== 'paragraph' && bodyBlock.type.name !== 'codeBlock') {
+    return null;
+  }
+
+  const h1EndPos = Math.max(1, firstChild.nodeSize - 1);
+  const tr = state.tr;
+
+  if (
+    bodyBlock.type.name === 'paragraph' &&
+    bodyBlock.content.size === 0 &&
+    doc.childCount > 2
+  ) {
+    const delFrom = firstChild.nodeSize;
+    const delTo = delFrom + bodyBlock.nodeSize;
+    tr.delete(delFrom, delTo);
+  }
+
+  tr.setSelection(TextSelection.create(tr.doc, h1EndPos));
+  return tr.scrollIntoView();
+}
+
+/**
  * Moves one or more top-level blocks up or down by one slot, preserving the relative
  * caret offset when a single block is moved via keyboard (`Cmd+Shift+Up/Down`).
+ * When `options.lockFirstBlock` is true, block 0 (mandatory leading H1) cannot be moved
+ * and no other block can be moved above index 0.
  */
 export function moveTopLevelBlocks(
   state: EditorState,
   indices: number[],
-  direction: 'up' | 'down'
+  direction: 'up' | 'down',
+  options?: { lockFirstBlock?: boolean }
 ): { tr: Transaction; newIndices: number[] } | null {
   const { doc, selection } = state;
   const count = doc.childCount;
+  const minIndex = options?.lockFirstBlock ? 1 : 0;
   if (count <= 1 || indices.length === 0) return null;
 
   const sorted = Array.from(new Set(indices))
-    .filter((i) => Number.isInteger(i) && i >= 0 && i < count)
+    .filter((i) => Number.isInteger(i) && i >= minIndex && i < count)
     .sort((a, b) => a - b);
 
   if (sorted.length === 0) return null;
 
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
-  if (direction === 'up' && first <= 0) return null;
+  if (direction === 'up' && first <= minIndex) return null;
   if (direction === 'down' && last >= count - 1) return null;
 
   const offsets = getTopLevelBlockOffsets(doc);
@@ -233,14 +286,16 @@ export function moveTopLevelBlocks(
  */
 export function duplicateTopLevelBlocks(
   state: EditorState,
-  indices: number[]
+  indices: number[],
+  options?: { lockFirstBlock?: boolean }
 ): { tr: Transaction; newIndices: number[] } | null {
   const { doc } = state;
   const count = doc.childCount;
+  const minIndex = options?.lockFirstBlock ? 1 : 0;
   if (count === 0 || indices.length === 0) return null;
 
   const sorted = Array.from(new Set(indices))
-    .filter((i) => Number.isInteger(i) && i >= 0 && i < count)
+    .filter((i) => Number.isInteger(i) && i >= minIndex && i < count)
     .sort((a, b) => a - b);
 
   if (sorted.length === 0) return null;
@@ -277,14 +332,16 @@ export function duplicateTopLevelBlocks(
  */
 export function deleteTopLevelBlocks(
   state: EditorState,
-  indices: number[]
+  indices: number[],
+  options?: { lockFirstBlock?: boolean }
 ): Transaction | null {
   const { doc, schema } = state;
   const count = doc.childCount;
+  const minIndex = options?.lockFirstBlock ? 1 : 0;
   if (count === 0 || indices.length === 0) return null;
 
   const sorted = Array.from(new Set(indices))
-    .filter((i) => Number.isInteger(i) && i >= 0 && i < count)
+    .filter((i) => Number.isInteger(i) && i >= minIndex && i < count)
     .sort((a, b) => a - b);
 
   if (sorted.length === 0) return null;
@@ -292,9 +349,17 @@ export function deleteTopLevelBlocks(
   const paragraphType = schema.nodes.paragraph;
   const tr = state.tr;
 
-  if (sorted.length === count && paragraphType) {
+  if (!options?.lockFirstBlock && sorted.length === count && paragraphType) {
     tr.replaceWith(0, doc.content.size, paragraphType.create());
     const safePos = Math.min(1, tr.doc.content.size);
+    tr.setSelection(Selection.near(tr.doc.resolve(safePos)));
+    return tr;
+  }
+
+  if (options?.lockFirstBlock && sorted.length === count - 1 && paragraphType && doc.firstChild) {
+    const bodyStart = doc.firstChild.nodeSize;
+    tr.replaceWith(bodyStart, doc.content.size, paragraphType.create());
+    const safePos = Math.min(bodyStart + 1, tr.doc.content.size);
     tr.setSelection(Selection.near(tr.doc.resolve(safePos)));
     return tr;
   }
@@ -313,7 +378,9 @@ export function deleteTopLevelBlocks(
     tr.delete(entry.pos, entry.pos + entry.size);
   }
 
-  if (tr.doc.childCount === 0 && paragraphType) {
+  if (options?.lockFirstBlock && tr.doc.childCount <= 1 && paragraphType) {
+    tr.insert(tr.doc.content.size, paragraphType.create());
+  } else if (tr.doc.childCount === 0 && paragraphType) {
     tr.insert(0, paragraphType.create());
   }
 

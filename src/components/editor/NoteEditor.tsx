@@ -5,20 +5,28 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import {
   PROTECTED_ATOMIC_BLOCKS,
-  createFocusBodyStartTransaction,
   createRepairLegacyBlocksTransaction,
   deleteTopLevelBlocks,
   handleBackspaceAfterProtectedBlock,
-  handleBackspaceAtEmptyFirstLine,
+  handleBackspaceAtFirstBodyBlock,
   moveTopLevelBlocks,
 } from './blockOps';
+import {
+  LeadingTitleDocument,
+  LeadingTitleH1Extension,
+} from './extensions/LeadingTitleH1Extension';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Placeholder from '@tiptap/extension-placeholder';
 import Highlight from '@tiptap/extension-highlight';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
-import { parseFrontmatter, serializeFrontmatter } from '@shared/frontmatter';
+import {
+  ensureLeadingH1,
+  extractLeadingH1,
+  parseFrontmatter,
+  serializeFrontmatter,
+} from '@shared/frontmatter';
 import { isPrivateVaultPath } from '@shared/teamspace';
 import {
   classifyHrefKind,
@@ -114,13 +122,7 @@ import {
 import { PropertiesBar } from './PropertiesBar';
 import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
-import { InlineLinkedText } from '@/components/common/InlineLinkedText';
-import {
-  InlineLinkAutocompleteMenu,
-  useInlineLinkAutocomplete,
-} from '@/components/common/InlineLinkAutocomplete';
 import { InkLayer } from '@/components/common/InkLayer';
-import { hasInlineLinks } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { formatEditedAgo, formatEditedTooltip } from '@/lib/timeFormat';
 import { getVaultClient, openExternalHref } from '@/lib/vaultClient';
@@ -251,6 +253,41 @@ interface ActiveTableOverlay {
   canSplit: boolean;
 }
 
+const isUntitledNoteTitle = (t: string): boolean =>
+  ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(t.trim());
+
+/**
+ * Prepares Markdown for TipTap with a mandatory leading H1 page title.
+ * - Legacy notes without a leading H1 get `# note.title` prepended.
+ * - Brand-new untitled notes with empty body open with an empty `#` so the
+ *   user sees the "New Page" / "Yeni Sayfa" placeholder immediately.
+ */
+function buildEditorMarkdownWithLeadingH1(content: string, title: string): string {
+  const existing = extractLeadingH1(content);
+  if (existing) {
+    if (isUntitledNoteTitle(existing.title) && !existing.rest.trim()) {
+      return '#\n';
+    }
+    return content;
+  }
+  if (isUntitledNoteTitle(title) && !content.trim()) {
+    return '#\n';
+  }
+  return ensureLeadingH1(content, title);
+}
+
+/**
+ * Returns the top-level ProseMirror block DOM elements, excluding the
+ * non-editable PropertiesBar portal slot widget mounted directly below H1.
+ */
+function getProseBlockElements(proseEl: Element | null | undefined): HTMLElement[] {
+  if (!proseEl) return [];
+  return Array.from(proseEl.children).filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement && el.getAttribute('data-properties-slot') !== 'true'
+  );
+}
+
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   allNotes,
@@ -301,8 +338,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const onNavigateWikilinkRef = useRef(onNavigateWikilink);
   onNavigateWikilinkRef.current = onNavigateWikilink;
 
-  const [titleInput, setTitleInput] = useState(note.title);
-  const [titleFocused, setTitleFocused] = useState(false);
   const [frontmatter, setFrontmatter] = useState<NoteFrontmatter>(note.frontmatter);
   const [rawText, setRawText] = useState(note.raw);
   const [lastEditedAt, setLastEditedAt] = useState<number>(note.updatedAt);
@@ -315,10 +350,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
-  const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
   const pageMenuRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Stable DOM mount point inserted by LeadingTitleH1Extension right below the mandatory leading H1
+  const propertiesSlotEl = useMemo(() => {
+    const el = document.createElement('div');
+    el.contentEditable = 'false';
+    el.setAttribute('data-properties-slot', 'true');
+    el.setAttribute('data-ink-anchor', 'note:properties');
+    el.className = 'terracota-properties-slot select-none';
+    return el;
+  }, []);
 
   // Kalem page style preferences (persisted)
   const [fullWidth, setFullWidth] = useState(() => localStorage.getItem('terracota_full_width') === 'true');
@@ -549,7 +593,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [pastedUrlMenu]);
 
   const noteIdRef = useRef(note.id);
+  const noteTitleRef = useRef(note.title);
   const noteContentRef = useRef(note.content);
+  const wasInTitleH1Ref = useRef(false);
+  const renamingInFlightRef = useRef(false);
+  const commitH1TitleRenameRef = useRef<() => Promise<void>>(async () => {});
   const frontmatterRef = useRef(frontmatter);
   const saveTimerRef = useRef<number | null>(null);
   const pendingSaveRef = useRef<(() => Promise<void>) | null>(null);
@@ -571,6 +619,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const prevModeRef = useRef(mode);
 
+  noteTitleRef.current = note.title;
   noteContentRef.current = note.content;
   frontmatterRef.current = frontmatter;
   triggerRef.current = trigger;
@@ -802,13 +851,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [pickAssetFile, onCreateRecord, note.folder, onOpenNote]
   );
 
-  const titleAutocomplete = useInlineLinkAutocomplete({
-    value: titleInput,
-    onChange: (nextVal) => setTitleInput(nextVal.replace(/\r?\n/g, ' ')),
-    inputRef: titleInputRef,
-    disabled: readOnly,
-  });
-
   const embedBaseInlineAtRange = useCallback(
     (
       ed: NonNullable<ReturnType<typeof useEditor>>,
@@ -1032,9 +1074,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const container = editorContainerRef.current;
       if (!ed || ed.isDestroyed || !container || readOnly) return false;
       const { doc } = ed.state;
-      if (idx < 0 || idx >= doc.childCount) return false;
+      if (idx <= 0 || idx >= doc.childCount) return false;
       const proseEl = container.querySelector('.ProseMirror');
-      const childEl = proseEl?.children[idx] as HTMLElement | undefined;
+      const childEl = getProseBlockElements(proseEl)[idx];
       if (!childEl) return false;
       let blockPos = 0;
       for (let i = 0; i < idx; i++) blockPos += doc.child(i).nodeSize;
@@ -1106,13 +1148,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     {
       editable: !readOnly,
       extensions: [
+        LeadingTitleDocument,
         StarterKit.configure({
+          document: false,
           heading: { levels: [1, 2, 3] },
           codeBlock: false,
           bulletList: false,
           orderedList: false,
           listItem: false,
           ...(activeCollabProvider ? { history: false } : {}),
+        }),
+        LeadingTitleH1Extension.configure({
+          propertiesSlotEl,
         }),
         ...(activeCollabProvider
           ? [
@@ -1140,7 +1187,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onOpenBlockMenu: () => openBlockMenuRef.current(),
           onApplyLastColor: () => applyLastColorRef.current(),
           isPopupOpen: () => Boolean(triggerRef.current),
+          lockFirstBlock: true,
           onSelectCurrentBlock: (blockIndex) => {
+            if (blockIndex <= 0) return false;
             if (selectedBlockIndicesRef.current.length > 0) return false;
             setSelectedBlockIndices([blockIndex]);
             editorRef.current?.commands.blur();
@@ -1151,6 +1200,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         placeholder: ({ node, pos, editor: ed }) => {
           const en = localeRef.current === 'en';
           if (node.type.name === 'heading') {
+            if (pos === 0) {
+              return en ? 'New Page' : 'Yeni Sayfa';
+            }
             const lvl = Number(node.attrs?.level) || 1;
             return en ? `Heading ${lvl}` : `Başlık ${lvl}`;
           }
@@ -1207,7 +1259,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ColumnsNode,
       ColumnNode,
     ],
-    content: activeCollabProvider ? undefined : markdownToKalemHtml(note.content),
+    content: activeCollabProvider
+      ? undefined
+      : markdownToKalemHtml(buildEditorMarkdownWithLeadingH1(note.content, note.title)),
     editorProps: {
       transformPastedHTML: (html) => flattenListsToBlocksHtml(html),
       handleKeyDown: (view, event) => {
@@ -1255,32 +1309,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          const focusPageTitleEnd = () => {
-            const titleEl = titleInputRef.current;
-            if (titleEl) {
-              titleEl.focus();
-              const len = titleEl.value.length;
-              titleEl.setSelectionRange(len, len);
-              return true;
-            }
-            if (view.editable) {
-              setTitleFocused(true);
-              requestAnimationFrame(() => {
-                const el = titleInputRef.current;
-                if (el) {
-                  el.focus();
-                  const len = el.value.length;
-                  el.setSelectionRange(len, len);
-                }
-              });
-              return true;
-            }
-            return false;
-          };
-
-          // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Kalem UX)
+          // 0. Enter at end of the mandatory leading H1 -> jump cleanly into an existing empty first body paragraph
           if (
-            event.key === 'ArrowUp' &&
+            event.key === 'Enter' &&
             !event.shiftKey &&
             !event.metaKey &&
             !event.ctrlKey &&
@@ -1288,15 +1319,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             selection.empty &&
             $from.depth === 1 &&
             $from.index(0) === 0 &&
-            $from.parentOffset === 0
+            $from.parentOffset === $from.parent.content.size &&
+            doc.childCount >= 2
           ) {
-            if (focusPageTitleEnd()) {
+            const secondChild = doc.child(1);
+            if (secondChild.type.name === 'paragraph' && secondChild.content.size === 0) {
               event.preventDefault();
+              const targetPos = doc.firstChild!.nodeSize + 1;
+              const tr = view.state.tr.setSelection(TextSelection.create(doc, targetPos));
+              view.dispatch(tr.scrollIntoView());
               return true;
             }
           }
 
-          // 1. Backspace at start of a Heading -> always convert Heading to Paragraph first (never delete previous block!)
+          // 1. Backspace at start of a Heading -> never convert mandatory leading H1 (index 0);
+          //    convert any other Heading to Paragraph first (never delete previous block!)
           if (
             event.key === 'Backspace' &&
             selection.empty &&
@@ -1304,6 +1341,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             $from.parent.type.name === 'heading'
           ) {
             event.preventDefault();
+            if ($from.depth === 1 && $from.index(0) === 0) {
+              return true;
+            }
             const tr = view.state.tr.setBlockType(
               $from.before(),
               $from.after(),
@@ -1411,9 +1451,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          // 5. Kalem-like keyboard transition:
-          // - Backspace on an empty top-level first paragraph -> delete that empty line (when more blocks follow) and focus Title end
-          // - ArrowUp at very start of body -> focus Title end
+          // 5. Kalem-like Backspace at offset 0 of the first body block directly below the mandatory leading H1:
+          //    deletes an empty first body line (when more blocks follow) and moves caret cleanly to the end of H1
+          //    without pulling non-empty body text into the page title.
           if (
             event.key === 'Backspace' &&
             !event.shiftKey &&
@@ -1421,27 +1461,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             !event.ctrlKey &&
             !event.altKey
           ) {
-            const topLineAction = handleBackspaceAtEmptyFirstLine(view.state);
-            if (topLineAction) {
+            const firstBodyTr = handleBackspaceAtFirstBodyBlock(view.state);
+            if (firstBodyTr) {
               event.preventDefault();
-              if (topLineAction.tr && view.editable) {
-                view.dispatch(topLineAction.tr);
+              if (view.editable) {
+                view.dispatch(firstBodyTr);
               }
-              focusPageTitleEnd();
-              return true;
-            }
-          }
-          if (
-            event.key === 'ArrowUp' &&
-            !event.shiftKey &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey &&
-            selection.empty &&
-            selection.from <= 1
-          ) {
-            if (focusPageTitleEnd()) {
-              event.preventDefault();
               return true;
             }
           }
@@ -1836,11 +1861,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       },
     },
     onBlur: () => {
+      if (wasInTitleH1Ref.current) {
+        wasInTitleH1Ref.current = false;
+        void commitH1TitleRenameRef.current();
+      }
       if (linkInputOpenRef.current) return;
       setBubble(null);
       setActiveTable(null);
     },
     onSelectionUpdate: ({ editor: ed }) => {
+      const inTitleH1 =
+        ed.state.selection.$from.depth >= 1 &&
+        ed.state.selection.$from.index(0) === 0;
+      if (wasInTitleH1Ref.current && !inTitleH1) {
+        wasInTitleH1Ref.current = false;
+        void commitH1TitleRenameRef.current();
+      } else {
+        wasInTitleH1Ref.current = inTitleH1;
+      }
       if (ed.isActive('table') && ed.view.hasFocus()) {
         syncActiveTableOverlay(ed);
       } else {
@@ -1909,7 +1947,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const mentionMatch = textBefore.match(
           /(?:^|[\s([{"'“‘])@([^\s@\[\]\n][^@\[\]\n]{0,38})?$/
         );
-        const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
+        const inTitleH1 = $from.depth === 1 && $from.index(0) === 0;
+        const slashMatch = inTitleH1
+          ? null
+          : textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         const tagMatch = textBefore.match(/(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]*)$/);
 
         if (wikiMatch) {
@@ -2008,7 +2049,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (activeCollabProvider.needsSeed) {
       activeCollabProvider.runSeedTransaction(() => {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToKalemHtml(noteContentRef.current), false);
+        editor.commands.setContent(
+          markdownToKalemHtml(
+            buildEditorMarkdownWithLeadingH1(noteContentRef.current, noteTitleRef.current)
+          ),
+          false
+        );
         suppressEditorChangeRef.current = false;
       });
     }
@@ -2057,7 +2103,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       flushPendingSave();
     }
     noteIdRef.current = note.id;
-    setTitleInput(note.title);
+    wasInTitleH1Ref.current = false;
     setFrontmatter(note.frontmatter);
     setRawText(note.raw);
     setLastEditedAt(note.updatedAt);
@@ -2074,31 +2120,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setShowPageMenu(false);
     setForcePropertyMenu(false);
 
-    // Kalem UX: auto-focus title on brand-new untitled pages
-    const isUntitledName = (t: string) =>
-      ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(t.trim());
-    if (isUntitledName(note.title)) {
-      if (!note.content.trim()) {
-        setTitleInput('');
-      }
-      window.setTimeout(() => {
-        titleInputRef.current?.focus();
-        if (note.content.trim()) {
-          titleInputRef.current?.select();
-        }
-      }, 30);
-    }
+    const preparedMd = buildEditorMarkdownWithLeadingH1(note.content, note.title);
 
     if (editor && !activeCollabProvider) {
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
-      const nextMd = note.content.trim();
+      const nextMd = preparedMd.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToKalemHtml(note.content), false);
+        editor.commands.setContent(markdownToKalemHtml(preparedMd), false);
         suppressEditorChangeRef.current = false;
       }
     }
-  }, [note.id, editor, activeCollabProvider, flushPendingSave]);
+
+    // Kalem UX: auto-focus mandatory leading H1 on brand-new untitled pages
+    if (isUntitledNoteTitle(note.title) && editor && !editor.isDestroyed && !readOnly) {
+      window.setTimeout(() => {
+        if (!editor || editor.isDestroyed) return;
+        const firstChild = editor.state.doc.firstChild;
+        if (!firstChild) return;
+        const tr = editor.state.tr.setSelection(
+          TextSelection.create(editor.state.doc, 1, Math.max(1, firstChild.nodeSize - 1))
+        );
+        editor.view.dispatch(tr);
+        editor.view.focus();
+      }, 30);
+    }
+  }, [note.id, editor, activeCollabProvider, flushPendingSave, readOnly]);
 
   // Live sync when this same note is updated externally (e.g. Base table cell edit, WS sync, or Git pull)
   useEffect(() => {
@@ -2114,26 +2161,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (fmChanged) {
       setFrontmatter(note.frontmatter);
     }
-    if (document.activeElement !== titleInputRef.current) {
-      setTitleInput((prev) => {
-        const isUntitled = ['Adsız', 'Yeni Sayfa', 'Untitled', 'New Page'].includes(
-          note.title.trim()
-        );
-        if (prev === '' && isUntitled && !note.content.trim()) {
-          return prev;
-        }
-        return note.title;
-      });
-    }
     // For Teamspace Yjs notes, NEVER inject disk Markdown into the Y.Doc here —
     // doing so before yjs:sync arrives creates a separate local CRDT copy that merges
     // with the server state and doubles all content on every open/close!
     if (editor && !activeCollabProvider && !editor.isFocused) {
+      const preparedMd = buildEditorMarkdownWithLeadingH1(note.content, note.title);
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
-      const nextMd = note.content.trim();
+      const nextMd = preparedMd.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToKalemHtml(note.content), false);
+        editor.commands.setContent(markdownToKalemHtml(preparedMd), false);
         suppressEditorChangeRef.current = false;
         setRawText(note.raw);
       }
@@ -2169,10 +2206,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     } else if (mode === 'rich' && editor) {
       const parsed = parseFrontmatter(rawText);
       setFrontmatter(parsed.frontmatter);
+      const preparedMd = buildEditorMarkdownWithLeadingH1(
+        parsed.content,
+        typeof parsed.frontmatter.title === 'string' && parsed.frontmatter.title.trim()
+          ? parsed.frontmatter.title.trim()
+          : noteTitleRef.current
+      );
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
-      if (currentMd !== parsed.content.trim()) {
+      if (currentMd !== preparedMd.trim()) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToKalemHtml(parsed.content), false);
+        editor.commands.setContent(markdownToKalemHtml(preparedMd), false);
         suppressEditorChangeRef.current = false;
       }
     }
@@ -2261,42 +2304,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   };
 
-  const syncTitleHeight = useCallback(() => {
-    const el = titleInputRef.current;
-    if (!el) return;
-    el.style.height = '0px';
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, []);
-
-  useLayoutEffect(() => {
-    syncTitleHeight();
-  }, [titleInput, titleFocused, fullWidth, compact, smallText, mode, syncTitleHeight]);
-
-  useEffect(() => {
-    const el = titleInputRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => syncTitleHeight());
-    ro.observe(el);
-    let cancelled = false;
-    document.fonts?.ready.then(() => {
-      if (!cancelled) syncTitleHeight();
-    });
-    return () => {
-      cancelled = true;
-      ro.disconnect();
-    };
-  }, [mode, syncTitleHeight]);
-
-  const commitTitleRename = async () => {
-    const trimmed = titleInput.trim();
-    if (!trimmed || trimmed === note.title) {
-      setTitleInput(note.title);
-      return;
+  const commitH1TitleRename = useCallback(async () => {
+    if (readOnly || renamingInFlightRef.current) return;
+    const ed = editorRef.current;
+    if (!ed || ed.isDestroyed) return;
+    const md = tiptapDocToMarkdown(ed.state.doc);
+    const leading = extractLeadingH1(md);
+    const trimmed = leading?.title.trim() || '';
+    if (!trimmed || trimmed === noteTitleRef.current) return;
+    renamingInFlightRef.current = true;
+    try {
+      // Flush any pending body save BEFORE renaming so unmount after rename never resurrects the old path!
+      await flushPendingSave();
+      await onRename(noteIdRef.current, trimmed);
+    } finally {
+      renamingInFlightRef.current = false;
     }
-    // Flush any pending body save BEFORE renaming so unmount after rename never resurrects the old path!
-    await flushPendingSave();
-    await onRename(note.id, trimmed);
-  };
+  }, [readOnly, flushPendingSave, onRename]);
+
+  commitH1TitleRenameRef.current = commitH1TitleRename;
 
   // Track hovered top-level block across the full page width (including left gutter & full-width Inline Bases)
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -2320,8 +2346,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     let matchedChild: HTMLElement | null = null;
     let matchedIndex = -1;
-    for (let i = 0; i < proseEl.children.length; i++) {
-      const child = proseEl.children[i] as HTMLElement;
+    const blockEls = getProseBlockElements(proseEl);
+    for (let i = 0; i < blockEls.length; i++) {
+      const child = blockEls[i];
       const rect = child.getBoundingClientRect();
       const slop = child.tagName === 'HR' ? 12 : 6;
       if (mouseY >= rect.top - slop && mouseY <= rect.bottom + slop) {
@@ -2331,7 +2358,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
     }
 
-    if (!matchedChild || matchedIndex === -1) return;
+    if (!matchedChild || matchedIndex <= 0) {
+      if (hoveredBlock) setHoveredBlock(null);
+      return;
+    }
 
     try {
       // Walk exact top-level doc children by index for 100% accuracy (even on atom/NodeView blocks)
@@ -2438,7 +2468,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const computeOverlays = () => {
       const selectedSet = new Set(selectedBlockIndices);
-      const children = Array.from(proseEl.children) as HTMLElement[];
+      const children = getProseBlockElements(proseEl);
       const containerRect = container.getBoundingClientRect();
       const nextOverlays: {
         index: number;
@@ -2482,7 +2512,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => {
       window.removeEventListener('resize', computeOverlays);
       ro?.disconnect();
-      const children = Array.from(proseEl.children) as HTMLElement[];
+      const children = getProseBlockElements(proseEl);
       children.forEach((child) => child.removeAttribute('data-block-selected'));
     };
   }, [selectedBlockIndices, editor, mode, fullWidth, smallText, resolveBlockVisualBox]);
@@ -2685,7 +2715,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const deleteBlocksByIndices = useCallback(
     (indices: number[]) => {
       if (!editor || indices.length === 0) return;
-      const tr = deleteTopLevelBlocks(editor.state, indices);
+      const tr = deleteTopLevelBlocks(editor.state, indices, { lockFirstBlock: true });
       if (!tr) return;
       editor.view.dispatch(tr.scrollIntoView());
       clearBlockSelection();
@@ -2854,17 +2884,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const nextIdx = Math.min(total - 1, sorted[sorted.length - 1] + 1);
             if (!sorted.includes(nextIdx)) setSelectedBlockIndices([...sorted, nextIdx]);
           } else {
-            const prevIdx = Math.max(0, sorted[0] - 1);
+            const prevIdx = Math.max(1, sorted[0] - 1);
             if (!sorted.includes(prevIdx)) setSelectedBlockIndices([prevIdx, ...sorted]);
           }
         } else {
           const nextIdx =
             e.key === 'ArrowDown'
               ? Math.min(total - 1, sorted[sorted.length - 1] + 1)
-              : Math.max(0, sorted[0] - 1);
+              : Math.max(1, sorted[0] - 1);
           setSelectedBlockIndices([nextIdx]);
           const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
-          const el = proseEl?.children[nextIdx] as HTMLElement | undefined;
+          const el = getProseBlockElements(proseEl)[nextIdx];
           el?.scrollIntoView({ block: 'nearest' });
         }
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -2913,7 +2943,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         e.stopPropagation();
         const dir = e.key === 'ArrowUp' ? 'up' : 'down';
-        const res = moveTopLevelBlocks(editor.state, selectedBlockIndicesRef.current, dir);
+        const res = moveTopLevelBlocks(editor.state, selectedBlockIndicesRef.current, dir, {
+          lockFirstBlock: true,
+        });
         if (res) {
           editor.view.dispatch(res.tr.scrollIntoView());
           setSelectedBlockIndices(res.newIndices);
@@ -3030,6 +3062,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const walker = document.createTreeWalker(proseEl, NodeFilter.SHOW_TEXT);
       let node: Node | null;
       while ((node = walker.nextNode())) {
+        if (node.parentElement?.closest('[data-properties-slot="true"]')) continue;
         const text = node.textContent || '';
         const lower = text.toLowerCase();
         let cursor = 0;
@@ -3327,7 +3360,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         'button, input, textarea, select, a, [draggable="true"], [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], .tableWrapper, table, .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
       ) ||
       (headerRef.current && headerRef.current.contains(target)) ||
-      (pageMenuRef.current && pageMenuRef.current.contains(target))
+      (pageMenuRef.current && pageMenuRef.current.contains(target)) ||
+      Boolean(target.closest('[data-properties-slot="true"]'))
     ) {
       return;
     }
@@ -3390,12 +3424,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       // True 2D Kalem-style intersection against each top-level block's visual bounding rect.
       // For Inline Bases: only select the Base block itself if the marquee touches its top header bar;
       // otherwise let the marquee select the individual records/cards/rows inside the Inline Base!
-      const children = Array.from(proseEl.children) as HTMLElement[];
+      const children = getProseBlockElements(proseEl);
       const hit: number[] = [];
       const hitRecords: { id: string; isMember: boolean }[] = [];
       const seenRecordIds = new Set<string>();
 
-      for (let i = 0; i < children.length; i++) {
+      for (let i = 1; i < children.length; i++) {
         const child = children[i];
         const inlineHeaderEl = child.querySelector(
           '[data-inline-base-header="true"]'
@@ -3572,7 +3606,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
       // Kalem comfort: clicking empty canvas space below the last block focuses or appends a paragraph
       if (!didMarquee && !readOnly && editor && !editor.isDestroyed) {
-        const lastChild = proseEl.lastElementChild as HTMLElement | null;
+        const blockEls = getProseBlockElements(proseEl);
+        const lastChild = blockEls[blockEls.length - 1] ?? null;
         if (lastChild) {
           const lastRect = lastChild.getBoundingClientRect();
           if (ev.clientY > lastRect.bottom + 8) {
@@ -3610,7 +3645,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const startY = e.clientY;
     const fromIndex = hoveredBlock.index;
     const doc = editor.state.doc;
-    if (fromIndex < 0 || fromIndex >= doc.childCount) return;
+    if (fromIndex <= 0 || fromIndex >= doc.childCount) return;
 
     const activeMulti =
       selectedBlockIndicesRef.current.length > 1 &&
@@ -3666,10 +3701,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const computeDropTarget = (clientY: number) => {
       const containerRect = container.getBoundingClientRect();
-      const children = Array.from(proseEl.children) as HTMLElement[];
-      if (children.length === 0) return { slot: 0, top: 0 };
+      const children = getProseBlockElements(proseEl);
+      if (children.length <= 1) return { slot: 1, top: 0 };
 
-      for (let i = 0; i < children.length; i++) {
+      for (let i = 1; i < children.length; i++) {
         const rect = children[i].getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
         if (clientY < midY) {
@@ -3833,7 +3868,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const handleMoveBlock = (direction: 'up' | 'down') => {
     if (!editor || !hoveredBlock) return;
-    const result = moveTopLevelBlocks(editor.state, [hoveredBlock.index], direction);
+    const result = moveTopLevelBlocks(editor.state, [hoveredBlock.index], direction, {
+      lockFirstBlock: true,
+    });
     if (result) {
       editor.view.dispatch(result.tr.scrollIntoView());
     }
@@ -4607,121 +4644,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Pure Kalem Large Bold Page Title (clickable inline links + @ and [[]] autocomplete) */}
-              {!titleFocused && hasInlineLinks(titleInput) ? (
-                <div
-                  onClick={() => {
-                    if (readOnly) return;
-                    setTitleFocused(true);
-                    requestAnimationFrame(() => {
-                      const el = titleInputRef.current;
-                      if (el) {
-                        el.focus();
-                        el.setSelectionRange(el.value.length, el.value.length);
-                      }
-                    });
-                  }}
-                  className={`terracota-display-title block w-full whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] mb-4 ${
-                    readOnly ? '' : 'cursor-text'
-                  } ${
-                    compact
-                      ? smallText
-                        ? 'text-[32px]'
-                        : 'text-[38px]'
-                      : smallText
-                        ? 'text-[42px]'
-                        : 'text-[52px]'
-                  }`}
-                >
-                  <InlineLinkedText
-                    text={titleInput}
-                    iconSize={compact ? 22 : 26}
-                  />
-                </div>
-              ) : (
-                <textarea
-                  ref={titleInputRef}
-                  rows={1}
-                  readOnly={readOnly}
-                  value={titleInput}
-                  onFocus={() => setTitleFocused(true)}
-                  onChange={(e) => {
-                    if (readOnly) return;
-                    const nextVal = e.target.value.replace(/\r?\n/g, ' ');
-                    setTitleInput(nextVal);
-                    titleAutocomplete.syncFromInput(nextVal, e.target.selectionStart);
-                  }}
-                  onSelect={(e) => {
-                    if (!readOnly && titleFocused) {
-                      titleAutocomplete.syncFromInput(
-                        e.currentTarget.value,
-                        e.currentTarget.selectionStart
-                      );
-                    }
-                  }}
-                  onBlur={() => {
-                    if (titleAutocomplete.pickingRef.current) return;
-                    titleAutocomplete.dismiss();
-                    setTitleFocused(false);
-                    if (!readOnly) void commitTitleRename();
-                  }}
-                  onKeyDown={(e) => {
-                    if (readOnly) return;
-                    if (titleAutocomplete.handleKeyDown(e)) return;
-                    const focusBodySafely = () => {
-                      if (!editor || editor.isDestroyed) return;
-                      const tr = createFocusBodyStartTransaction(editor.state);
-                      if (tr) {
-                        editor.view.dispatch(tr);
-                      }
-                      editor.view.focus();
-                    };
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.currentTarget.blur();
-                      focusBodySafely();
-                      return;
-                    }
-                    if (e.key === 'ArrowDown') {
-                      const el = e.currentTarget;
-                      const atEnd =
-                        el.selectionStart === el.selectionEnd &&
-                        el.selectionStart === el.value.length;
-                      const computed = window.getComputedStyle(el);
-                      const lineHeight = parseFloat(computed.lineHeight) || 51;
-                      const isSingleLine = el.scrollHeight <= lineHeight * 1.65;
-                      if (atEnd || isSingleLine) {
-                        e.preventDefault();
-                        el.blur();
-                        focusBodySafely();
-                      }
-                    }
-                  }}
-                  placeholder="New Page"
-                  className={`terracota-display-title block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
-                    compact
-                      ? smallText
-                        ? 'text-[32px]'
-                        : 'text-[38px]'
-                      : smallText
-                        ? 'text-[42px]'
-                        : 'text-[52px]'
-                  }`}
-                />
-              )}
-              <InlineLinkAutocompleteMenu
-                trigger={titleAutocomplete.trigger}
-                choices={titleAutocomplete.choices}
-                selectedIndex={titleAutocomplete.selectedIndex}
-                anchorRect={titleAutocomplete.anchorRect}
-                onSelect={titleAutocomplete.applyChoice}
-                onHoverIndex={titleAutocomplete.setSelectedIndex}
-              />
             </div>
 
-            {/* Borderless Properties Table (unified with BasePropertyCell; hidden when hideProperties is enabled) */}
-            {!hideProperties && (
-              <div data-ink-anchor="note:properties">
+            {/* Borderless Properties Table mounted directly below the mandatory leading H1 via ProseMirror widget portal */}
+            {!hideProperties &&
+              createPortal(
                 <PropertiesBar
                   note={note}
                   frontmatter={frontmatter}
@@ -4730,9 +4657,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   onCloseForceAddMenu={() => setForcePropertyMenu(false)}
                   onChange={handleFrontmatterChange}
                   onSelectTag={onSelectTag}
-                />
-              </div>
-            )}
+                />,
+                propertiesSlotEl
+              )}
 
             {/* Pure Kalem Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
             <div
