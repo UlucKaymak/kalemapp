@@ -90,7 +90,7 @@ export const CanvasContextMenu: React.FC<{
             }}
             className={`w-full flex items-center justify-between gap-3 px-2 py-1.5 rounded-md text-left text-[11.5px] transition outline-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               item.danger
-                ? 'text-[var(--crimson)] hover:bg-[var(--crimson-soft)]'
+                ? 'bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
             }`}
           >

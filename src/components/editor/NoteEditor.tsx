@@ -4182,7 +4182,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         cancelPendingSave();
                         onDelete(note.id);
                       }}
-                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer"
+                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 transition cursor-pointer"
                     >
                       <Trash2 size={13} />
                       {isEn ? 'Delete Page' : 'Sayfayı Sil'}
@@ -5073,7 +5073,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <button
                           type="button"
                           onClick={handleDeleteBlock}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[var(--crimson-soft)] hover:bg-[var(--crimson)]/20 text-[var(--crimson)] cursor-pointer outline-none transition"
                         >
                           <span className="flex items-center gap-2">
                             <Trash2 size={13} /> {isEn ? 'Delete' : 'Sil'}
@@ -5915,7 +5915,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <button
             type="button"
             onClick={handleDeleteSelectedBlocks}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 transition cursor-pointer outline-none"
             title={isEn ? 'Delete selected blocks (Backspace)' : 'Seçili blokları sil (Backspace)'}
           >
             <Trash2 size={13} />

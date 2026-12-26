@@ -320,7 +320,7 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
               onClose();
               void onDeleteNote(record.id);
             }}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none text-left"
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 cursor-pointer outline-none text-left transition"
           >
             <Trash2 size={13} className="shrink-0" />
             <span className="truncate">{t('common.delete')}</span>

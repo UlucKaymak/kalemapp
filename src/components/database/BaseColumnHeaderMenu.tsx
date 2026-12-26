@@ -1336,7 +1336,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition outline-none ${
               confirmDelete
                 ? 'bg-[var(--crimson)] text-white'
-                : 'hover:bg-[var(--crimson-soft)] text-[var(--crimson)]'
+                : 'bg-[var(--crimson-soft)] hover:bg-[var(--crimson)]/20 text-[var(--crimson)]'
             }`}
           >
             {confirmDelete ? <Check size={13} /> : <Trash2 size={13} />}

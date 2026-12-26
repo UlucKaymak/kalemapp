@@ -959,7 +959,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
                     confirmDelete
                       ? 'bg-[var(--crimson)] text-white'
-                      : 'text-[var(--crimson)] hover:bg-[var(--crimson-soft)]'
+                      : 'bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20'
                   }`}
                 >
                   {confirmDelete ? <Check size={12} /> : <Trash2 size={12} />}

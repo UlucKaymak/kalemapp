@@ -130,12 +130,12 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
                     closeContextMenu();
                     item.onClick?.();
                   }}
-                  className={`w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 transition outline-none ${
+                  className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 transition outline-none ${
                     item.disabled
-                      ? 'opacity-45 cursor-not-allowed text-[var(--text-muted)]'
+                      ? 'w-full opacity-45 cursor-not-allowed text-[var(--text-muted)]'
                       : item.danger
-                        ? 'text-[var(--crimson)] hover:bg-[var(--vsc-hover)] cursor-pointer'
-                        : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
+                        ? 'mx-1.5 w-[calc(100%-0.75rem)] px-2 rounded-md bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 cursor-pointer'
+                        : 'w-full text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">

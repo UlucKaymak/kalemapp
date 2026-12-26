@@ -606,7 +606,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 onDelete();
                 onClose();
               }}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 transition cursor-pointer outline-none"
             >
               <Trash2 size={12} />
               <span>

@@ -2278,7 +2278,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     onUpdate({ [prop.key]: null });
                     closePopover();
                   }}
-                  className="w-full text-left px-2 py-1.5 rounded-md text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer mt-1 outline-none"
+                  className="w-full text-left px-2 py-1.5 rounded-md text-[11px] bg-[var(--crimson-soft)] text-[var(--crimson)] hover:bg-[var(--crimson)]/20 cursor-pointer mt-1 outline-none transition"
                 >
                   {isMulti
                     ? isEn

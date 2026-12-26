@@ -1709,7 +1709,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                       <button
                         type="button"
                         onClick={() => removeSimpleRule(activeSimpleRule.id)}
-                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--crimson)] text-left cursor-pointer outline-none"
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md bg-[var(--crimson-soft)] hover:bg-[var(--crimson)]/20 text-[11.5px] text-[var(--crimson)] text-left cursor-pointer outline-none transition"
                       >
                         <Trash2 size={12} />
                         <span>{isEn ? 'Delete filter' : 'Filtreyi sil'}</span>
