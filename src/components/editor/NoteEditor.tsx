@@ -3324,7 +3324,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     // Never hijack interactive controls, popovers, header inputs, properties, markdown tables, draggable cards, or code blocks
     if (
       target.closest(
-        'button, input, textarea, select, a, [draggable="true"], [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], .tableWrapper, table:not(.terracota-base-table), .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
+        'button, input, textarea, select, a, [draggable="true"], [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], .tableWrapper, table, .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
       ) ||
       (headerRef.current && headerRef.current.contains(target)) ||
       (pageMenuRef.current && pageMenuRef.current.contains(target))
@@ -5994,82 +5994,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <Trash2 size={13} />
             <span>{isEn ? 'Delete' : 'Sil'}</span>
           </button>
-
-          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={clearBlockSelection}
-            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title={isEn ? 'Clear selection (Esc)' : 'Seçimi temizle (Esc)'}
-          >
-            <X size={13} />
-          </button>
-        </div>
-      )}
-
-      {/* Floating Inline Base Records Action Bar (when marquee selects inner items without touching Base header) */}
-      {mode === 'rich' &&
-        selectedInlineRecords.length > 0 &&
-        selectedBlockIndices.length === 0 &&
-        !marqueeRect && (
-        <div
-          data-multi-toolbar="true"
-          style={{ boxShadow: 'var(--shadow-lg)' }}
-          className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
-        >
-          <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold text-[11.5px]">
-            {isEn
-              ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'} selected`
-              : `${selectedInlineRecords.length} öğe seçildi`}
-          </span>
-          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={handleOpenSelectedInlineRecords}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title={isEn ? 'Open selected items (Enter)' : 'Seçili öğeleri aç (Enter)'}
-          >
-            <ExternalLink size={13} />
-            <span>{isEn ? 'Open' : 'Aç'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleCopySelectedInlineRecordLinks()}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title={isEn ? 'Copy links (⌘C)' : 'Bağlantıları kopyala (⌘C)'}
-          >
-            {copiedInlineLinks ? (
-              <Check size={13} className="text-[var(--sage)]" />
-            ) : (
-              <Copy size={13} />
-            )}
-            <span>
-              {copiedInlineLinks
-                ? isEn
-                  ? 'Copied'
-                  : 'Kopyalandı'
-                : isEn
-                  ? 'Copy links'
-                  : 'Bağlantı kopyala'}
-            </span>
-          </button>
-
-          {!readOnly &&
-            onDeleteNote &&
-            selectedInlineRecords.some((r) => !r.isMember) && (
-            <button
-              type="button"
-              onClick={() => void handleDeleteSelectedInlineRecords()}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
-              title={isEn ? 'Delete selected items (Backspace)' : 'Seçili öğeleri sil (Backspace)'}
-            >
-              <Trash2 size={13} />
-              <span>{isEn ? 'Delete' : 'Sil'}</span>
-            </button>
-          )}
 
           <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
 

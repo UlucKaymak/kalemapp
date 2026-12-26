@@ -2733,51 +2733,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       </div>
     ) : null;
 
-  const cellRangeBar =
-    cellRangeBounds && cellRangeBounds.cellCount > 1 && selectedRowIds.size === 0 ? (
-      <div className="mb-2 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/50 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-[var(--accent)] font-mono-code">
-            {cellRangeBounds.rowCount} × {cellRangeBounds.colCount}
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            {isEn
-              ? `${cellRangeBounds.cellCount} cells selected`
-              : `${cellRangeBounds.cellCount} hücre seçili`}
-          </span>
-          <button
-            type="button"
-            onClick={() => void copySelectedCells()}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer outline-none transition"
-          >
-            <ClipboardCopy size={11} />
-            <span>{isEn ? 'Copy (⌘C)' : 'Kopyala (⌘C)'}</span>
-          </button>
-          {!readOnly && base.systemKind !== 'members' && (
-            <button
-              type="button"
-              onClick={() => void clearSelectedCells()}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
-            >
-              <Trash2 size={11} />
-              <span>{isEn ? 'Clear' : 'Temizle'}</span>
-            </button>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveCell(null);
-            setSelectionAnchor(null);
-          }}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-        >
-          <X size={11} />
-          <span>Esc</span>
-        </button>
-      </div>
-    ) : null;
-
   const copyToastEl = copyFeedback
     ? createPortal(
         <div
@@ -2811,7 +2766,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         }`}
       >
         {bulkSelectionBar}
-        {cellRangeBar}
         {rootPromoteDropBar}
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
@@ -3109,7 +3063,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       className={`overflow-x-auto outline-none ${isDraggingSelection ? 'select-none' : ''}`}
     >
       {bulkSelectionBar}
-      {cellRangeBar}
       {rootPromoteDropBar}
       <table className="terracota-base-table text-left text-xs">
         {renderTableHeader()}
