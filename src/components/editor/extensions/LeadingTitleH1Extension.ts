@@ -16,17 +16,23 @@ export const LeadingTitleDocument = Node.create({
 
 export interface LeadingTitleH1Options {
   /**
-   * Optional DOM element mounted directly below the mandatory leading H1
-   * via a ProseMirror widget decoration (used for React createPortal of PropertiesBar).
+   * Optional callbacks notified whenever the ProseMirror widget decoration
+   * mounted directly below the mandatory leading H1 creates or destroys its
+   * own DOM element (used as a React createPortal target for PropertiesBar).
+   *
+   * Each WidgetViewDesc owns a freshly created DOM element so multiple
+   * EditorView instances (e.g. React StrictMode double-mount or editor
+   * recreation) never fight over a shared DOM node.
    */
-  propertiesSlotEl?: HTMLElement | null;
+  onPropertiesSlotMount?: (el: HTMLElement) => void;
+  onPropertiesSlotUnmount?: (el: HTMLElement) => void;
 }
 
 export const leadingTitleH1PluginKey = new PluginKey('leadingTitleH1');
 
 /**
  * Enforces that child 0 of the ProseMirror document is always an H1 heading
- * (`level: 1`) and optionally mounts a stable `propertiesSlotEl` widget
+ * (`level: 1`) and optionally mounts a per-view properties slot widget
  * decoration immediately after the leading H1.
  */
 export const LeadingTitleH1Extension = Extension.create<LeadingTitleH1Options>({
@@ -34,12 +40,30 @@ export const LeadingTitleH1Extension = Extension.create<LeadingTitleH1Options>({
 
   addOptions() {
     return {
-      propertiesSlotEl: null,
+      onPropertiesSlotMount: undefined,
+      onPropertiesSlotUnmount: undefined,
     };
   },
 
   addProseMirrorPlugins() {
-    const slotEl = this.options.propertiesSlotEl ?? null;
+    const onMount = this.options.onPropertiesSlotMount;
+    const onUnmount = this.options.onPropertiesSlotUnmount;
+
+    const createSlotElement = () => {
+      const el = document.createElement('div');
+      el.contentEditable = 'false';
+      el.setAttribute('data-properties-slot', 'true');
+      el.setAttribute('data-ink-anchor', 'note:properties');
+      el.className = 'terracota-properties-slot select-none';
+      onMount?.(el);
+      return el;
+    };
+
+    const destroySlotElement = (dom: globalThis.Node) => {
+      if (dom instanceof HTMLElement) {
+        onUnmount?.(dom);
+      }
+    };
 
     return [
       new Plugin({
@@ -75,16 +99,17 @@ export const LeadingTitleH1Extension = Extension.create<LeadingTitleH1Options>({
         },
         props: {
           decorations(state) {
-            if (!slotEl) return null;
+            if (!onMount) return null;
             const firstChild = state.doc.firstChild;
             if (!firstChild) return null;
             const pos = firstChild.nodeSize;
             return DecorationSet.create(state.doc, [
-              Decoration.widget(pos, () => slotEl, {
+              Decoration.widget(pos, createSlotElement, {
                 side: -1,
                 ignoreSelection: true,
                 key: 'properties-bar-slot',
                 stopEvent: () => true,
+                destroy: destroySlotElement,
               }),
             ]);
           },

@@ -354,14 +354,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Stable DOM mount point inserted by LeadingTitleH1Extension right below the mandatory leading H1
-  const propertiesSlotEl = useMemo(() => {
-    const el = document.createElement('div');
-    el.contentEditable = 'false';
-    el.setAttribute('data-properties-slot', 'true');
-    el.setAttribute('data-ink-anchor', 'note:properties');
-    el.className = 'terracota-properties-slot select-none';
-    return el;
+  // Per-EditorView DOM mount point created by LeadingTitleH1Extension right below the mandatory leading H1
+  const [propertiesSlotEl, setPropertiesSlotEl] = useState<HTMLElement | null>(null);
+  const handlePropertiesSlotMount = useCallback((el: HTMLElement) => {
+    queueMicrotask(() => {
+      setPropertiesSlotEl(el);
+    });
+  }, []);
+  const handlePropertiesSlotUnmount = useCallback((el: HTMLElement) => {
+    queueMicrotask(() => {
+      setPropertiesSlotEl((prev) => (prev === el ? null : prev));
+    });
   }, []);
 
   // Kalem page style preferences (persisted)
@@ -1159,7 +1162,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           ...(activeCollabProvider ? { history: false } : {}),
         }),
         LeadingTitleH1Extension.configure({
-          propertiesSlotEl,
+          onPropertiesSlotMount: handlePropertiesSlotMount,
+          onPropertiesSlotUnmount: handlePropertiesSlotUnmount,
         }),
         ...(activeCollabProvider
           ? [
@@ -4648,6 +4652,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
             {/* Borderless Properties Table mounted directly below the mandatory leading H1 via ProseMirror widget portal */}
             {!hideProperties &&
+              propertiesSlotEl &&
               createPortal(
                 <PropertiesBar
                   note={note}
