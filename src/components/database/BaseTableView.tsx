@@ -631,9 +631,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
     const onMove = (ev: MouseEvent) => {
       if (!resizingRef.current) return;
-      const minW = propKey === '__title__' ? 180 : 90;
-      const maxW = propKey === '__title__' ? 620 : 480;
-      latestWidth = Math.min(Math.max(currentWidth + (ev.clientX - startX), minW), maxW);
+      const minW = propKey === '__title__' ? 140 : 72;
+      latestWidth = Math.max(currentWidth + (ev.clientX - startX), minW);
       if (propKey === '__title__') {
         setTitleWidth(latestWidth);
       } else {
@@ -1540,9 +1539,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   onMouseDown={(e) => handleCellMouseDown(e, rec.id, 'title')}
                   onMouseEnter={() => handleCellMouseEnter(rec.id, 'title')}
                   style={{
-                    width: titleWidth,
                     minWidth: titleWidth,
-                    maxWidth: titleWidth,
+                    ...(typeof view.titleWidth === 'number' ? { width: titleWidth } : {}),
                     ...(isTitleFrozen ? { left: titleFrozenLeft } : {}),
                   }}
                   className={`group/cell border-r border-[var(--vsc-border)]/75 py-2 px-3 align-middle transition-colors relative ${
@@ -1874,9 +1872,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   });
                 }}
                 style={{
-                  width: w,
                   minWidth: w,
-                  maxWidth: w,
+                  ...(liveColWidths[prop.key] || prop.width ? { width: w } : {}),
                   ...(isFrozen ? { left: frozenLeft } : {}),
                 }}
                 className={`group/cell relative py-2 px-3 align-middle border-r border-[var(--vsc-border)]/55 ${
@@ -1960,9 +1957,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               {titleColumnIndex > 0 && <td colSpan={titleColumnIndex} />}
               <td
                 style={{
-                  width: titleWidth,
                   minWidth: titleWidth,
-                  maxWidth: titleWidth,
+                  ...(typeof view.titleWidth === 'number' ? { width: titleWidth } : {}),
                   ...(frozenMeta.offsets.get('title') !== undefined
                     ? { left: frozenMeta.offsets.get('title') }
                     : {}),
@@ -2038,8 +2034,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   const renderTableHeader = () => (
-    <thead className="sticky top-0 z-20 bg-[var(--vsc-editor-bg)]">
-      <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
+    <thead className="sticky top-0 z-20 bg-[var(--vsc-sidebar-bg)]">
+      <tr className="text-[var(--text-secondary)] text-[11.5px]">
         {/* Unified Draggable Column Headers (Title + Properties — any property can be dragged left of Title!) */}
         {orderedColumns.map((col) => {
           const isTitle = col.kind === 'title';
@@ -2106,9 +2102,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 setOverColTarget(null);
               }}
               style={{
-                width: w,
                 minWidth: w,
-                maxWidth: w,
+                ...((isTitle ? typeof view.titleWidth === 'number' : Boolean(liveColWidths[col.prop.key] || col.prop.width))
+                  ? { width: w }
+                  : {}),
                 ...(isFrozen ? { left: frozenLeft } : {}),
               }}
               title={
@@ -2122,14 +2119,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       ? 'Click or right-click to edit / calculate · Drag to reorder (even left of Title)'
                       : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
-              className={`py-2 px-3 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
+              className={`py-2.5 px-3 font-medium tracking-[0.01em] whitespace-nowrap select-none border-b border-r border-[var(--vsc-border)]/75 relative bg-[var(--vsc-sidebar-bg)] ${
                 readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--kalem-hover)]'
               } transition-colors ${
                 dragColKey === colKey ? 'opacity-40' : ''
               } ${isDropLeft ? 'border-l-2 border-l-[var(--accent)]' : ''} ${
                 isDropRight ? 'border-r-2 border-r-[var(--accent)]' : ''
               } ${
-                isFrozen ? 'sticky z-30 bg-[var(--vsc-editor-bg)]' : ''
+                isFrozen ? 'sticky z-30 bg-[var(--vsc-sidebar-bg)]' : ''
               } ${
                 isLastFrozen
                   ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
@@ -2246,7 +2243,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         })}
 
         {/* + Add Column Header */}
-        <th className="py-1.5 px-1.5 w-9 text-center bg-[var(--vsc-editor-bg)]">
+        <th className="py-2 px-1.5 w-10 text-center bg-[var(--vsc-sidebar-bg)] border-b border-[var(--vsc-border)]/75">
           {!readOnly && (
             <AddPropertyPopover
               iconOnly
@@ -2279,7 +2276,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     );
 
     return (
-      <tfoot>
+      <tfoot className="bg-[var(--vsc-sidebar-bg)]/45">
         <tr className="text-[11px] text-[var(--text-muted)]">
           {orderedColumns.map((col) => {
             const frozenLeft = frozenMeta.offsets.get(col.key);
@@ -2867,7 +2864,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 </div>
 
                 {!isCollapsed && (
-                  <div className="overflow-x-auto">
+                  <div className="w-full overflow-x-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
                     <table className="terracota-base-table text-left text-xs">
                       {renderTableHeader()}
                       <tbody>
@@ -3092,12 +3089,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     <div
       tabIndex={-1}
       onKeyDown={handleTableKeyDown}
-      className={`overflow-x-auto outline-none ${isDraggingSelection ? 'select-none' : ''}`}
+      className={`w-full outline-none ${isDraggingSelection ? 'select-none' : ''}`}
     >
       {bulkSelectionBar}
       {cellRangeBar}
       {rootPromoteDropBar}
-      <table className="terracota-base-table text-left text-xs">
+      <div className="w-full overflow-x-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+        <table className="terracota-base-table text-left text-xs">
         {renderTableHeader()}
         <tbody>
           {rootRecords.length === 0 ? (
@@ -3170,6 +3168,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         </tbody>
         {renderFooter(records)}
       </table>
+      </div>
       {columnHeaderMenuEl}
       <BaseRecordContextMenu
         target={recordMenuTarget}

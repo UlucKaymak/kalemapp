@@ -2140,7 +2140,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 return (
                   <span
                     key={item}
-                    className="group/chip inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--kalem-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition max-w-[185px]"
+                    className="group/chip inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--kalem-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition max-w-full"
                   >
                     <button
                       type="button"
@@ -2390,7 +2390,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             resolvedPeople.map((p) => (
               <span
                 key={p.raw}
-                className="group/pchip inline-flex items-center gap-1.5 pr-1 rounded-full text-xs text-[var(--text-primary)] max-w-[165px]"
+                className="group/pchip inline-flex items-center gap-1.5 pr-1 rounded-full text-xs text-[var(--text-primary)] max-w-full"
               >
                 <MemberAvatar
                   member={p.member}
@@ -3120,7 +3120,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
     return (
       <div
-        className={`flex items-center gap-1.5 ${prop.wrap ? 'w-full' : 'max-w-[170px]'}`}
+        className="flex items-center gap-1.5 w-full"
         onClick={(e) => {
           e.stopPropagation();
           setEditingUrl(true);

@@ -1380,39 +1380,36 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
 /* Pure Kalem Simple Table (strictly Markdown tables, not Inline Base tables) */
 .terracota-editor .ProseMirror .tableWrapper {
   overflow-x: auto;
-  max-width: 100%;
-  margin: 0.9rem 0 1.4rem;
+  width: 100%;
+  max-width: none;
+  margin: 0.9rem 0 1.2rem;
   padding: 0;
-  border-radius: 6px;
-}
-
-.terracota-editor .ProseMirror .tableWrapper {
-  overflow-x: auto;
-  margin: 0.9rem 0;
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid var(--vsc-border);
+  background-color: var(--vsc-editor-bg);
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) {
   border-collapse: collapse;
-  table-layout: fixed;
-  width: 100%;
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
   margin: 0;
   overflow: visible;
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) td,
 .terracota-editor .ProseMirror table:not(.terracota-base-table) th {
-  min-width: 96px;
+  min-width: 110px;
   border: 1px solid var(--vsc-border);
-  padding: 0.5rem 0.72rem;
+  padding: 0.55rem 0.8rem;
   vertical-align: top;
   position: relative;
   box-sizing: border-box;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   line-height: 1.5;
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
   transition: background-color 120ms ease;
 }
 
@@ -1499,8 +1496,8 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
 }
 
 .terracota-inline-base-breakout {
-  width: calc(100cqi - 116px);
-  max-width: 1520px;
+  width: calc(100cqi - 64px);
+  max-width: none;
   margin-left: 50%;
   transform: translateX(-50%);
 }
