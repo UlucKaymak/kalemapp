@@ -674,7 +674,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         provider.runSeedTransaction(() => {
           suppressEditorChangeRef.current = true;
-          ed.commands.setContent(markdownToKalemHtml(noteContentRef.current), false);
+          ed.commands.setContent(
+            markdownToKalemHtml(
+              buildEditorMarkdownWithLeadingH1(noteContentRef.current, noteTitleRef.current)
+            ),
+            false
+          );
           suppressEditorChangeRef.current = false;
         });
       },
@@ -1164,6 +1169,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         LeadingTitleH1Extension.configure({
           onPropertiesSlotMount: handlePropertiesSlotMount,
           onPropertiesSlotUnmount: handlePropertiesSlotUnmount,
+          canEnforceLeadingH1: () => {
+            if (readOnly) return false;
+            const provider = activeCollabProviderRef.current;
+            return !provider || provider.isInitialized;
+          },
+          getFallbackTitle: () => {
+            const t = (noteTitleRef.current || '').trim();
+            return isUntitledNoteTitle(t) ? '' : t;
+          },
         }),
         ...(activeCollabProvider
           ? [
