@@ -225,6 +225,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [selectionAnchor, setSelectionAnchor] = useState<TableCellCoord | null>(null);
   const [isDraggingSelection, setIsDraggingSelection] = useState(false);
   const dragSelectStartRef = useRef<TableCellCoord | null>(null);
+  const didDragSelectRef = useRef(false);
+  const tableContainerRef = useRef<HTMLDivElement | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
   const [quickAddKey, setQuickAddKey] = useState<string | null>(null);
@@ -760,6 +762,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const onMouseUp = () => {
       dragSelectStartRef.current = null;
       setIsDraggingSelection(false);
+      if (didDragSelectRef.current) {
+        window.setTimeout(() => {
+          didDragSelectRef.current = false;
+        }, 0);
+      }
     };
     window.addEventListener('mouseup', onMouseUp);
     return () => window.removeEventListener('mouseup', onMouseUp);
@@ -986,16 +993,29 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
-        'input, textarea, select, [contenteditable="true"], [data-cell-copy-btn="true"], [data-row-drag-handle="true"]'
+        'select, [data-cell-copy-btn="true"], [data-row-drag-handle="true"]'
       )
     ) {
       return;
     }
+    const editableEl = target?.closest(
+      'input, textarea, [contenteditable="true"]'
+    ) as HTMLElement | null;
+    // Allow normal text selection inside an already-focused input/textarea
+    if (editableEl && document.activeElement === editableEl && !e.shiftKey) {
+      return;
+    }
+    didDragSelectRef.current = false;
     if (e.shiftKey && (selectionAnchor || activeCell)) {
       e.preventDefault();
+      if (editableEl && document.activeElement === editableEl) {
+        editableEl.blur();
+      }
+      didDragSelectRef.current = true;
       if (!selectionAnchor && activeCell) setSelectionAnchor(activeCell);
       setActiveCell({ rowId, colKey });
       setFocusedRowId(rowId);
+      tableContainerRef.current?.focus({ preventScroll: true });
       return;
     }
     const coord: TableCellCoord = { rowId, colKey };
@@ -1009,9 +1029,26 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const start = dragSelectStartRef.current;
     if (!start) return;
     if (start.rowId !== rowId || start.colKey !== colKey) {
-      if (!isDraggingSelection) setIsDraggingSelection(true);
+      didDragSelectRef.current = true;
+      if (!isDraggingSelection) {
+        setIsDraggingSelection(true);
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+          activeEl.blur();
+        }
+        window.getSelection()?.removeAllRanges();
+        tableContainerRef.current?.focus({ preventScroll: true });
+      }
       setActiveCell({ rowId, colKey });
       setFocusedRowId(rowId);
+    }
+  };
+
+  const handleTableClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (didDragSelectRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      didDragSelectRef.current = false;
     }
   };
 
@@ -1420,28 +1457,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         <tr
           data-inline-base-record-id={rec.id}
           data-inline-base-record-kind="row"
-          draggable={canDragRow && activeEditingId !== rec.id}
-          onDragStart={(e) => {
-            if (!canDragRow || activeEditingId === rec.id) return;
-            const target = e.target as HTMLElement | null;
-            if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
-              e.preventDefault();
-              return;
-            }
-            e.stopPropagation();
-            dragRowIdRef.current = rec.id;
-            e.dataTransfer.setData('text/kalem-row-id', rec.id);
-            e.dataTransfer.setData('text/plain', rec.id);
-            e.dataTransfer.effectAllowed = 'move';
-            window.requestAnimationFrame(() => setDragRowId(rec.id));
-          }}
-          onDragEnd={() => {
-            dragRowIdRef.current = null;
-            setDragRowId(null);
-            setDropTargetRowId(null);
-            setDropTargetGroupVal(null);
-            setDropOnRootActive(false);
-          }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1525,9 +1540,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             const isCellSelected =
               rowIdx >= 0 && isCellInRangeBounds(rowIdx, colIdx, cellRangeBounds);
             const cellSelectionClasses = isCellActive
-              ? 'ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/30'
+              ? 'ring-2 ring-inset ring-[var(--accent)] !bg-[var(--accent-soft)]'
               : isCellSelected
-                ? 'bg-[var(--accent-soft)]/45 ring-1 ring-inset ring-[var(--accent)]/35'
+                ? '!bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]/60'
                 : '';
 
             if (col.kind === 'title') {
@@ -2787,8 +2802,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
     return (
       <div
+        ref={tableContainerRef}
         tabIndex={-1}
         onKeyDown={handleTableKeyDown}
+        onClickCapture={handleTableClickCapture}
         className={`${inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'} outline-none ${
           isDraggingSelection ? 'select-none' : ''
         }`}
@@ -3085,8 +3102,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   // ---------- FLAT KALEM TABLE RENDERING ----------
   return (
     <div
+      ref={tableContainerRef}
       tabIndex={-1}
       onKeyDown={handleTableKeyDown}
+      onClickCapture={handleTableClickCapture}
       className={`overflow-x-auto outline-none ${isDraggingSelection ? 'select-none' : ''}`}
     >
       {bulkSelectionBar}
