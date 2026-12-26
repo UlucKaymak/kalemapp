@@ -486,18 +486,13 @@ export const App: React.FC = () => {
     saveInterfacePrefs(interfacePrefs);
     const root = document.documentElement;
     root.classList.toggle('reduce-motion', Boolean(interfacePrefs.reduceMotion));
-    root.dataset.appFont = interfacePrefs.appFont;
-    if (interfacePrefs.appFont === 'custom') {
-      root.style.setProperty('--font-display', interfacePrefs.appDisplayFont);
-      root.style.setProperty('--font-body', interfacePrefs.appBodyFont);
-      root.style.setProperty('--font-ui', interfacePrefs.appUiFont);
-      root.style.setProperty('--font-mono', interfacePrefs.appMonoFont);
-    } else {
-      root.style.removeProperty('--font-display');
-      root.style.removeProperty('--font-body');
-      root.style.removeProperty('--font-ui');
-      root.style.removeProperty('--font-mono');
-    }
+    delete root.dataset.appFont;
+    root.dataset.headingFont = interfacePrefs.headingFont;
+    root.dataset.bodyFont = interfacePrefs.bodyFont;
+    root.style.removeProperty('--font-display');
+    root.style.removeProperty('--font-body');
+    root.style.removeProperty('--font-ui');
+    root.style.removeProperty('--font-mono');
   }, [interfacePrefs]);
 
   useEffect(() => {

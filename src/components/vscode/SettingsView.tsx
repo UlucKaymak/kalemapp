@@ -36,8 +36,7 @@ import type {
 import type { EffectiveVaultIdentity } from '@shared/permissions';
 import {
   ALL_NEW_PAGE_SLOTS,
-  APP_FONT_PRESETS,
-  APP_FONT_VARIATION_OPTIONS,
+  FONT_STYLE_OPTIONS,
   DEFAULT_INTERFACE_PREFS,
   type InterfacePrefs,
   type NewPageButtonSlot,
@@ -78,8 +77,6 @@ import {
   Calendar,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   FileCode2,
   FolderOpen,
   Globe,
@@ -1187,266 +1184,79 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 )}
 
-                <div className="space-y-2.5 pt-2">
+                <div className="space-y-3 pt-2">
                   <div className="min-w-0">
                     <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
-                      {isEn ? 'Interface Typography Presets' : 'Arayüz Tipografi Presetleri'}
+                      {isEn ? 'Typography' : 'Yazı Tipi'}
                     </div>
                     <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                       {isEn
-                        ? 'Choose a curated typography preset or mix their internal variations across headings, editor body, UI, and mono.'
-                        : 'Hazır tipografi presetlerinden birini seçin veya başlık, editör gövdesi, arayüz ve kod fontlarında kendi varyasyonunuzu oluşturun.'}
+                        ? 'Choose Sans-Serif (Google Sans Flex) or Serif (Source Serif 4) separately for headings and content.'
+                        : 'Başlık ve içerik için ayrı ayrı Sans-Serif (Google Sans Flex) veya Serif (Source Serif 4) seçin.'}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {APP_FONT_PRESETS.map((preset) => {
-                      const active = interfacePrefs.appFont === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() =>
-                            onChangeInterfacePrefs({
-                              appFont: preset.id,
-                              appDisplayFont: preset.displayFont,
-                              appBodyFont: preset.bodyFont,
-                              appUiFont: preset.uiFont,
-                              appMonoFont: preset.monoFont,
-                            })
-                          }
-                          className={`flex flex-col items-start gap-1.5 px-3.5 py-3 rounded-lg border text-left cursor-pointer transition ${
-                            active
-                              ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
-                              : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          <span
-                            style={{
-                              fontFamily: preset.displayFont,
-                              fontWeight: 700,
-                            }}
-                            className="text-[24px] leading-[1.08] tracking-[-0.025em] text-[var(--text-primary)]"
-                          >
-                            Kalemlique
-                          </span>
-                          <span
-                            style={{ fontFamily: preset.bodyFont }}
-                            className="text-[13px] text-[var(--text-secondary)] leading-snug"
-                          >
-                            {isEn ? 'Local-first note taking' : 'Yerel öncelikli not alma'}
-                          </span>
-                          <span
-                            style={{ fontFamily: preset.uiFont }}
-                            className="text-[11px] font-semibold text-[var(--text-primary)] mt-1"
-                          >
-                            {isEn ? preset.label : preset.labelTr}
-                          </span>
-                          <span className="text-[10px] font-mono-code text-[var(--text-muted)] leading-tight">
-                            {isEn ? preset.description : preset.descriptionTr}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onChangeInterfacePrefs({ appFont: 'custom' })}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onChangeInterfacePrefs({ appFont: 'custom' });
-                      }
-                    }}
-                    className={`flex flex-col items-start gap-2.5 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
-                      interfacePrefs.appFont === 'custom'
-                        ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
-                        : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    <div className="flex flex-col items-start gap-1 w-full">
-                      <span
-                        style={{
-                          fontFamily: interfacePrefs.appDisplayFont,
-                          fontWeight: 700,
-                        }}
-                        className="text-[24px] leading-[1.08] tracking-[-0.025em] text-[var(--text-primary)]"
-                      >
-                        Kalemlique
-                      </span>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span
-                          style={{ fontFamily: interfacePrefs.appBodyFont }}
-                          className="text-[13px] text-[var(--text-secondary)] leading-snug"
-                        >
-                          {isEn ? 'Local-first note taking' : 'Yerel öncelikli not alma'}
-                        </span>
-                        <span
-                          style={{ fontFamily: interfacePrefs.appUiFont }}
-                          className="text-[11.5px] font-semibold text-[var(--text-muted)]"
-                        >
-                          {isEn ? 'UI Chrome' : 'Arayüz'}
-                        </span>
-                        <span
-                          style={{ fontFamily: interfacePrefs.appMonoFont }}
-                          className="text-[11.5px] text-[var(--text-muted)]"
-                        >
-                          rev #42 · ⌘K
-                        </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          key: 'heading' as const,
+                          title: isEn ? 'Heading' : 'Başlık',
+                          value: interfacePrefs.headingFont,
+                          onSelect: (id: 'sans' | 'serif') =>
+                            onChangeInterfacePrefs({ headingFont: id }),
+                        },
+                        {
+                          key: 'body' as const,
+                          title: isEn ? 'Content' : 'İçerik',
+                          value: interfacePrefs.bodyFont,
+                          onSelect: (id: 'sans' | 'serif') =>
+                            onChangeInterfacePrefs({ bodyFont: id }),
+                        },
+                      ] as const
+                    ).map((group) => (
+                      <div key={group.key} className="space-y-1.5">
+                        <div className="text-[11px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
+                          {group.title}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {FONT_STYLE_OPTIONS.map((opt) => {
+                            const active = group.value === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => group.onSelect(opt.id)}
+                                className={`flex flex-col items-start gap-1 px-3 py-2.5 rounded-lg border text-left cursor-pointer transition ${
+                                  active
+                                    ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                                    : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                <span
+                                  style={{
+                                    fontFamily: opt.fontFamily,
+                                    fontWeight: group.key === 'heading' ? 700 : 400,
+                                  }}
+                                  className={
+                                    group.key === 'heading'
+                                      ? 'text-[20px] leading-[1.1] tracking-[-0.02em] text-[var(--text-primary)]'
+                                      : 'text-[16px] leading-[1.25] text-[var(--text-primary)]'
+                                  }
+                                >
+                                  Aa
+                                </span>
+                                <span className="text-[12px] font-semibold text-[var(--text-primary)]">
+                                  {isEn ? opt.label : opt.labelTr}
+                                </span>
+                                <span className="text-[10px] font-mono-code text-[var(--text-muted)] leading-tight">
+                                  {opt.fontName}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                    <div
-                      className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full pt-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {(
-                        [
-                          {
-                            kind: 'heading',
-                            title: isEn ? 'Heading' : 'Başlık',
-                            value: interfacePrefs.appDisplayFont,
-                            options: APP_FONT_VARIATION_OPTIONS.heading,
-                            onSelect: (val: string) => {
-                              const next = {
-                                appDisplayFont: val,
-                                appBodyFont: interfacePrefs.appBodyFont,
-                                appUiFont: interfacePrefs.appUiFont,
-                                appMonoFont: interfacePrefs.appMonoFont,
-                              };
-                              const matched = APP_FONT_PRESETS.find(
-                                (p) =>
-                                  p.displayFont === next.appDisplayFont &&
-                                  p.bodyFont === next.appBodyFont &&
-                                  p.uiFont === next.appUiFont &&
-                                  p.monoFont === next.appMonoFont
-                              );
-                              onChangeInterfacePrefs({
-                                appFont: matched ? matched.id : 'custom',
-                                ...next,
-                              });
-                            },
-                          },
-                          {
-                            kind: 'body',
-                            title: isEn ? 'Editor Body' : 'Editör Gövdesi',
-                            value: interfacePrefs.appBodyFont,
-                            options: APP_FONT_VARIATION_OPTIONS.body,
-                            onSelect: (val: string) => {
-                              const next = {
-                                appDisplayFont: interfacePrefs.appDisplayFont,
-                                appBodyFont: val,
-                                appUiFont: interfacePrefs.appUiFont,
-                                appMonoFont: interfacePrefs.appMonoFont,
-                              };
-                              const matched = APP_FONT_PRESETS.find(
-                                (p) =>
-                                  p.displayFont === next.appDisplayFont &&
-                                  p.bodyFont === next.appBodyFont &&
-                                  p.uiFont === next.appUiFont &&
-                                  p.monoFont === next.appMonoFont
-                              );
-                              onChangeInterfacePrefs({
-                                appFont: matched ? matched.id : 'custom',
-                                ...next,
-                              });
-                            },
-                          },
-                          {
-                            kind: 'ui',
-                            title: isEn ? 'Interface (UI)' : 'Arayüz (UI)',
-                            value: interfacePrefs.appUiFont,
-                            options: APP_FONT_VARIATION_OPTIONS.ui,
-                            onSelect: (val: string) => {
-                              const next = {
-                                appDisplayFont: interfacePrefs.appDisplayFont,
-                                appBodyFont: interfacePrefs.appBodyFont,
-                                appUiFont: val,
-                                appMonoFont: interfacePrefs.appMonoFont,
-                              };
-                              const matched = APP_FONT_PRESETS.find(
-                                (p) =>
-                                  p.displayFont === next.appDisplayFont &&
-                                  p.bodyFont === next.appBodyFont &&
-                                  p.uiFont === next.appUiFont &&
-                                  p.monoFont === next.appMonoFont
-                              );
-                              onChangeInterfacePrefs({
-                                appFont: matched ? matched.id : 'custom',
-                                ...next,
-                              });
-                            },
-                          },
-                          {
-                            kind: 'mono',
-                            title: isEn ? 'Code / Mono' : 'Kod / Mono',
-                            value: interfacePrefs.appMonoFont,
-                            options: APP_FONT_VARIATION_OPTIONS.mono,
-                            onSelect: (val: string) => {
-                              const next = {
-                                appDisplayFont: interfacePrefs.appDisplayFont,
-                                appBodyFont: interfacePrefs.appBodyFont,
-                                appUiFont: interfacePrefs.appUiFont,
-                                appMonoFont: val,
-                              };
-                              const matched = APP_FONT_PRESETS.find(
-                                (p) =>
-                                  p.displayFont === next.appDisplayFont &&
-                                  p.bodyFont === next.appBodyFont &&
-                                  p.uiFont === next.appUiFont &&
-                                  p.monoFont === next.appMonoFont
-                              );
-                              onChangeInterfacePrefs({
-                                appFont: matched ? matched.id : 'custom',
-                                ...next,
-                              });
-                            },
-                          },
-                        ] as const
-                      ).map((stepper) => {
-                        const idx = Math.max(
-                          0,
-                          stepper.options.findIndex((o) => o.value === stepper.value)
-                        );
-                        const current = stepper.options[idx];
-                        const step = (delta: number) => {
-                          const next =
-                            (idx + delta + stepper.options.length) %
-                            stepper.options.length;
-                          stepper.onSelect(stepper.options[next].value);
-                        };
-                        return (
-                          <div key={stepper.kind} className="space-y-1">
-                            <div className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
-                              {stepper.title}
-                            </div>
-                            <div className="flex items-center justify-between gap-1 h-8 px-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/70">
-                              <button
-                                type="button"
-                                onClick={() => step(-1)}
-                                aria-label={`Previous ${stepper.title}`}
-                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-                              >
-                                <ChevronLeft size={14} />
-                              </button>
-                              <span className="text-[12px] font-medium text-[var(--text-primary)] truncate px-1">
-                                {current.label}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => step(1)}
-                                aria-label={`Next ${stepper.title}`}
-                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-                              >
-                                <ChevronRight size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <span className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
-                      {isEn ? 'Preset Variations / Custom' : 'Preset Varyasyonları / Özel'}
-                    </span>
+                    ))}
                   </div>
                 </div>
               </div>

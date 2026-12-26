@@ -3,7 +3,7 @@
 :root {
   --font-kalem-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
   --font-kalem-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
-  --font-ui: 'Instrument Sans', var(--font-kalem-sans);
+  --font-ui: 'Google Sans Flex', var(--font-kalem-sans);
   --font-mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-display: 'Google Sans Flex', var(--font-kalem-sans);
   --font-body: 'Source Serif 4', Georgia, serif;
@@ -444,26 +444,21 @@ body,
   font-family: var(--font-mono);
 }
 
-/* Interface Typography Presets (1: Editorial Studio, 3: Literary Notebook, 4: Clean Minimalist) */
-html[data-app-font='editorial'] {
+/* Typography Options: Heading & Body (Sans-Serif: Google Sans Flex, Serif: Source Serif 4) */
+html[data-heading-font='sans'] {
   --font-display: 'Google Sans Flex', var(--font-kalem-sans);
+}
+
+html[data-heading-font='serif'] {
+  --font-display: 'Source Serif 4', Georgia, serif;
+}
+
+html[data-body-font='sans'] {
+  --font-body: 'Google Sans Flex', var(--font-kalem-sans);
+}
+
+html[data-body-font='serif'] {
   --font-body: 'Source Serif 4', Georgia, serif;
-  --font-ui: 'Instrument Sans', var(--font-kalem-sans);
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-}
-
-html[data-app-font='literary'] {
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body: 'Literata', Georgia, serif;
-  --font-ui: 'DM Sans', var(--font-kalem-sans);
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-}
-
-html[data-app-font='minimal'] {
-  --font-display: 'Plus Jakarta Sans', var(--font-kalem-sans);
-  --font-body: 'Inter', var(--font-kalem-sans);
-  --font-ui: 'Plus Jakarta Sans', var(--font-kalem-sans);
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
 .terracota-display-title,
