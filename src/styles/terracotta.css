@@ -23,7 +23,7 @@
   --vsc-subtle: #2a2a2a;
   --vsc-hover: rgba(255, 255, 255, 0.06);
   --vsc-active: rgba(255, 255, 255, 0.1);
-  --vsc-border: #262626;
+  --vsc-border: #2c2c2c;
   --vsc-border-strong: #3a3a3a;
   --vsc-tree-indent: rgba(255, 255, 255, 0.09);
   --vsc-statusbar-bg: #111111;
@@ -56,7 +56,7 @@
   --accent-border: rgba(255, 255, 255, 0.24);
 
   /* Exact Kalem-calibrated Dark Matte Pill Palette */
-  --pill-gray-bg: #5a5a5a;
+  --pill-gray-bg: #4a4a4a;
   --pill-gray-fg: #ebebeb;
   --pill-gray-dot: #a3a3a3;
   --pill-brown-bg: #603b2c;
@@ -172,45 +172,45 @@
   --accent-soft: rgba(0, 0, 0, 0.075);
   --accent-border: rgba(0, 0, 0, 0.22);
 
-  /* Exact Kalem-calibrated Light Pill Palette */
-  --pill-gray-bg: #e3e2e0;
+  /* Exact Kalem-calibrated Light Pill Palette (synced with Penpot Design System) */
+  --pill-gray-bg: #e8e7e4;
   --pill-gray-fg: #32302c;
   --pill-gray-dot: #8c8b87;
   --pill-brown-bg: #eee0da;
   --pill-brown-fg: #442a1e;
   --pill-brown-dot: #9f6b53;
-  --pill-red-bg: #ffe2dd;
-  --pill-red-fg: #5d1715;
-  --pill-red-dot: #d44c47;
-  --pill-orange-bg: #fadec9;
-  --pill-orange-fg: #49290e;
-  --pill-orange-dot: #d9730d;
-  --pill-yellow-bg: #fdecc8;
-  --pill-yellow-fg: #402c1b;
-  --pill-yellow-dot: #cb912f;
-  --pill-green-bg: #dbeddb;
-  --pill-green-fg: #1c3829;
-  --pill-green-dot: #448361;
-  --pill-blue-bg: #d3e5ef;
-  --pill-blue-fg: #183347;
-  --pill-blue-dot: #337ea9;
-  --pill-purple-bg: #e8deee;
-  --pill-purple-fg: #412454;
-  --pill-purple-dot: #9065b0;
+  --pill-red-bg: #fbe2e0;
+  --pill-red-fg: #8f2924;
+  --pill-red-dot: #e0524b;
+  --pill-orange-bg: #fce7d4;
+  --pill-orange-fg: #8a4414;
+  --pill-orange-dot: #d97736;
+  --pill-yellow-bg: #fcf0d2;
+  --pill-yellow-fg: #7d560a;
+  --pill-yellow-dot: #d69e2e;
+  --pill-green-bg: #ddf3e4;
+  --pill-green-fg: #1e5631;
+  --pill-green-dot: #38a169;
+  --pill-blue-bg: #dcebfb;
+  --pill-blue-fg: #1d4673;
+  --pill-blue-dot: #4287d6;
+  --pill-purple-bg: #eedff9;
+  --pill-purple-fg: #5a3286;
+  --pill-purple-dot: #9b6dd7;
   --pill-pink-bg: #f5e0e9;
   --pill-pink-fg: #4c2337;
   --pill-pink-dot: #c14c8a;
 
-  --sage: #2b6345;
-  --sage-soft: rgba(68, 131, 97, 0.12);
-  --ochre: #8c6014;
-  --ochre-soft: rgba(203, 145, 47, 0.16);
+  --sage: #2f855a;
+  --sage-soft: rgba(47, 133, 90, 0.12);
+  --ochre: #c08a00;
+  --ochre-soft: rgba(192, 138, 0, 0.14);
   --slate: #235c7d;
   --slate-soft: rgba(51, 126, 169, 0.12);
   --plum: #664282;
   --plum-soft: rgba(144, 101, 176, 0.12);
-  --crimson: #a6322d;
-  --crimson-soft: rgba(212, 76, 71, 0.12);
+  --crimson: #d9383a;
+  --crimson-soft: #fbe2e0;
 
   /* Soft translucent Light Callout surfaces */
   --callout-info-bg: rgba(51, 126, 169, 0.08);
@@ -483,9 +483,9 @@ html[data-app-font='minimal'] {
   outline: none;
   min-height: 440px;
   padding-bottom: 180px;
-  font-size: 15.5px;
+  font-size: 16px;
   line-height: 1.62;
-  letter-spacing: -0.002em;
+  letter-spacing: 0;
   color: var(--text-primary);
   caret-color: var(--text-primary);
 }
@@ -554,43 +554,42 @@ html[data-app-font='minimal'] {
 }
 
 /* ========================================================
-   UNMISTAKABLE EDITORIAL HEADING HIERARCHY (H1 > H2 > H3 > Body)
-   Uses relative `em` scaling so Normal, Small Text, Serif & Mono
-   keep exact proportional contrast.
+   EDITORIAL HEADING HIERARCHY (synced with Penpot Type Scale)
+   H1: 48px (3em) Bold 1.25 | H2: 24px (1.5em) Bold 1.30 | H3: 24px (1.5em) Medium 1.38
    ======================================================== */
 .terracota-editor .ProseMirror h1 {
-  font-size: 3.25em;
-  font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.045em;
-  margin-top: 1.15em;
-  margin-bottom: 0.3em;
+  font-size: 3em;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.008em;
+  margin-top: 1.1em;
+  margin-bottom: 0.25em;
   padding-top: 0;
-  padding-bottom: 0.12em;
+  padding-bottom: 0.08em;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h2 {
-  font-size: 2.05em;
-  font-weight: 750;
-  line-height: 1.06;
-  letter-spacing: -0.032em;
-  margin-top: 1.2em;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.008em;
+  margin-top: 1.25em;
   margin-bottom: 0.22em;
   padding-top: 0;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h3 {
-  font-size: 1.22em;
-  font-weight: 750;
-  line-height: 1.18;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-size: 1.5em;
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: 0;
+  text-transform: none;
   margin-top: 1.1em;
   margin-bottom: 0.16em;
   padding-top: 0;
-  color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
+  color: color-mix(in srgb, var(--text-primary) 90%, var(--text-secondary));
 }
 
 .terracota-editor .ProseMirror > h1:first-child,
@@ -600,7 +599,7 @@ html[data-app-font='minimal'] {
 }
 
 .terracota-editor .ProseMirror .terracota-properties-slot {
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.45;
   letter-spacing: normal;
@@ -615,7 +614,7 @@ html[data-app-font='minimal'] {
   margin-top: 0.45em;
 }
 
-/* Settings document typography: mirrors Markdown brutalist poster hierarchy */
+/* Settings document typography: mirrors Penpot Design System hierarchy */
 .terracota-settings-doc {
   font-size: 14.5px;
   line-height: 1.56;
@@ -625,19 +624,19 @@ html[data-app-font='minimal'] {
 }
 
 .terracota-settings-doc h1 {
-  font-size: 3.25em;
-  font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.045em;
+  font-size: 3em;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.008em;
   margin: 0 0 0.28em 0;
   color: var(--text-primary);
 }
 
 .terracota-settings-doc h2 {
   position: relative;
-  font-size: 2.05em;
-  font-weight: 750;
-  line-height: 1.06;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.3;
   letter-spacing: -0.032em;
   margin: 0.9em 0 0.25em 0;
   color: var(--text-primary);
