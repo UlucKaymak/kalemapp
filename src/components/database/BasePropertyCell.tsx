@@ -749,9 +749,9 @@ export const PropertyOptionsEditor: React.FC<{
                 <button
                   type="button"
                   onClick={() => setColorPickerIdx((curr) => (curr === idx ? null : idx))}
-                  style={{ backgroundColor: style.bg, borderColor: style.dot }}
-                  className={`w-3.5 h-3.5 rounded-full border shrink-0 cursor-pointer transition hover:scale-110 outline-none ${
-                    isColorOpen ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)]' : ''
+                  style={{ backgroundColor: style.dot }}
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 cursor-pointer transition hover:scale-125 outline-none ${
+                    isColorOpen ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)]' : ''
                   }`}
                 />
                 {isEditing ? (
@@ -800,7 +800,7 @@ export const PropertyOptionsEditor: React.FC<{
                       );
                     }}
                     title={isEn ? 'Assign group' : 'Grup ata'}
-                    className="shrink-0 max-w-[116px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-secondary)] outline-none cursor-pointer"
+                    className="shrink-0 max-w-[104px] px-1.5 py-0.5 rounded-md border border-transparent hover:border-[var(--vsc-border)] bg-transparent hover:bg-[var(--vsc-sidebar-bg)] text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer transition"
                   >
                     {!isStatus && (
                       <option value="">{isEn ? 'No group' : 'Grupsuz'}</option>
@@ -852,7 +852,7 @@ export const PropertyOptionsEditor: React.FC<{
         })}
       </div>
 
-      <div className="flex items-center gap-1 pt-0.5">
+      <div className="flex items-center gap-1 pt-1">
         <input
           type="text"
           value={newOptDraft}
@@ -865,7 +865,7 @@ export const PropertyOptionsEditor: React.FC<{
             }
           }}
           placeholder={isEn ? '+ Add option...' : '+ Seçenek ekle...'}
-          className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-transparent hover:bg-[var(--vsc-hover)]/60 focus:border-[var(--accent)]/70 focus:bg-[var(--vsc-editor-bg)] bg-[var(--vsc-sidebar-bg)]/55 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition"
         />
         {newOptDraft.trim() && (
           <button
@@ -905,7 +905,7 @@ export const PropertyOptionsEditor: React.FC<{
               {groups.map((g) => (
                 <span
                   key={g.id}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-secondary)]"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] text-[10.5px] font-medium text-[var(--text-secondary)]"
                 >
                   <span>{g.label}</span>
                   {!isStatus && (
@@ -949,7 +949,7 @@ export const PropertyOptionsEditor: React.FC<{
                 }
               }}
               placeholder={isEn ? '+ Add group...' : '+ Grup ekle...'}
-              className="flex-1 min-w-0 px-2 py-0.5 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-transparent hover:bg-[var(--vsc-hover)]/60 focus:border-[var(--accent)]/70 focus:bg-[var(--vsc-editor-bg)] bg-[var(--vsc-sidebar-bg)]/55 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition"
             />
             {newGroupDraft.trim() && (
               <button

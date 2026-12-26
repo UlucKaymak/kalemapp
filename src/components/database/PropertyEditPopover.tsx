@@ -32,6 +32,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 
 const NUMBER_FORMAT_OPTIONS: {
@@ -161,23 +162,45 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   }, [prop]);
 
   useEffect(() => {
-    const width = 348;
+    const width = 336;
+    const minTop = 48;
+    const pad = 12;
     const update = () => {
-      const rect = anchorEl ? anchorEl.getBoundingClientRect() : anchorRect;
-      if (!rect) return;
-      const left = Math.min(Math.max(10, rect.left), window.innerWidth - width - 10);
-      const spaceBelow = window.innerHeight - rect.bottom - 14;
-      const spaceAbove = rect.top - 14;
-      if (spaceBelow >= 280 || spaceBelow >= spaceAbove) {
+      const liveRect =
+        anchorEl && anchorEl.isConnected ? anchorEl.getBoundingClientRect() : null;
+      const validLiveRect =
+        liveRect && (liveRect.width > 0 || liveRect.height > 0) ? liveRect : null;
+      const rect = validLiveRect || anchorRect || null;
+
+      if (!rect || (rect.left === 0 && rect.top === 0 && rect.bottom === 0 && rect.right === 0)) {
+        // Fallback when opened from an unmounted menu: center gracefully below titlebar
+        const centeredLeft = Math.max(pad, Math.round((window.innerWidth - width) / 2));
+        const centeredTop = Math.max(minTop + 12, Math.round(window.innerHeight * 0.14));
         setCoords({
-          top: rect.bottom + 4,
+          top: centeredTop,
+          left: centeredLeft,
+          maxHeight: Math.min(600, Math.max(260, window.innerHeight - centeredTop - 24)),
+        });
+        return;
+      }
+
+      const left = Math.min(
+        Math.max(pad, rect.left),
+        Math.max(pad, window.innerWidth - width - pad)
+      );
+      const spaceBelow = window.innerHeight - rect.bottom - 16;
+      const spaceAbove = rect.top - minTop - 8;
+      if (spaceBelow >= 300 || spaceBelow >= spaceAbove) {
+        const top = Math.max(minTop, rect.bottom + 6);
+        setCoords({
+          top,
           left,
-          maxHeight: Math.min(640, Math.max(240, spaceBelow)),
+          maxHeight: Math.min(580, Math.max(240, window.innerHeight - top - 16)),
         });
       } else {
-        const h = Math.min(600, Math.max(240, spaceAbove));
+        const h = Math.min(560, Math.max(240, spaceAbove));
         setCoords({
-          top: Math.max(10, rect.top - h - 4),
+          top: Math.max(minTop, rect.top - h - 6),
           left,
           maxHeight: h,
         });
@@ -291,11 +314,11 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
       style={{
         top: coords.top,
         left: coords.left,
-        width: 348,
+        width: 336,
         maxHeight: coords.maxHeight,
-        boxShadow: 'var(--shadow-lg)',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
       }}
-      className="fixed z-[170] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans"
+      className="fixed z-[170] rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans"
     >
       {pickingType ? (
         <div className="p-1.5 space-y-1">
@@ -352,14 +375,13 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           </div>
         </div>
       ) : (
-        <div className="p-2 space-y-2">
-          {/* Header: Type Icon + Editable Property Name */}
+        <div className="p-2.5 space-y-2">
+          {/* Header: Type Icon + Editable Property Name + Close */}
           <div className="flex items-center gap-1.5">
-            <span className="w-7 h-7 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
+            <span className="w-7 h-7 rounded-lg bg-[var(--vsc-sidebar-bg)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
               <PropertyTypeIcon type={prop.type} size={14} />
             </span>
             <input
-              autoFocus
               type="text"
               value={labelDraft}
               onChange={(e) => setLabelDraft(e.target.value)}
@@ -375,8 +397,16 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 }
               }}
               placeholder={isEn ? 'Property name...' : 'Özellik adı...'}
-              className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs font-medium text-[var(--text-primary)] outline-none"
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg border border-transparent hover:bg-[var(--vsc-hover)]/60 focus:border-[var(--accent)]/70 focus:bg-[var(--vsc-editor-bg)] bg-[var(--vsc-sidebar-bg)]/70 text-[12.5px] font-semibold text-[var(--text-primary)] outline-none transition"
             />
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none shrink-0"
+              title={isEn ? 'Close' : 'Kapat'}
+            >
+              <X size={13} />
+            </button>
           </div>
 
           {/* Type Switcher Row */}
@@ -384,10 +414,10 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
             <button
               type="button"
               onClick={() => setPickingType(true)}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               <span className="text-[11.5px]">{isEn ? 'Type' : 'Tür'}</span>
-              <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-primary)]">
                 <PropertyTypeIcon type={prop.type} size={12} />
                 <span>{currentTypeLabel}</span>
                 <ChevronRight size={12} className="text-[var(--text-muted)]" />
@@ -401,7 +431,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
             prop.type === 'status' ||
             prop.type === 'priority' ||
             prop.type === 'tags') && (
-            <div className="px-2 py-1.5 border-t border-[var(--vsc-border)]/70">
+            <div className="px-1 pt-2 pb-1 border-t border-[var(--vsc-border)]/50">
               <PropertyOptionsEditor
                 prop={prop}
                 onUpdateOptions={(nextOptions) =>

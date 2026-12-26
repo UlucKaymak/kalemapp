@@ -44,9 +44,13 @@ export const ViewportPopover: React.FC<{
   useDismissable(Boolean(anchorEl), onClose, panelRef);
 
   const reposition = useCallback(() => {
-    if (!anchorEl) return;
+    if (!anchorEl || !anchorEl.isConnected) return;
     const rect = anchorEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.left === 0) {
+      return;
+    }
     const pad = 10;
+    const minTop = 44;
     const gap = 5;
     const panelEl = panelRef.current;
     const measuredW = width ?? panelEl?.offsetWidth ?? minWidth ?? 220;
@@ -59,19 +63,22 @@ export const ViewportPopover: React.FC<{
     );
 
     const spaceBelow = window.innerHeight - rect.bottom - gap - pad;
-    const spaceAbove = rect.top - gap - pad;
+    const spaceAbove = rect.top - gap - minTop;
 
     let top: number;
     let maxHeight: number;
     if (measuredH <= spaceBelow || spaceBelow >= spaceAbove) {
-      top = Math.min(
-        rect.bottom + gap,
-        Math.max(pad, window.innerHeight - Math.min(measuredH, spaceBelow) - pad)
+      top = Math.max(
+        minTop,
+        Math.min(
+          rect.bottom + gap,
+          Math.max(minTop, window.innerHeight - Math.min(measuredH, spaceBelow) - pad)
+        )
       );
-      maxHeight = Math.max(140, spaceBelow);
+      maxHeight = Math.max(140, window.innerHeight - top - pad);
     } else {
-      const clampedH = Math.min(measuredH, spaceAbove);
-      top = Math.max(pad, rect.top - clampedH - gap);
+      const clampedH = Math.min(measuredH, Math.max(140, spaceAbove));
+      top = Math.max(minTop, rect.top - clampedH - gap);
       maxHeight = Math.max(140, spaceAbove);
     }
 
