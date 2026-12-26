@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Helvetica, Arial, sans-serif;
   --font-kalem-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
   --font-kalem-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
+  --font-ui: 'Instrument Sans', var(--font-kalem-sans);
   --font-mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-display: 'Montserrat', var(--font-kalem-sans);
-  --font-body: 'Google Sans Flex', var(--font-ui);
+  --font-display: 'Google Sans Flex', var(--font-kalem-sans);
+  --font-body: 'Source Serif 4', Georgia, serif;
 }
 
 :root,
@@ -444,35 +444,26 @@ body,
   font-family: var(--font-mono);
 }
 
-/* Poster Font Pairings */
-html[data-app-font='sans'] {
-  --font-display: 'Montserrat', var(--font-kalem-sans);
-  --font-body: 'Google Sans Flex', var(--font-ui);
+/* Interface Typography Presets (1: Editorial Studio, 3: Literary Notebook, 4: Clean Minimalist) */
+html[data-app-font='editorial'] {
+  --font-display: 'Google Sans Flex', var(--font-kalem-sans);
+  --font-body: 'Source Serif 4', Georgia, serif;
+  --font-ui: 'Instrument Sans', var(--font-kalem-sans);
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
-html[data-app-font='condensed'] {
-  --font-display: 'Teko', sans-serif;
-  --font-body: 'Libre Baskerville', Georgia, serif;
+html[data-app-font='literary'] {
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Literata', Georgia, serif;
+  --font-ui: 'DM Sans', var(--font-kalem-sans);
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
-html[data-app-font='playful'] {
-  --font-display: 'Syncopate', sans-serif;
-  --font-body: 'Google Sans Flex', var(--font-ui);
-}
-
-html[data-app-font='dynamic'] {
-  --font-display: 'Racing Sans One', sans-serif;
-  --font-body: 'Libre Baskerville', Georgia, serif;
-}
-
-html[data-app-font='industrial'] {
-  --font-display: 'Saira Extra Condensed', sans-serif;
-  --font-body: 'IBM Plex Mono', monospace;
-}
-
-html[data-app-font='y2k'] {
-  --font-display: 'Tomorrow', sans-serif;
-  --font-body: 'Google Sans Flex', var(--font-ui);
+html[data-app-font='minimal'] {
+  --font-display: 'Plus Jakarta Sans', var(--font-kalem-sans);
+  --font-body: 'Inter', var(--font-kalem-sans);
+  --font-ui: 'Plus Jakarta Sans', var(--font-kalem-sans);
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
 .terracota-display-title,
@@ -485,77 +476,6 @@ html[data-app-font='y2k'] {
 .terracota-canvas-richtext h1,
 .terracota-canvas-richtext h2,
 .terracota-canvas-richtext h3 {
-  font-family: var(--font-display);
-}
-
-html[data-app-font='condensed'] .terracota-display-title,
-html[data-app-font='condensed'] .terracota-editor .ProseMirror h1,
-html[data-app-font='condensed'] .terracota-editor .ProseMirror h2,
-html[data-app-font='condensed'] .terracota-settings-doc h1,
-html[data-app-font='condensed'] .terracota-settings-doc h2,
-html[data-app-font='condensed'] .terracota-canvas-richtext h1,
-html[data-app-font='condensed'] .terracota-canvas-richtext h2 {
-  text-transform: uppercase;
-  font-weight: 700;
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-}
-
-html[data-app-font='industrial'] .terracota-display-title,
-html[data-app-font='industrial'] .terracota-editor .ProseMirror h1,
-html[data-app-font='industrial'] .terracota-editor .ProseMirror h2,
-html[data-app-font='industrial'] .terracota-settings-doc h1,
-html[data-app-font='industrial'] .terracota-settings-doc h2,
-html[data-app-font='industrial'] .terracota-canvas-richtext h1,
-html[data-app-font='industrial'] .terracota-canvas-richtext h2 {
-  text-transform: uppercase;
-  font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-}
-
-html[data-app-font='sans'] .terracota-display-title,
-html[data-app-font='sans'] .terracota-editor .ProseMirror h1,
-html[data-app-font='sans'] .terracota-editor .ProseMirror h2,
-html[data-app-font='sans'] .terracota-settings-doc h1,
-html[data-app-font='sans'] .terracota-settings-doc h2,
-html[data-app-font='sans'] .terracota-canvas-richtext h1,
-html[data-app-font='sans'] .terracota-canvas-richtext h2,
-html[data-app-font='y2k'] .terracota-display-title,
-html[data-app-font='y2k'] .terracota-editor .ProseMirror h1,
-html[data-app-font='y2k'] .terracota-editor .ProseMirror h2,
-html[data-app-font='y2k'] .terracota-settings-doc h1,
-html[data-app-font='y2k'] .terracota-settings-doc h2,
-html[data-app-font='y2k'] .terracota-canvas-richtext h1,
-html[data-app-font='y2k'] .terracota-canvas-richtext h2,
-html[data-app-font='custom'] .terracota-display-title,
-html[data-app-font='custom'] .terracota-editor .ProseMirror h1,
-html[data-app-font='custom'] .terracota-editor .ProseMirror h2,
-html[data-app-font='custom'] .terracota-settings-doc h1,
-html[data-app-font='custom'] .terracota-settings-doc h2,
-html[data-app-font='custom'] .terracota-canvas-richtext h1,
-html[data-app-font='custom'] .terracota-canvas-richtext h2 {
-  font-weight: 900;
-}
-
-html[data-app-font='playful'] .terracota-display-title,
-html[data-app-font='playful'] .terracota-editor .ProseMirror h1,
-html[data-app-font='playful'] .terracota-editor .ProseMirror h2,
-html[data-app-font='playful'] .terracota-settings-doc h1,
-html[data-app-font='playful'] .terracota-settings-doc h2,
-html[data-app-font='playful'] .terracota-canvas-richtext h1,
-html[data-app-font='playful'] .terracota-canvas-richtext h2 {
-  text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-
-.terracota-editor .ProseMirror h1,
-.terracota-editor .ProseMirror h2,
-.terracota-settings-doc h1,
-.terracota-settings-doc h2,
-.terracota-canvas-richtext h1,
-.terracota-canvas-richtext h2 {
   font-family: var(--font-display);
 }
 

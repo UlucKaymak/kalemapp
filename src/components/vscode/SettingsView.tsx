@@ -36,6 +36,8 @@ import type {
 import type { EffectiveVaultIdentity } from '@shared/permissions';
 import {
   ALL_NEW_PAGE_SLOTS,
+  APP_FONT_PRESETS,
+  APP_FONT_VARIATION_OPTIONS,
   DEFAULT_INTERFACE_PREFS,
   type InterfacePrefs,
   type NewPageButtonSlot,
@@ -1188,74 +1190,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="space-y-2.5 pt-2">
                   <div className="min-w-0">
                     <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
-                      {isEn ? 'Font Pairing' : 'Yazı Tipi Eşleşmesi'}
+                      {isEn ? 'Interface Typography Presets' : 'Arayüz Tipografi Presetleri'}
                     </div>
                     <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                       {isEn
-                        ? 'Pair contrasting display headings and body fonts across notes, bases, canvas, and settings.'
-                        : 'Notlar, baseler, canvas ve ayarlar genelinde başlık ve gövde yazı tipi eşleşmesini seçin.'}
+                        ? 'Choose a curated typography preset or mix their internal variations across headings, editor body, UI, and mono.'
+                        : 'Hazır tipografi presetlerinden birini seçin veya başlık, editör gövdesi, arayüz ve kod fontlarında kendi varyasyonunuzu oluşturun.'}
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {(
-                      [
-                        {
-                          id: 'sans',
-                          label: isEn ? 'Default' : 'Varsayılan',
-                          displayFont: "'Montserrat', sans-serif",
-                          bodyFont: "'Google Sans Flex', var(--font-ui)",
-                          weight: 900,
-                          uppercase: false,
-                        },
-                        {
-                          id: 'condensed',
-                          label: 'Condensed',
-                          displayFont: "'Teko', sans-serif",
-                          bodyFont: "'Libre Baskerville', Georgia, serif",
-                          weight: 700,
-                          uppercase: true,
-                        },
-                        {
-                          id: 'playful',
-                          label: 'Extended',
-                          displayFont: "'Syncopate', sans-serif",
-                          bodyFont: "'Google Sans Flex', var(--font-ui)",
-                          weight: 700,
-                          uppercase: true,
-                        },
-                        {
-                          id: 'dynamic',
-                          label: 'Dynamic',
-                          displayFont: "'Racing Sans One', sans-serif",
-                          bodyFont: "'Libre Baskerville', Georgia, serif",
-                          weight: 400,
-                          uppercase: false,
-                        },
-                        {
-                          id: 'industrial',
-                          label: 'Industrial',
-                          displayFont: "'Saira Extra Condensed', sans-serif",
-                          bodyFont: "'IBM Plex Mono', monospace",
-                          weight: 900,
-                          uppercase: true,
-                        },
-                        {
-                          id: 'y2k',
-                          label: 'Y2K',
-                          displayFont: "'Tomorrow', sans-serif",
-                          bodyFont: "'Google Sans Flex', var(--font-ui)",
-                          weight: 900,
-                          uppercase: false,
-                        },
-                      ] as const
-                    ).map((f) => {
-                      const active = interfacePrefs.appFont === f.id;
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {APP_FONT_PRESETS.map((preset) => {
+                      const active = interfacePrefs.appFont === preset.id;
                       return (
                         <button
-                          key={f.id}
+                          key={preset.id}
                           type="button"
-                          onClick={() => onChangeInterfacePrefs({ appFont: f.id })}
-                          className={`flex flex-col items-start gap-1 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
+                          onClick={() =>
+                            onChangeInterfacePrefs({
+                              appFont: preset.id,
+                              appDisplayFont: preset.displayFont,
+                              appBodyFont: preset.bodyFont,
+                              appUiFont: preset.uiFont,
+                              appMonoFont: preset.monoFont,
+                            })
+                          }
+                          className={`flex flex-col items-start gap-1.5 px-3.5 py-3 rounded-lg border text-left cursor-pointer transition ${
                             active
                               ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                               : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
@@ -1263,22 +1222,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         >
                           <span
                             style={{
-                              fontFamily: f.displayFont,
-                              fontWeight: f.weight,
-                              textTransform: f.uppercase ? 'uppercase' : 'none',
+                              fontFamily: preset.displayFont,
+                              fontWeight: 700,
                             }}
-                            className="text-[26px] leading-[1.02] tracking-[-0.03em] text-[var(--text-primary)]"
+                            className="text-[24px] leading-[1.08] tracking-[-0.025em] text-[var(--text-primary)]"
                           >
                             Kalemlique
                           </span>
                           <span
-                            style={{ fontFamily: f.bodyFont }}
+                            style={{ fontFamily: preset.bodyFont }}
                             className="text-[13px] text-[var(--text-secondary)] leading-snug"
                           >
-                            Local first note taking
+                            {isEn ? 'Local-first note taking' : 'Yerel öncelikli not alma'}
                           </span>
-                          <span className="mt-1 text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
-                            {f.label}
+                          <span
+                            style={{ fontFamily: preset.uiFont }}
+                            className="text-[11px] font-semibold text-[var(--text-primary)] mt-1"
+                          >
+                            {isEn ? preset.label : preset.labelTr}
+                          </span>
+                          <span className="text-[10px] font-mono-code text-[var(--text-muted)] leading-tight">
+                            {isEn ? preset.description : preset.descriptionTr}
                           </span>
                         </button>
                       );
@@ -1294,7 +1258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChangeInterfacePrefs({ appFont: 'custom' });
                       }
                     }}
-                    className={`flex flex-col items-start gap-2 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
+                    className={`flex flex-col items-start gap-2.5 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
                       interfacePrefs.appFont === 'custom'
                         ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                         : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
@@ -1304,18 +1268,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span
                         style={{
                           fontFamily: interfacePrefs.appDisplayFont,
-                          fontWeight: 900,
+                          fontWeight: 700,
                         }}
-                        className="text-[26px] leading-[1.02] tracking-[-0.03em] text-[var(--text-primary)]"
+                        className="text-[24px] leading-[1.08] tracking-[-0.025em] text-[var(--text-primary)]"
                       >
                         Kalemlique
                       </span>
-                      <span
-                        style={{ fontFamily: interfacePrefs.appBodyFont }}
-                        className="text-[13px] text-[var(--text-secondary)] leading-snug"
-                      >
-                        Local first note taking
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span
+                          style={{ fontFamily: interfacePrefs.appBodyFont }}
+                          className="text-[13px] text-[var(--text-secondary)] leading-snug"
+                        >
+                          {isEn ? 'Local-first note taking' : 'Yerel öncelikli not alma'}
+                        </span>
+                        <span
+                          style={{ fontFamily: interfacePrefs.appUiFont }}
+                          className="text-[11.5px] font-semibold text-[var(--text-muted)]"
+                        >
+                          {isEn ? 'UI Chrome' : 'Arayüz'}
+                        </span>
+                        <span
+                          style={{ fontFamily: interfacePrefs.appMonoFont }}
+                          className="text-[11.5px] text-[var(--text-muted)]"
+                        >
+                          rev #42 · ⌘K
+                        </span>
+                      </div>
                     </div>
                     <div
                       className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full pt-1"
@@ -1324,44 +1302,104 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {(
                         [
                           {
-                            kind: 'header',
-                            title: isEn ? 'Header' : 'Başlık',
+                            kind: 'heading',
+                            title: isEn ? 'Heading' : 'Başlık',
                             value: interfacePrefs.appDisplayFont,
-                            options: [
-                              { value: "'Montserrat', sans-serif", label: 'Montserrat' },
-                              { value: "'Teko', sans-serif", label: 'Teko' },
-                              { value: "'Syncopate', sans-serif", label: 'Syncopate' },
-                              { value: "'Racing Sans One', sans-serif", label: 'Racing Sans One' },
-                              { value: "'Saira Extra Condensed', sans-serif", label: 'Saira Extra Condensed' },
-                              { value: "'Tomorrow', sans-serif", label: 'Tomorrow' },
-                              { value: "'Goldman', sans-serif", label: 'Goldman' },
-                              { value: "'Big Shoulders Display', sans-serif", label: 'Big Shoulders Display' },
-                              { value: "'Barlow Condensed', sans-serif", label: 'Barlow Condensed' },
-                              { value: "'Antonio', sans-serif", label: 'Antonio' },
-                              { value: "'Dela Gothic One', sans-serif", label: 'Dela Gothic One' },
-                            ],
-                            onSelect: (val: string) =>
-                              onChangeInterfacePrefs({
-                                appFont: 'custom',
+                            options: APP_FONT_VARIATION_OPTIONS.heading,
+                            onSelect: (val: string) => {
+                              const next = {
                                 appDisplayFont: val,
-                              }),
+                                appBodyFont: interfacePrefs.appBodyFont,
+                                appUiFont: interfacePrefs.appUiFont,
+                                appMonoFont: interfacePrefs.appMonoFont,
+                              };
+                              const matched = APP_FONT_PRESETS.find(
+                                (p) =>
+                                  p.displayFont === next.appDisplayFont &&
+                                  p.bodyFont === next.appBodyFont &&
+                                  p.uiFont === next.appUiFont &&
+                                  p.monoFont === next.appMonoFont
+                              );
+                              onChangeInterfacePrefs({
+                                appFont: matched ? matched.id : 'custom',
+                                ...next,
+                              });
+                            },
                           },
                           {
-                            kind: 'content',
-                            title: isEn ? 'Content' : 'İçerik',
+                            kind: 'body',
+                            title: isEn ? 'Editor Body' : 'Editör Gövdesi',
                             value: interfacePrefs.appBodyFont,
-                            options: [
-                              { value: "'Google Sans Flex', var(--font-ui)", label: 'Google Sans Flex' },
-                              { value: "'Inter', sans-serif", label: 'Inter' },
-                              { value: "'Libre Baskerville', Georgia, serif", label: 'Libre Baskerville' },
-                              { value: "'Source Serif 4', Georgia, serif", label: 'Source Serif 4' },
-                              { value: "'IBM Plex Mono', monospace", label: 'IBM Plex Mono' },
-                            ],
-                            onSelect: (val: string) =>
-                              onChangeInterfacePrefs({
-                                appFont: 'custom',
+                            options: APP_FONT_VARIATION_OPTIONS.body,
+                            onSelect: (val: string) => {
+                              const next = {
+                                appDisplayFont: interfacePrefs.appDisplayFont,
                                 appBodyFont: val,
-                              }),
+                                appUiFont: interfacePrefs.appUiFont,
+                                appMonoFont: interfacePrefs.appMonoFont,
+                              };
+                              const matched = APP_FONT_PRESETS.find(
+                                (p) =>
+                                  p.displayFont === next.appDisplayFont &&
+                                  p.bodyFont === next.appBodyFont &&
+                                  p.uiFont === next.appUiFont &&
+                                  p.monoFont === next.appMonoFont
+                              );
+                              onChangeInterfacePrefs({
+                                appFont: matched ? matched.id : 'custom',
+                                ...next,
+                              });
+                            },
+                          },
+                          {
+                            kind: 'ui',
+                            title: isEn ? 'Interface (UI)' : 'Arayüz (UI)',
+                            value: interfacePrefs.appUiFont,
+                            options: APP_FONT_VARIATION_OPTIONS.ui,
+                            onSelect: (val: string) => {
+                              const next = {
+                                appDisplayFont: interfacePrefs.appDisplayFont,
+                                appBodyFont: interfacePrefs.appBodyFont,
+                                appUiFont: val,
+                                appMonoFont: interfacePrefs.appMonoFont,
+                              };
+                              const matched = APP_FONT_PRESETS.find(
+                                (p) =>
+                                  p.displayFont === next.appDisplayFont &&
+                                  p.bodyFont === next.appBodyFont &&
+                                  p.uiFont === next.appUiFont &&
+                                  p.monoFont === next.appMonoFont
+                              );
+                              onChangeInterfacePrefs({
+                                appFont: matched ? matched.id : 'custom',
+                                ...next,
+                              });
+                            },
+                          },
+                          {
+                            kind: 'mono',
+                            title: isEn ? 'Code / Mono' : 'Kod / Mono',
+                            value: interfacePrefs.appMonoFont,
+                            options: APP_FONT_VARIATION_OPTIONS.mono,
+                            onSelect: (val: string) => {
+                              const next = {
+                                appDisplayFont: interfacePrefs.appDisplayFont,
+                                appBodyFont: interfacePrefs.appBodyFont,
+                                appUiFont: interfacePrefs.appUiFont,
+                                appMonoFont: val,
+                              };
+                              const matched = APP_FONT_PRESETS.find(
+                                (p) =>
+                                  p.displayFont === next.appDisplayFont &&
+                                  p.bodyFont === next.appBodyFont &&
+                                  p.uiFont === next.appUiFont &&
+                                  p.monoFont === next.appMonoFont
+                              );
+                              onChangeInterfacePrefs({
+                                appFont: matched ? matched.id : 'custom',
+                                ...next,
+                              });
+                            },
                           },
                         ] as const
                       ).map((stepper) => {
@@ -1407,7 +1445,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       })}
                     </div>
                     <span className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
-                      {isEn ? 'Custom' : 'Özel'}
+                      {isEn ? 'Preset Variations / Custom' : 'Preset Varyasyonları / Özel'}
                     </span>
                   </div>
                 </div>

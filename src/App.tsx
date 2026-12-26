@@ -490,9 +490,13 @@ export const App: React.FC = () => {
     if (interfacePrefs.appFont === 'custom') {
       root.style.setProperty('--font-display', interfacePrefs.appDisplayFont);
       root.style.setProperty('--font-body', interfacePrefs.appBodyFont);
+      root.style.setProperty('--font-ui', interfacePrefs.appUiFont);
+      root.style.setProperty('--font-mono', interfacePrefs.appMonoFont);
     } else {
       root.style.removeProperty('--font-display');
       root.style.removeProperty('--font-body');
+      root.style.removeProperty('--font-ui');
+      root.style.removeProperty('--font-mono');
     }
   }, [interfacePrefs]);
 

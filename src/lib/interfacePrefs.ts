@@ -36,14 +36,86 @@ export const ALL_STATUS_BAR_ITEMS: StatusBarItemKey[] = [
   'viewLabel',
   'encoding',
 ];
-export type AppFontFamily =
-  | 'sans'
-  | 'condensed'
-  | 'playful'
-  | 'dynamic'
-  | 'industrial'
-  | 'y2k'
-  | 'custom';
+export type AppFontFamily = 'editorial' | 'literary' | 'minimal' | 'custom';
+
+export interface AppFontPresetDef {
+  id: Exclude<AppFontFamily, 'custom'>;
+  label: string;
+  labelTr: string;
+  description: string;
+  descriptionTr: string;
+  displayFont: string;
+  bodyFont: string;
+  uiFont: string;
+  monoFont: string;
+}
+
+export const APP_FONT_PRESETS: readonly AppFontPresetDef[] = [
+  {
+    id: 'editorial',
+    label: 'Editorial Studio',
+    labelTr: 'Editorial Studio',
+    description: 'Google Sans Flex · Source Serif 4 · Instrument Sans',
+    descriptionTr: 'Google Sans Flex · Source Serif 4 · Instrument Sans',
+    displayFont: "'Google Sans Flex', var(--font-kalem-sans)",
+    bodyFont: "'Source Serif 4', Georgia, serif",
+    uiFont: "'Instrument Sans', var(--font-kalem-sans)",
+    monoFont: "'IBM Plex Mono', ui-monospace, monospace",
+  },
+  {
+    id: 'literary',
+    label: 'Literary Notebook',
+    labelTr: 'Literary Notebook',
+    description: 'Fraunces · Literata · DM Sans',
+    descriptionTr: 'Fraunces · Literata · DM Sans',
+    displayFont: "'Fraunces', Georgia, serif",
+    bodyFont: "'Literata', Georgia, serif",
+    uiFont: "'DM Sans', var(--font-kalem-sans)",
+    monoFont: "'IBM Plex Mono', ui-monospace, monospace",
+  },
+  {
+    id: 'minimal',
+    label: 'Clean Minimalist',
+    labelTr: 'Clean Minimalist',
+    description: 'Plus Jakarta Sans · Inter · IBM Plex Mono',
+    descriptionTr: 'Plus Jakarta Sans · Inter · IBM Plex Mono',
+    displayFont: "'Plus Jakarta Sans', var(--font-kalem-sans)",
+    bodyFont: "'Inter', var(--font-kalem-sans)",
+    uiFont: "'Plus Jakarta Sans', var(--font-kalem-sans)",
+    monoFont: "'IBM Plex Mono', ui-monospace, monospace",
+  },
+] as const;
+
+export const APP_FONT_VARIATION_OPTIONS = {
+  heading: [
+    { value: "'Google Sans Flex', var(--font-kalem-sans)", label: 'Google Sans Flex' },
+    { value: "'League Spartan', var(--font-kalem-sans)", label: 'League Spartan' },
+    { value: "'Fraunces', Georgia, serif", label: 'Fraunces' },
+    { value: "'Plus Jakarta Sans', var(--font-kalem-sans)", label: 'Plus Jakarta Sans' },
+    { value: "'Instrument Sans', var(--font-kalem-sans)", label: 'Instrument Sans' },
+    { value: "'DM Sans', var(--font-kalem-sans)", label: 'DM Sans' },
+  ],
+  body: [
+    { value: "'Source Serif 4', Georgia, serif", label: 'Source Serif 4' },
+    { value: "'Literata', Georgia, serif", label: 'Literata' },
+    { value: "'Inter', var(--font-kalem-sans)", label: 'Inter' },
+    { value: "'Plus Jakarta Sans', var(--font-kalem-sans)", label: 'Plus Jakarta Sans' },
+    { value: "'DM Sans', var(--font-kalem-sans)", label: 'DM Sans' },
+    { value: "'Instrument Sans', var(--font-kalem-sans)", label: 'Instrument Sans' },
+    { value: "'Google Sans Flex', var(--font-kalem-sans)", label: 'Google Sans Flex' },
+  ],
+  ui: [
+    { value: "'Instrument Sans', var(--font-kalem-sans)", label: 'Instrument Sans' },
+    { value: "'DM Sans', var(--font-kalem-sans)", label: 'DM Sans' },
+    { value: "'Plus Jakarta Sans', var(--font-kalem-sans)", label: 'Plus Jakarta Sans' },
+    { value: "'Inter', var(--font-kalem-sans)", label: 'Inter' },
+    { value: "'Google Sans Flex', var(--font-kalem-sans)", label: 'Google Sans Flex' },
+  ],
+  mono: [
+    { value: "'IBM Plex Mono', ui-monospace, monospace", label: 'IBM Plex Mono' },
+    { value: "'JetBrains Mono', ui-monospace, monospace", label: 'JetBrains Mono' },
+  ],
+} as const;
 
 export interface InterfacePrefs {
   newPageSlots: QuickCreateSlot[];
@@ -64,6 +136,8 @@ export interface InterfacePrefs {
   appFont: AppFontFamily;
   appDisplayFont: string;
   appBodyFont: string;
+  appUiFont: string;
+  appMonoFont: string;
 }
 
 export const ALL_QUICK_CREATE_SLOTS: QuickCreateSlot[] = [
@@ -93,9 +167,11 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   activityBar: 'left',
   density: 'comfortable',
   reduceMotion: false,
-  appFont: 'sans',
-  appDisplayFont: "'Montserrat', sans-serif",
-  appBodyFont: "'Google Sans Flex', var(--font-ui)",
+  appFont: 'editorial',
+  appDisplayFont: APP_FONT_PRESETS[0].displayFont,
+  appBodyFont: APP_FONT_PRESETS[0].bodyFont,
+  appUiFont: APP_FONT_PRESETS[0].uiFont,
+  appMonoFont: APP_FONT_PRESETS[0].monoFont,
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
@@ -214,25 +290,35 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
       : DEFAULT_INTERFACE_PREFS.reduceMotion;
 
   const appFont: AppFontFamily =
-    obj.appFont === 'sans' ||
-    obj.appFont === 'condensed' ||
-    obj.appFont === 'playful' ||
-    obj.appFont === 'dynamic' ||
-    obj.appFont === 'industrial' ||
-    obj.appFont === 'y2k' ||
+    obj.appFont === 'editorial' ||
+    obj.appFont === 'literary' ||
+    obj.appFont === 'minimal' ||
     obj.appFont === 'custom'
       ? obj.appFont
       : DEFAULT_INTERFACE_PREFS.appFont;
 
+  const activePreset =
+    APP_FONT_PRESETS.find((p) => p.id === appFont) ?? APP_FONT_PRESETS[0];
+
   const appDisplayFont =
     typeof obj.appDisplayFont === 'string' && obj.appDisplayFont.trim()
       ? obj.appDisplayFont
-      : DEFAULT_INTERFACE_PREFS.appDisplayFont;
+      : activePreset.displayFont;
 
   const appBodyFont =
     typeof obj.appBodyFont === 'string' && obj.appBodyFont.trim()
       ? obj.appBodyFont
-      : DEFAULT_INTERFACE_PREFS.appBodyFont;
+      : activePreset.bodyFont;
+
+  const appUiFont =
+    typeof obj.appUiFont === 'string' && obj.appUiFont.trim()
+      ? obj.appUiFont
+      : activePreset.uiFont;
+
+  const appMonoFont =
+    typeof obj.appMonoFont === 'string' && obj.appMonoFont.trim()
+      ? obj.appMonoFont
+      : activePreset.monoFont;
 
   return {
     newPageSlots,
@@ -253,6 +339,8 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     appFont,
     appDisplayFont,
     appBodyFont,
+    appUiFont,
+    appMonoFont,
   };
 }
 
