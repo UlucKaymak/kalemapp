@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
   BaseOption,
@@ -14,11 +15,14 @@ import {
   computeSubItemProgress,
   getNoteRelationRef,
   getRecordSubfolderLabel,
+  isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
   resolveSubItemConfig,
+  resolveTableColumnOrder,
   toStringList,
 } from '@shared/baseEngine';
+import { buildCellTextGrid, copyGridToClipboard } from '@shared/tableClipboard';
 import {
   BasePropertyCell,
   TagPill,
@@ -35,7 +39,7 @@ import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon, getNoteFallbackIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
-import { ChevronRight, PanelRightOpen, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronRight, ClipboardCopy, GripVertical, PanelRightOpen, Pencil, Plus } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
 
@@ -65,6 +69,7 @@ interface BaseListViewProps {
   ) => Promise<void>;
   onAddOption: (propKey: string, option: BaseOption) => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
+  onChangeView?: (patch: Partial<BaseViewConfig>) => void;
 }
 
 export const BaseListView: React.FC<BaseListViewProps> = ({
@@ -87,6 +92,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   onCreateRecord,
   onAddOption,
   onUpdateBase,
+  onChangeView,
 }) => {
   const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
@@ -116,16 +122,131 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     key: string;
     anchorEl: HTMLElement | null;
   } | null>(null);
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
+  const [dropTargetPos, setDropTargetPos] = useState<'above' | 'below'>('below');
+  const [dropTargetGroupVal, setDropTargetGroupVal] = useState<string | null>(null);
+  const [quickAddKey, setQuickAddKey] = useState<string | null>(null);
+  const [quickAddDraft, setQuickAddDraft] = useState('');
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCopyToast = useCallback((msg: string) => {
+    setCopyFeedback(msg);
+    if (copyFeedbackTimerRef.current) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+    copyFeedbackTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null);
+      copyFeedbackTimerRef.current = null;
+    }, 1800);
+  }, []);
 
   const subConfig = useMemo(
     () => resolveSubItemConfig(base, view, allBases),
     [base, view, allBases]
   );
 
-  const { rootRecords, childrenByParent, dimmedIds } = useMemo(
+  const {
+    rootRecords: rawRootRecords,
+    childrenByParent: rawChildrenByParent,
+    dimmedIds,
+  } = useMemo(
     () => buildBaseHierarchy(records, baseNotes, subConfig),
     [records, baseNotes, subConfig]
   );
+
+  const { rootRecords, childrenByParent } = useMemo(() => {
+    const order = view.tableRowOrder;
+    if (!order || order.length === 0 || view.sorts.length > 0) {
+      return { rootRecords: rawRootRecords, childrenByParent: rawChildrenByParent };
+    }
+    const orderIdx = new Map<string, number>();
+    order.forEach((id, i) => orderIdx.set(id, i));
+    const sortByManual = (list: NoteSummary[]) =>
+      [...list].sort((a, b) => {
+        const ia = orderIdx.get(a.id);
+        const ib = orderIdx.get(b.id);
+        if (ia === undefined && ib === undefined) return 0;
+        if (ia === undefined) return 1;
+        if (ib === undefined) return -1;
+        return ia - ib;
+      });
+    const nextChildren = new Map<string, NoteSummary[]>();
+    for (const [k, v] of rawChildrenByParent.entries()) {
+      nextChildren.set(k, sortByManual(v));
+    }
+    return {
+      rootRecords: sortByManual(rawRootRecords),
+      childrenByParent: nextChildren,
+    };
+  }, [rawRootRecords, rawChildrenByParent, view.tableRowOrder, view.sorts.length]);
+
+  const orderedColumns = useMemo(
+    () =>
+      resolveTableColumnOrder(
+        base.properties,
+        view.hiddenProperties,
+        view.columnOrder
+      ),
+    [base.properties, view.hiddenProperties, view.columnOrder]
+  );
+
+  const copySingleRow = useCallback(
+    async (note: NoteSummary) => {
+      const grid = buildCellTextGrid([note], orderedColumns, base, allBases, allNotes);
+      await copyGridToClipboard(grid);
+      showCopyToast(isEn ? 'Copied row' : 'Satır kopyalandı');
+    },
+    [orderedColumns, base, allBases, allNotes, isEn, showCopyToast]
+  );
+
+  const handleReorderRow = (
+    sourceId: string,
+    targetId: string,
+    position: 'above' | 'below'
+  ) => {
+    if (readOnly || !onChangeView || sourceId === targetId) return;
+    const baseIds =
+      view.tableRowOrder && view.tableRowOrder.length > 0
+        ? [
+            ...view.tableRowOrder.filter((id) => records.some((r) => r.id === id)),
+            ...records.map((r) => r.id).filter((id) => !view.tableRowOrder!.includes(id)),
+          ]
+        : records.map((r) => r.id);
+    const withoutSource = baseIds.filter((id) => id !== sourceId);
+    const targetIdx = withoutSource.indexOf(targetId);
+    if (targetIdx === -1) withoutSource.push(sourceId);
+    else withoutSource.splice(position === 'above' ? targetIdx : targetIdx + 1, 0, sourceId);
+    onChangeView({
+      tableRowOrder: withoutSource,
+      ...(view.sorts.length > 0 ? { sorts: [] } : {}),
+    });
+  };
+
+  const commitQuickAdd = async (
+    overrides: Partial<NoteFrontmatter> = {},
+    keepOpen = true
+  ) => {
+    const trimmed = quickAddDraft.trim();
+    if (!trimmed) {
+      setQuickAddKey(null);
+      setQuickAddDraft('');
+      return;
+    }
+    setQuickAddDraft('');
+    if (!keepOpen) setQuickAddKey(null);
+    await onCreateRecord(overrides, trimmed);
+  };
 
   const isSearching = Boolean(searchQuery.trim());
 
@@ -283,6 +404,82 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     await onCreateRecord(overrides, trimmed || 'New Page');
   };
 
+  const handleDropRowIntoGroup = async (noteId: string, groupValue: string) => {
+    if (readOnly || !groupProp) return;
+    const isEmpty = groupValue === EMPTY_GROUP_KEY;
+    const targetKey = groupProp.type === 'tags' ? 'tags' : groupProp.key;
+    const nextVal = isEmpty
+      ? null
+      : groupProp.type === 'multi_select' || groupProp.type === 'tags'
+        ? [groupValue]
+        : groupValue;
+    await onUpdateNoteFrontmatter(noteId, {
+      [targetKey]: nextVal,
+      ...(groupProp.type === 'status'
+        ? {
+            done: isEmpty
+              ? false
+              : isStatusOptionFinished(groupProp.options, groupValue),
+          }
+        : {}),
+    });
+  };
+
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const targetEl = e.target as HTMLElement | null;
+    const tag = targetEl?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
+      if (e.key === 'Escape') {
+        targetEl?.blur();
+        e.currentTarget.focus();
+      }
+      return;
+    }
+    if (activeEditingId) return;
+
+    const isMod = e.metaKey || e.ctrlKey;
+    if (isMod && e.key.toLowerCase() === 'c' && focusedRowId) {
+      const nativeSelection = window.getSelection()?.toString() || '';
+      if (nativeSelection.trim().length > 0) return;
+      const rec = records.find((r) => r.id === focusedRowId);
+      if (rec) {
+        e.preventDefault();
+        void copySingleRow(rec);
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (focusedRowId) {
+        e.preventDefault();
+        setFocusedRowId(null);
+      }
+      return;
+    }
+
+    if (records.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const idx = focusedRowId ? records.findIndex((r) => r.id === focusedRowId) : -1;
+      const nextIdx =
+        e.key === 'ArrowDown'
+          ? idx < records.length - 1
+            ? idx + 1
+            : 0
+          : idx > 0
+            ? idx - 1
+            : records.length - 1;
+      setFocusedRowId(records[nextIdx].id);
+    } else if (e.key === 'Enter' && focusedRowId) {
+      e.preventDefault();
+      onOpenRecord(focusedRowId);
+    } else if (e.key === 'F2' && focusedRowId && !readOnly && onRenameRecord) {
+      e.preventDefault();
+      setEditingRecordId(focusedRowId);
+    }
+  };
+
   const renderRow = (
     rec: NoteSummary,
     depth = 0,
@@ -299,6 +496,9 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     const isDimmed = dimmedIds.has(rec.id);
     const nextAncestors = new Set(ancestors || []);
     nextAncestors.add(rec.id);
+    const canDragListRow = !readOnly && Boolean(onChangeView || groupProp);
+    const isDropAbove = dropTargetRowId === rec.id && dropTargetPos === 'above' && dragRowId !== rec.id;
+    const isDropBelow = dropTargetRowId === rec.id && dropTargetPos === 'below' && dragRowId !== rec.id;
 
     const propsToShow = visibleProps.filter(
       (p) => p.key !== groupProp?.key && hasValue(rec, p)
@@ -309,13 +509,56 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <div
           data-inline-base-record-id={rec.id}
           data-inline-base-record-kind="row"
+          draggable={canDragListRow && activeEditingId !== rec.id}
+          onDragStart={(e) => {
+            if (!canDragListRow || activeEditingId === rec.id) return;
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+              e.preventDefault();
+              return;
+            }
+            setDragRowId(rec.id);
+            e.dataTransfer.setData('text/kalem-list-row', rec.id);
+            e.dataTransfer.setData('text/plain', rec.id);
+            e.dataTransfer.effectAllowed = 'move';
+          }}
+          onDragEnd={() => {
+            setDragRowId(null);
+            setDropTargetRowId(null);
+            setDropTargetGroupVal(null);
+          }}
+          onDragOver={(e) => {
+            if (!canDragListRow || !dragRowId || dragRowId === rec.id) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const rect = e.currentTarget.getBoundingClientRect();
+            const pos: 'above' | 'below' =
+              e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+            if (dropTargetRowId !== rec.id) setDropTargetRowId(rec.id);
+            if (dropTargetPos !== pos) setDropTargetPos(pos);
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            if (dropTargetRowId === rec.id) setDropTargetRowId(null);
+          }}
+          onDrop={(e) => {
+            if (!canDragListRow || !dragRowId || dragRowId === rec.id) return;
+            e.preventDefault();
+            const src = dragRowId;
+            const pos = dropTargetPos;
+            setDragRowId(null);
+            setDropTargetRowId(null);
+            handleReorderRow(src, rec.id, pos);
+          }}
           onClick={(e) => {
+            setFocusedRowId(rec.id);
             if (onRenameRecord && activeEditingId === rec.id) return;
             onOpenRecord(rec.id, e);
           }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            setFocusedRowId(rec.id);
             setRecordMenuTarget({
               record: rec,
               x: e.clientX,
@@ -324,12 +567,22 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
           }}
           style={{ paddingLeft: `${10 + depth * 20}px` }}
           className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
-            recordMenuTarget?.record.id === rec.id
-              ? 'bg-[var(--kalem-hover)]'
+            isDropAbove ? 'border-t-2 border-t-[var(--accent)]' : ''
+          } ${isDropBelow ? 'border-b-2 border-b-[var(--accent)]' : ''} ${
+            recordMenuTarget?.record.id === rec.id || focusedRowId === rec.id
+              ? 'bg-[var(--kalem-hover)] ring-1 ring-inset ring-[var(--accent)]/35'
               : 'hover:bg-[var(--kalem-hover)]'
-          } ${isDimmed ? 'opacity-55 hover:opacity-90' : ''}`}
+          } ${dragRowId === rec.id ? 'opacity-45' : ''} ${isDimmed ? 'opacity-55 hover:opacity-90' : ''}`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {canDragListRow && (
+              <span
+                className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0 -ml-1"
+                title={isEn ? 'Drag to reorder' : 'Sıralamak için sürükle'}
+              >
+                <GripVertical size={11} />
+              </span>
+            )}
             {subConfig.enabled && (
               <button
                 type="button"
@@ -445,6 +698,17 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                     {isEn ? '+ Sub' : '+ Alt'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void copySingleRow(rec);
+                  }}
+                  className="opacity-0 group-hover/row:opacity-100 p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                  title={isEn ? 'Copy row (⌘C)' : 'Satırı kopyala (⌘C)'}
+                >
+                  <ClipboardCopy size={10.5} />
+                </button>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -616,9 +880,26 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       />
     ) : null;
 
+  const copyToastEl = copyFeedback
+    ? createPortal(
+        <div
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="fixed bottom-6 right-6 z-[210] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--vsc-elevated)] text-xs font-medium text-[var(--text-primary)] pointer-events-none"
+        >
+          <Check size={13} className="text-[var(--accent)]" />
+          <span>{copyFeedback}</span>
+        </div>,
+        document.body
+      )
+    : null;
+
   if (groupProp && groupedSections) {
     return (
-      <div className="w-full space-y-4">
+      <div
+        tabIndex={-1}
+        onKeyDown={handleListKeyDown}
+        className="w-full space-y-4 outline-none"
+      >
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
             {isEn ? 'No matching records found.' : 'Eşleşen kayıt bulunamadı.'}
@@ -628,8 +909,35 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             const isCollapsed = collapsedGroups[grp.value] ?? false;
             const isEmpty = grp.value === EMPTY_GROUP_KEY;
             const colors = getOptionColors(groupProp.options, grp.value);
+            const isGroupDrop = dropTargetGroupVal === grp.value && Boolean(dragRowId);
             return (
-              <div key={grp.value} className="space-y-1">
+              <div
+                key={grp.value}
+                onDragOver={(e) => {
+                  if (readOnly || !dragRowId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropTargetGroupVal !== grp.value) setDropTargetGroupVal(grp.value);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  if (dropTargetGroupVal === grp.value) setDropTargetGroupVal(null);
+                }}
+                onDrop={(e) => {
+                  if (readOnly || !dragRowId) return;
+                  e.preventDefault();
+                  const src = dragRowId;
+                  setDragRowId(null);
+                  setDropTargetRowId(null);
+                  setDropTargetGroupVal(null);
+                  void handleDropRowIntoGroup(src, grp.value);
+                }}
+                className={`space-y-1 rounded-md transition ${
+                  isGroupDrop
+                    ? 'ring-1 ring-[var(--accent)] bg-[var(--accent-soft)]/30 p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="flex items-center gap-2 py-0.5 select-none">
                   <button
                     type="button"
@@ -661,27 +969,79 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   <div className="w-full border-t border-[var(--vsc-border)]/60 pt-0.5">
                     {grp.items.map((rec) => renderRow(rec, 0))}
                     {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCreateRecord(
-                            isEmpty
-                              ? {}
-                              : {
-                                  [groupProp.type === 'tags'
-                                    ? 'tags'
-                                    : groupProp.key]:
-                                    groupProp.type === 'multi_select' ||
-                                    groupProp.type === 'tags'
-                                      ? [grp.value]
-                                      : grp.value,
-                                }
-                          )
-                        }
-                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
-                      >
-                        <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
-                      </button>
+                      quickAddKey === grp.value ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void commitQuickAdd(
+                              isEmpty
+                                ? {}
+                                : {
+                                    [groupProp.type === 'tags'
+                                      ? 'tags'
+                                      : groupProp.key]:
+                                      groupProp.type === 'multi_select' ||
+                                      groupProp.type === 'tags'
+                                        ? [grp.value]
+                                        : grp.value,
+                                  },
+                              true
+                            );
+                          }}
+                          className="px-2.5 py-1.5"
+                        >
+                          <input
+                            autoFocus
+                            type="text"
+                            value={quickAddDraft}
+                            onChange={(e) => setQuickAddDraft(e.target.value)}
+                            onBlur={() => {
+                              if (quickAddDraft.trim()) {
+                                void commitQuickAdd(
+                                  isEmpty
+                                    ? {}
+                                    : {
+                                        [groupProp.type === 'tags'
+                                          ? 'tags'
+                                          : groupProp.key]:
+                                          groupProp.type === 'multi_select' ||
+                                          groupProp.type === 'tags'
+                                            ? [grp.value]
+                                            : grp.value,
+                                      },
+                                  false
+                                );
+                              } else {
+                                setQuickAddKey(null);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setQuickAddKey(null);
+                                setQuickAddDraft('');
+                              }
+                            }}
+                            placeholder={
+                              isEn
+                                ? 'Type a title and press Enter…'
+                                : 'Başlık yazıp Enter’a basın…'
+                            }
+                            className="w-full max-w-md px-2 py-1 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                          />
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickAddKey(grp.value);
+                            setQuickAddDraft('');
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+                        >
+                          <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
+                        </button>
+                      )
                     )}
                   </div>
                 )}
@@ -712,13 +1072,19 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                 }
               : undefined
           }
+          onCopyRow={(rec) => void copySingleRow(rec)}
         />
+        {copyToastEl}
       </div>
     );
   }
 
   return (
-    <div className="w-full">
+    <div
+      tabIndex={-1}
+      onKeyDown={handleListKeyDown}
+      className="w-full outline-none"
+    >
       {rootRecords.length === 0 ? (
         <div className="py-8 text-center text-xs text-[var(--text-muted)]">
           {isEn ? 'No records in this view.' : 'Bu görünümde kayıt yok.'}
@@ -728,13 +1094,53 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       )}
 
       {!readOnly && (
-        <button
-          type="button"
-          onClick={() => onCreateRecord()}
-          className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
-        >
-          <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
-        </button>
+        quickAddKey === '__flat__' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void commitQuickAdd({}, true);
+            }}
+            className="px-2.5 py-1.5 mt-0.5"
+          >
+            <input
+              autoFocus
+              type="text"
+              value={quickAddDraft}
+              onChange={(e) => setQuickAddDraft(e.target.value)}
+              onBlur={() => {
+                if (quickAddDraft.trim()) {
+                  void commitQuickAdd({}, false);
+                } else {
+                  setQuickAddKey(null);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setQuickAddKey(null);
+                  setQuickAddDraft('');
+                }
+              }}
+              placeholder={
+                isEn
+                  ? 'Type a title and press Enter…'
+                  : 'Başlık yazıp Enter’a basın…'
+              }
+              className="w-full max-w-md px-2 py-1 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setQuickAddKey('__flat__');
+              setQuickAddDraft('');
+            }}
+            className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+          >
+            <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
+          </button>
+        )
       )}
       {propertyEditPopoverEl}
       <BaseRecordContextMenu
@@ -759,7 +1165,9 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
               }
             : undefined
         }
+        onCopyRow={(rec) => void copySingleRow(rec)}
       />
+      {copyToastEl}
     </div>
   );
 };

@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-26 — AppFlowy Tarzı Table (Grid), List ve Calendar Görünümleri + Tablo Kopyala/Yapıştır
+- **Tablo Pano ve Aralık Motoru (`shared/tableClipboard.ts`, `tests/tableClipboard.test.ts`):**
+  - Tüm özellik türleri için temiz metin dışa aktarımı (`formatCellValueForCopy`), Excel / Google Sheets / AppFlowy uyumlu TSV ve HTML `<table>` serileştirmesi (`serializeGridToTsv`, `serializeGridToHtml`), çok satırlı tırnaklı TSV ayrıştırması (`parseTsvClipboard`), türe duyarlı yapıştırma (`parsePastedValueToPatch`) ve dikdörtgen hücre aralığı hesaplaması (`getCellRangeBounds`) eklendi.
+- **AppFlowy Tarzı Table (Grid) Görünümü (`BaseTableView.tsx`, `BaseRecordContextMenu.tsx`):**
+  - Hücre odaklama, `Shift+Click` / `Shift+Ok` / sürükle-seç ile dikdörtgen çoklu hücre aralığı seçimi ve canlı aralık araç çubuğu (`R × C`, Kopyala, Temizle) eklendi.
+  - `Cmd/Ctrl+C` (hücre, hücre aralığı veya seçili satırlar), `Cmd/Ctrl+V` (TSV / tek değer çoklu doldurma yapıştırma), `Cmd/Ctrl+A`, `Delete/Backspace` ile hücre temizleme, hücre üstü hızlı kopyalama butonu, sağ tık menüsünde **Hücre değerini kopyala** / **Satırı kopyala** ve satır içi hızlı kayıt ekleme (`+ Yeni`) eklendi.
+- **AppFlowy Tarzı List Görünümü (`BaseListView.tsx`, `BaseView.tsx`):**
+  - Klavye gezinimi (`Yukarı/Aşağı`, `Enter`, `F2`, `Cmd/Ctrl+C` ile satır kopyalama), sürükle-bırak satır ve gruplar arası sıralama, hover kopyalama düğmesi ve satır içi hızlı kayıt ekleme eklendi.
+- **AppFlowy Tarzı Calendar Görünümü (`BaseCalendarView.tsx`, `shared/types.ts`, `shared/baseEngine.ts`):**
+  - Başlığa **Ay / Hafta / Gün** görünüm değiştirici, **Tarihsiz (Unscheduled)** yan çekmecesi (takvim günlerine sürükle-bırak veya tek tıkla "Bugün" atama), hafta başlangıcı (Pzt/Paz), hafta sonlarını göster/gizle ayar menüsü ve yoğun günlerde `+N daha` taşma kontrolü eklendi.
+
 ### 2026-12-15 — Google Drive (Ortak Drive'lar) Entegrasyonu & Connections Paneli
 - **Google Drive OAuth 2.0 & Shared Drives API (`electron/googleDriveService.ts`, `electron/main.ts`, `electron/preload.ts`):**
   - Mevcut Google Desktop OAuth istemcisi üzerinden salt-okunur (`drive.readonly`) Google Drive bağlantısı, **Ortak Drive'lar (`drives`)**, klasör içi gezinme, arama ve dosya indirme/dışa aktarma eklendi.

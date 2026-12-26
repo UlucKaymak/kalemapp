@@ -1597,6 +1597,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }
             onAddOption={handleAddOptionToProperty}
             onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+            onChangeView={patchActiveView}
           />
         )}
 

@@ -6,6 +6,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
+  ClipboardCopy,
   Copy,
   CornerDownRight,
   Link2,
@@ -35,6 +36,8 @@ interface BaseRecordContextMenuProps {
   onRename?: (noteId: string) => void;
   onAddSubItem?: (record: NoteSummary) => void;
   onEditCellProperty?: (prop: BasePropertyDef, anchorEl: HTMLElement | null) => void;
+  onCopyCellValue?: (record: NoteSummary, prop?: BasePropertyDef) => void;
+  onCopyRow?: (record: NoteSummary) => void;
 }
 
 export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
@@ -47,6 +50,8 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
   onRename,
   onAddSubItem,
   onEditCellProperty,
+  onCopyCellValue,
+  onCopyRow,
 }) => {
   const {
     members,
@@ -221,6 +226,38 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
               : isEn
                 ? 'Add to Favorites'
                 : 'Favorilere Ekle'}
+          </span>
+        </button>
+      )}
+
+      {onCopyCellValue && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onCopyCellValue(record, cellProp?.prop);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none text-left"
+        >
+          <ClipboardCopy size={13} className="text-[var(--text-secondary)] shrink-0" />
+          <span className="truncate">
+            {isEn ? 'Copy cell value' : 'Hücre değerini kopyala'}
+          </span>
+        </button>
+      )}
+
+      {onCopyRow && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onCopyRow(record);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none text-left"
+        >
+          <Copy size={13} className="text-[var(--text-secondary)] shrink-0" />
+          <span className="truncate">
+            {isEn ? 'Copy row' : 'Satırı kopyala'}
           </span>
         </button>
       )}

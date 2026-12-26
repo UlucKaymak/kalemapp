@@ -232,6 +232,10 @@ export interface BaseViewConfig {
   masonry?: boolean;
   /** Calendar display mode */
   calendarMode?: 'month' | 'week' | 'day';
+  /** Start calendar week on Sunday instead of Monday */
+  calendarStartWeekOnSunday?: boolean;
+  /** Show weekend columns in Month/Week calendar view (default: true) */
+  calendarShowWeekends?: boolean;
 }
 
 export interface BaseRecordTemplate {

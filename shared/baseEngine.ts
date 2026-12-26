@@ -664,6 +664,12 @@ export function normalizeBaseConfig(
       ...(v.calendarMode === 'week' || v.calendarMode === 'day'
         ? { calendarMode: v.calendarMode }
         : {}),
+      ...(v.calendarStartWeekOnSunday === true
+        ? { calendarStartWeekOnSunday: true }
+        : {}),
+      ...(v.calendarShowWeekends === false
+        ? { calendarShowWeekends: false }
+        : {}),
     }));
   } else {
     const legacyDefault: BaseViewType =

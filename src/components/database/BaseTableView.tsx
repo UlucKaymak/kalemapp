@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import type {
@@ -29,6 +29,17 @@ import {
   toStringList,
 } from '@shared/baseEngine';
 import {
+  buildCellTextGrid,
+  buildClearCellPatch,
+  copyGridToClipboard,
+  formatCellValueForCopy,
+  getCellRangeBounds,
+  isCellInRangeBounds,
+  parsePastedValueToPatch,
+  parseTsvClipboard,
+  type TableCellCoord,
+} from '@shared/tableClipboard';
+import {
   BasePropertyCell,
   PropertyTypeIcon,
   TagPill,
@@ -58,6 +69,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ClipboardCopy,
   Copy,
   ChevronRight,
   ChevronsDownUp,
@@ -209,6 +221,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [bulkPropKey, setBulkPropKey] = useState<string>('');
   const [bulkValueDraft, setBulkValueDraft] = useState<string>('');
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const [activeCell, setActiveCell] = useState<TableCellCoord | null>(null);
+  const [selectionAnchor, setSelectionAnchor] = useState<TableCellCoord | null>(null);
+  const [isDraggingSelection, setIsDraggingSelection] = useState(false);
+  const dragSelectStartRef = useRef<TableCellCoord | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+  const [quickAddKey, setQuickAddKey] = useState<string | null>(null);
+  const [quickAddDraft, setQuickAddDraft] = useState('');
   const [iconPickerTarget, setIconPickerTarget] = useState<{
     noteId: string;
     currentIcon?: string;
@@ -290,6 +310,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       ...(bulkStatusProp && (bulkStatusProp.options?.length || 0) > 0
         ? [{ id: 'bulk-div-1', divider: true }]
         : []),
+      {
+        id: 'bulk-copy-rows',
+        label: isEn ? `Copy rows (${count})` : `Satırları kopyala (${count})`,
+        icon: <ClipboardCopy size={13} />,
+        onClick: () => {
+          void copyCheckedRows();
+        },
+      },
       ...(onDuplicateNote
         ? [
             {
@@ -378,119 +406,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       null,
     [base.properties]
   );
-
-  const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const targetEl = e.target as HTMLElement | null;
-    const tag = targetEl?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-      if (e.key === 'Escape') {
-        targetEl?.blur();
-        e.currentTarget.focus();
-      }
-      return;
-    }
-    if (activeEditingId) return;
-
-    if (e.key === 'Escape') {
-      if (selectedRowIds.size > 0 || focusedRowId) {
-        e.preventDefault();
-        setSelectedRowIds(new Set());
-        setConfirmBulkDelete(false);
-        setFocusedRowId(null);
-      }
-      return;
-    }
-
-    if (records.length === 0) return;
-
-    // Spreadsheet-style cell navigation when a <td> or inner button is focused
-    const activeTd = targetEl?.closest('td') as HTMLTableCellElement | null;
-    const activeTr = activeTd?.closest('tr') as HTMLTableRowElement | null;
-    if (
-      activeTd &&
-      activeTr &&
-      (e.key === 'ArrowLeft' ||
-        e.key === 'ArrowRight' ||
-        e.key === 'Tab' ||
-        e.key === 'ArrowUp' ||
-        e.key === 'ArrowDown')
-    ) {
-      const cells = Array.from(activeTr.cells);
-      const colIdx = cells.indexOf(activeTd);
-      if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
-        if (colIdx > 0) {
-          e.preventDefault();
-          const prevTd = cells[colIdx - 1];
-          prevTd.setAttribute('tabindex', '-1');
-          prevTd.focus();
-          return;
-        }
-      } else if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
-        if (colIdx >= 0 && colIdx < cells.length - 1) {
-          e.preventDefault();
-          const nextTd = cells[colIdx + 1];
-          nextTd.setAttribute('tabindex', '-1');
-          nextTd.focus();
-          return;
-        }
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        const tbody = activeTr.closest('tbody');
-        if (tbody) {
-          const rows = Array.from(tbody.querySelectorAll('tr')).filter(
-            (r) => r.cells.length > 1
-          );
-          const rowIdx = rows.indexOf(activeTr);
-          const nextRowIdx =
-            e.key === 'ArrowUp'
-              ? Math.max(0, rowIdx - 1)
-              : Math.min(rows.length - 1, rowIdx + 1);
-          const nextTr = rows[nextRowIdx];
-          if (nextTr && nextTr !== activeTr) {
-            e.preventDefault();
-            const targetTd = nextTr.cells[Math.min(colIdx, nextTr.cells.length - 1)];
-            targetTd?.setAttribute('tabindex', '-1');
-            targetTd?.focus();
-            const recId = nextTr.getAttribute('data-inline-base-record-id');
-            if (recId) setFocusedRowId(recId);
-            return;
-          }
-        }
-      }
-    }
-
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const idx = focusedRowId ? records.findIndex((r) => r.id === focusedRowId) : -1;
-      const nextIdx =
-        e.key === 'ArrowDown'
-          ? idx < records.length - 1
-            ? idx + 1
-            : 0
-          : idx > 0
-            ? idx - 1
-            : records.length - 1;
-      setFocusedRowId(records[nextIdx].id);
-    } else if (e.key === 'Enter' && activeTd) {
-      const interactive = activeTd.querySelector<HTMLElement>(
-        'button, [role="button"], a'
-      );
-      if (interactive && interactive !== targetEl) {
-        e.preventDefault();
-        interactive.click();
-        return;
-      }
-      if (focusedRowId) {
-        e.preventDefault();
-        onOpenRecord(focusedRowId);
-      }
-    } else if (e.key === 'Enter' && focusedRowId) {
-      e.preventDefault();
-      onOpenRecord(focusedRowId);
-    } else if (e.key === 'F2' && focusedRowId && !readOnly && onRenameRecord) {
-      e.preventDefault();
-      setEditingRecordId(focusedRowId);
-    }
-  };
 
   const openColumnMenu = (
     e: React.MouseEvent,
@@ -772,6 +687,505 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const idx = orderedColumns.findIndex((c) => c.kind === 'title');
     return idx >= 0 ? idx : 0;
   }, [orderedColumns]);
+
+  // Flat ordered list of currently visible rows for spreadsheet range selection & copy/paste
+  const flatVisibleRecords = useMemo(() => {
+    const out: NoteSummary[] = [];
+    const seen = new Set<string>();
+    const visit = (rec: NoteSummary) => {
+      if (seen.has(rec.id)) return;
+      seen.add(rec.id);
+      out.push(rec);
+      const children = childrenByParent.get(rec.id) || [];
+      const isExpanded = isSearching
+        ? children.length > 0
+        : (expandedParents[rec.id] ?? false);
+      if (isExpanded) {
+        for (const ch of children) visit(ch);
+      }
+    };
+    if (tableGroupProp && groupedSections) {
+      for (const grp of groupedSections) {
+        if (collapsedGroups[grp.value]) continue;
+        for (const rec of grp.items) visit(rec);
+      }
+    } else {
+      for (const rec of rootRecords) visit(rec);
+    }
+    return out;
+  }, [
+    tableGroupProp,
+    groupedSections,
+    collapsedGroups,
+    rootRecords,
+    childrenByParent,
+    expandedParents,
+    isSearching,
+  ]);
+
+  const flatVisibleRowIds = useMemo(
+    () => flatVisibleRecords.map((r) => r.id),
+    [flatVisibleRecords]
+  );
+
+  const rowIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    flatVisibleRowIds.forEach((id, i) => map.set(id, i));
+    return map;
+  }, [flatVisibleRowIds]);
+
+  const orderedColKeys = useMemo(
+    () => orderedColumns.map((c) => c.key),
+    [orderedColumns]
+  );
+
+  const colIndexByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    orderedColKeys.forEach((k, i) => map.set(k, i));
+    return map;
+  }, [orderedColKeys]);
+
+  const cellRangeBounds = useMemo(
+    () =>
+      getCellRangeBounds(
+        selectionAnchor,
+        activeCell,
+        flatVisibleRowIds,
+        orderedColKeys
+      ),
+    [selectionAnchor, activeCell, flatVisibleRowIds, orderedColKeys]
+  );
+
+  // Release drag-selection cleanly on pointer up anywhere in window
+  useEffect(() => {
+    const onMouseUp = () => {
+      dragSelectStartRef.current = null;
+      setIsDraggingSelection(false);
+    };
+    window.addEventListener('mouseup', onMouseUp);
+    return () => window.removeEventListener('mouseup', onMouseUp);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCopyToast = useCallback((message: string) => {
+    setCopyFeedback(message);
+    if (copyFeedbackTimerRef.current) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+    copyFeedbackTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null);
+      copyFeedbackTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const copySingleCell = useCallback(
+    async (note: NoteSummary, prop?: BasePropertyDef) => {
+      const col = prop
+        ? ({ kind: 'prop', key: prop.key, prop } as const)
+        : ({ kind: 'title', key: 'title' } as const);
+      const val = formatCellValueForCopy(note, col, base, allBases, allNotes);
+      await copyGridToClipboard([[val]]);
+      showCopyToast(
+        isEn ? 'Copied cell' : 'Hücre kopyalandı'
+      );
+    },
+    [base, allBases, allNotes, isEn, showCopyToast]
+  );
+
+  const copySingleRow = useCallback(
+    async (note: NoteSummary) => {
+      const grid = buildCellTextGrid([note], orderedColumns, base, allBases, allNotes);
+      await copyGridToClipboard(grid);
+      showCopyToast(isEn ? 'Copied row' : 'Satır kopyalandı');
+    },
+    [orderedColumns, base, allBases, allNotes, isEn, showCopyToast]
+  );
+
+  const copyCheckedRows = useCallback(async () => {
+    const chosen = flatVisibleRecords.filter((r) => selectedRowIds.has(r.id));
+    if (chosen.length === 0) return;
+    const grid = buildCellTextGrid(chosen, orderedColumns, base, allBases, allNotes);
+    await copyGridToClipboard(grid);
+    showCopyToast(
+      isEn
+        ? `Copied ${chosen.length} row${chosen.length === 1 ? '' : 's'}`
+        : `${chosen.length} satır kopyalandı`
+    );
+  }, [flatVisibleRecords, selectedRowIds, orderedColumns, base, allBases, allNotes, isEn, showCopyToast]);
+
+  const copySelectedCells = useCallback(async () => {
+    if (cellRangeBounds) {
+      const targetRows = flatVisibleRecords.slice(
+        cellRangeBounds.rowStart,
+        cellRangeBounds.rowEnd + 1
+      );
+      const targetCols = orderedColumns.slice(
+        cellRangeBounds.colStart,
+        cellRangeBounds.colEnd + 1
+      );
+      const grid = buildCellTextGrid(targetRows, targetCols, base, allBases, allNotes);
+      await copyGridToClipboard(grid);
+      showCopyToast(
+        cellRangeBounds.cellCount === 1
+          ? isEn
+            ? 'Copied cell'
+            : 'Hücre kopyalandı'
+          : isEn
+            ? `Copied ${cellRangeBounds.cellCount} cells`
+            : `${cellRangeBounds.cellCount} hücre kopyalandı`
+      );
+      return;
+    }
+    if (selectedRowIds.size > 0) {
+      await copyCheckedRows();
+    }
+  }, [
+    cellRangeBounds,
+    flatVisibleRecords,
+    orderedColumns,
+    base,
+    allBases,
+    allNotes,
+    isEn,
+    showCopyToast,
+    selectedRowIds.size,
+    copyCheckedRows,
+  ]);
+
+  const pasteIntoActiveCell = useCallback(
+    async (rawText: string) => {
+      if (readOnly || base.systemKind === 'members') return;
+      const parsed = parseTsvClipboard(rawText);
+      if (parsed.length === 0) return;
+
+      const startRow = cellRangeBounds
+        ? cellRangeBounds.rowStart
+        : activeCell
+          ? rowIndexById.get(activeCell.rowId) ?? -1
+          : -1;
+      const startCol = cellRangeBounds
+        ? cellRangeBounds.colStart
+        : activeCell
+          ? colIndexByKey.get(activeCell.colKey) ?? -1
+          : -1;
+      if (startRow < 0 || startCol < 0) return;
+
+      const isSingleValue = parsed.length === 1 && parsed[0].length === 1;
+      const fillRange = Boolean(
+        isSingleValue && cellRangeBounds && cellRangeBounds.cellCount > 1
+      );
+      const rowSpan = fillRange ? cellRangeBounds!.rowCount : parsed.length;
+      const colSpan = fillRange
+        ? cellRangeBounds!.colCount
+        : Math.max(...parsed.map((r) => r.length));
+
+      const patchesByRecord = new Map<string, Partial<NoteFrontmatter>>();
+      const renames: { noteId: string; title: string }[] = [];
+      let updatedCells = 0;
+
+      for (let r = 0; r < rowSpan; r++) {
+        const rec = flatVisibleRecords[startRow + r];
+        if (!rec) break;
+        for (let c = 0; c < colSpan; c++) {
+          const col = orderedColumns[startCol + c];
+          if (!col) break;
+          const val = fillRange
+            ? parsed[0][0]
+            : (parsed[r]?.[c] ?? '');
+          if (col.kind === 'title') {
+            const cleanTitle = val.trim();
+            if (cleanTitle && onRenameRecord && cleanTitle !== rec.title) {
+              renames.push({ noteId: rec.id, title: cleanTitle });
+              updatedCells += 1;
+            }
+          } else {
+            const patch = parsePastedValueToPatch(val, col.prop);
+            if (patch) {
+              patchesByRecord.set(rec.id, {
+                ...(patchesByRecord.get(rec.id) || {}),
+                ...patch,
+              });
+              updatedCells += 1;
+            }
+          }
+        }
+      }
+
+      for (const [noteId, patch] of patchesByRecord.entries()) {
+        await onUpdateNoteFrontmatter(noteId, patch);
+      }
+      for (const { noteId, title } of renames) {
+        await onRenameRecord?.(noteId, title);
+      }
+      if (updatedCells > 0) {
+        showCopyToast(
+          isEn
+            ? `Pasted ${updatedCells} cell${updatedCells === 1 ? '' : 's'}`
+            : `${updatedCells} hücre yapıştırıldı`
+        );
+      }
+    },
+    [
+      readOnly,
+      base.systemKind,
+      cellRangeBounds,
+      activeCell,
+      rowIndexById,
+      colIndexByKey,
+      flatVisibleRecords,
+      orderedColumns,
+      onRenameRecord,
+      onUpdateNoteFrontmatter,
+      isEn,
+      showCopyToast,
+    ]
+  );
+
+  const clearSelectedCells = useCallback(async () => {
+    if (readOnly || base.systemKind === 'members' || !cellRangeBounds) return;
+    const patchesByRecord = new Map<string, Partial<NoteFrontmatter>>();
+    for (let r = cellRangeBounds.rowStart; r <= cellRangeBounds.rowEnd; r++) {
+      const rec = flatVisibleRecords[r];
+      if (!rec) continue;
+      for (let c = cellRangeBounds.colStart; c <= cellRangeBounds.colEnd; c++) {
+        const col = orderedColumns[c];
+        if (!col || col.kind === 'title') continue;
+        const patch = buildClearCellPatch(col.prop);
+        if (patch) {
+          patchesByRecord.set(rec.id, {
+            ...(patchesByRecord.get(rec.id) || {}),
+            ...patch,
+          });
+        }
+      }
+    }
+    for (const [noteId, patch] of patchesByRecord.entries()) {
+      await onUpdateNoteFrontmatter(noteId, patch);
+    }
+  }, [
+    readOnly,
+    base.systemKind,
+    cellRangeBounds,
+    flatVisibleRecords,
+    orderedColumns,
+    onUpdateNoteFrontmatter,
+  ]);
+
+  const handleCellMouseDown = (
+    e: React.MouseEvent<HTMLTableCellElement>,
+    rowId: string,
+    colKey: string
+  ) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'input, textarea, select, [contenteditable="true"], [data-cell-copy-btn="true"], [data-row-drag-handle="true"]'
+      )
+    ) {
+      return;
+    }
+    if (e.shiftKey && (selectionAnchor || activeCell)) {
+      e.preventDefault();
+      if (!selectionAnchor && activeCell) setSelectionAnchor(activeCell);
+      setActiveCell({ rowId, colKey });
+      setFocusedRowId(rowId);
+      return;
+    }
+    const coord: TableCellCoord = { rowId, colKey };
+    setSelectionAnchor(coord);
+    setActiveCell(coord);
+    setFocusedRowId(rowId);
+    dragSelectStartRef.current = coord;
+  };
+
+  const handleCellMouseEnter = (rowId: string, colKey: string) => {
+    const start = dragSelectStartRef.current;
+    if (!start) return;
+    if (start.rowId !== rowId || start.colKey !== colKey) {
+      if (!isDraggingSelection) setIsDraggingSelection(true);
+      setActiveCell({ rowId, colKey });
+      setFocusedRowId(rowId);
+    }
+  };
+
+  const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const targetEl = e.target as HTMLElement | null;
+    const tag = targetEl?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
+      if (e.key === 'Escape') {
+        targetEl?.blur();
+        e.currentTarget.focus();
+      }
+      return;
+    }
+    if (activeEditingId) return;
+
+    const isMod = e.metaKey || e.ctrlKey;
+
+    // Cmd/Ctrl + C: Copy active cell, cell range, or checked rows (unless native text is highlighted)
+    if (isMod && e.key.toLowerCase() === 'c') {
+      const nativeSelection = window.getSelection()?.toString() || '';
+      if (nativeSelection.trim().length > 0) return;
+      if (cellRangeBounds || selectedRowIds.size > 0) {
+        e.preventDefault();
+        void copySelectedCells();
+      }
+      return;
+    }
+
+    // Cmd/Ctrl + V: Paste TSV / plain text into active cell or selected range
+    if (isMod && e.key.toLowerCase() === 'v') {
+      if (!readOnly && activeCell && navigator.clipboard?.readText) {
+        e.preventDefault();
+        void navigator.clipboard
+          .readText()
+          .then((txt) => pasteIntoActiveCell(txt))
+          .catch(() => {});
+      }
+      return;
+    }
+
+    // Cmd/Ctrl + A: Select all visible cells in table
+    if (isMod && e.key.toLowerCase() === 'a') {
+      if (flatVisibleRowIds.length > 0 && orderedColKeys.length > 0) {
+        e.preventDefault();
+        setSelectionAnchor({
+          rowId: flatVisibleRowIds[0],
+          colKey: orderedColKeys[0],
+        });
+        setActiveCell({
+          rowId: flatVisibleRowIds[flatVisibleRowIds.length - 1],
+          colKey: orderedColKeys[orderedColKeys.length - 1],
+        });
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (selectedRowIds.size > 0 || focusedRowId || activeCell || selectionAnchor) {
+        e.preventDefault();
+        setSelectedRowIds(new Set());
+        setConfirmBulkDelete(false);
+        setFocusedRowId(null);
+        setActiveCell(null);
+        setSelectionAnchor(null);
+      }
+      return;
+    }
+
+    if (
+      (e.key === 'Backspace' || e.key === 'Delete') &&
+      cellRangeBounds &&
+      !readOnly
+    ) {
+      e.preventDefault();
+      void clearSelectedCells();
+      return;
+    }
+
+    if (flatVisibleRowIds.length === 0 || orderedColKeys.length === 0) return;
+
+    // Spreadsheet-style cell & range navigation with Arrow keys / Shift+Arrow / Tab
+    if (
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'Tab'
+    ) {
+      e.preventDefault();
+      const curRowIdx = activeCell
+        ? (rowIndexById.get(activeCell.rowId) ?? 0)
+        : focusedRowId
+          ? (rowIndexById.get(focusedRowId) ?? -1)
+          : -1;
+      const curColIdx = activeCell
+        ? (colIndexByKey.get(activeCell.colKey) ?? 0)
+        : 0;
+
+      let nextRowIdx = curRowIdx < 0 ? 0 : curRowIdx;
+      let nextColIdx = curColIdx;
+
+      if (e.key === 'ArrowUp') {
+        nextRowIdx = curRowIdx <= 0 ? 0 : curRowIdx - 1;
+      } else if (e.key === 'ArrowDown') {
+        nextRowIdx =
+          curRowIdx < flatVisibleRowIds.length - 1
+            ? curRowIdx + 1
+            : flatVisibleRowIds.length - 1;
+      } else if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
+        if (curColIdx > 0) {
+          nextColIdx = curColIdx - 1;
+        } else if (e.key === 'Tab' && curRowIdx > 0) {
+          nextRowIdx = curRowIdx - 1;
+          nextColIdx = orderedColKeys.length - 1;
+        }
+      } else if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
+        if (curColIdx < orderedColKeys.length - 1) {
+          nextColIdx = curColIdx + 1;
+        } else if (e.key === 'Tab' && curRowIdx < flatVisibleRowIds.length - 1) {
+          nextRowIdx = curRowIdx + 1;
+          nextColIdx = 0;
+        }
+      }
+
+      const nextCoord: TableCellCoord = {
+        rowId: flatVisibleRowIds[nextRowIdx],
+        colKey: orderedColKeys[nextColIdx],
+      };
+      setActiveCell(nextCoord);
+      if (!(e.shiftKey && e.key.startsWith('Arrow'))) {
+        setSelectionAnchor(nextCoord);
+      } else if (!selectionAnchor) {
+        setSelectionAnchor(activeCell || nextCoord);
+      }
+      setFocusedRowId(nextCoord.rowId);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      const targetRowId = activeCell?.rowId || focusedRowId;
+      if (targetRowId) {
+        const activeTd = targetEl?.closest('td') as HTMLTableCellElement | null;
+        const interactive = activeTd?.querySelector<HTMLElement>(
+          'button, [role="button"], a'
+        );
+        if (interactive && interactive !== targetEl && activeCell?.colKey !== 'title') {
+          e.preventDefault();
+          interactive.click();
+          return;
+        }
+        e.preventDefault();
+        onOpenRecord(targetRowId);
+      }
+    } else if (e.key === 'F2' && (activeCell?.rowId || focusedRowId) && !readOnly && onRenameRecord) {
+      e.preventDefault();
+      setEditingRecordId(activeCell?.rowId || focusedRowId);
+    }
+  };
+
+  const commitQuickAdd = async (
+    overrides: Partial<NoteFrontmatter> = {},
+    keepOpen = true
+  ) => {
+    const trimmed = quickAddDraft.trim();
+    if (!trimmed) {
+      setQuickAddKey(null);
+      setQuickAddDraft('');
+      return;
+    }
+    setQuickAddDraft('');
+    if (!keepOpen) setQuickAddKey(null);
+    await onCreateRecord(overrides, trimmed);
+  };
 
   const handleColumnDrop = (
     e: React.DragEvent,
@@ -1105,20 +1519,33 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           }`}
         >
           {/* Ordered Columns (Title + Property Cells — supports properties left of Title!) */}
-          {orderedColumns.map((col) => {
+          {orderedColumns.map((col, colIdx) => {
+            const rowIdx = rowIndexById.get(rec.id) ?? -1;
+            const isCellActive =
+              activeCell?.rowId === rec.id && activeCell?.colKey === col.key;
+            const isCellSelected =
+              rowIdx >= 0 && isCellInRangeBounds(rowIdx, colIdx, cellRangeBounds);
+            const cellSelectionClasses = isCellActive
+              ? 'ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]/30'
+              : isCellSelected
+                ? 'bg-[var(--accent-soft)]/45 ring-1 ring-inset ring-[var(--accent)]/35'
+                : '';
+
             if (col.kind === 'title') {
               const titleFrozenLeft = frozenMeta.offsets.get('title');
               const isTitleFrozen = titleFrozenLeft !== undefined;
               return (
                 <td
                   key="__title__"
+                  onMouseDown={(e) => handleCellMouseDown(e, rec.id, 'title')}
+                  onMouseEnter={() => handleCellMouseEnter(rec.id, 'title')}
                   style={{
                     width: titleWidth,
                     minWidth: titleWidth,
                     maxWidth: titleWidth,
                     ...(isTitleFrozen ? { left: titleFrozenLeft } : {}),
                   }}
-                  className={`border-r border-[var(--vsc-border)]/75 py-2 px-3 align-middle transition-colors relative ${
+                  className={`group/cell border-r border-[var(--vsc-border)]/75 py-2 px-3 align-middle transition-colors relative ${
                     isTitleFrozen
                       ? isValidDropTarget
                         ? 'sticky z-10 bg-[var(--accent-soft)]'
@@ -1128,7 +1555,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     frozenMeta.lastFrozenKey === 'title'
                       ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
                       : ''
-                  }`}
+                  } ${cellSelectionClasses}`}
                 >
                   {/* Subtle vertical hierarchy guide lines for nested depths */}
                   {depth > 0 &&
@@ -1169,6 +1596,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
                     {canDragRow && (
                       <span
+                        data-row-drag-handle="true"
                         draggable
                         onDragStart={(e) => {
                           e.stopPropagation();
@@ -1265,6 +1693,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         <button
                           type="button"
                           onClick={(e) => {
+                            if (e.shiftKey || isDraggingSelection) {
+                              e.preventDefault();
+                              return;
+                            }
                             setFocusedRowId(rec.id);
                             onOpenRecord(rec.id, e);
                           }}
@@ -1424,6 +1856,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             return (
               <td
                 key={prop.key}
+                onMouseDown={(e) => handleCellMouseDown(e, rec.id, prop.key)}
+                onMouseEnter={() => handleCellMouseEnter(rec.id, prop.key)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -1445,7 +1879,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   maxWidth: w,
                   ...(isFrozen ? { left: frozenLeft } : {}),
                 }}
-                className={`py-2 px-3 align-middle border-r border-[var(--vsc-border)]/55 ${
+                className={`group/cell relative py-2 px-3 align-middle border-r border-[var(--vsc-border)]/55 ${
                   prop.wrap ? 'whitespace-normal break-words' : 'overflow-hidden whitespace-nowrap'
                 } ${
                   isFrozen
@@ -1455,8 +1889,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   isLastFrozen
                     ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
                     : ''
-                }`}
+                } ${cellSelectionClasses}`}
               >
+                <button
+                  type="button"
+                  data-cell-copy-btn="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void copySingleCell(rec, prop);
+                  }}
+                  title={isEn ? 'Copy cell value (⌘C)' : 'Hücre değerini kopyala (⌘C)'}
+                  className="opacity-0 group-hover/cell:opacity-80 hover:!opacity-100 absolute right-1 top-1 z-10 p-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border-strong)]/70 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none transition-opacity"
+                >
+                  <ClipboardCopy size={10} />
+                </button>
                 <BasePropertyCell
                   note={rec}
                   prop={prop}
@@ -2196,6 +2642,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             </div>
           )}
 
+          <button
+            type="button"
+            onClick={() => void copyCheckedRows()}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer outline-none transition"
+            title={isEn ? 'Copy selected rows as TSV (⌘C)' : 'Seçili satırları TSV olarak kopyala (⌘C)'}
+          >
+            <ClipboardCopy size={11} />
+            <span>{isEn ? 'Copy' : 'Kopyala'}</span>
+          </button>
+
           {onDuplicateNote && (
             <button
               type="button"
@@ -2267,6 +2723,64 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       </div>
     ) : null;
 
+  const cellRangeBar =
+    cellRangeBounds && cellRangeBounds.cellCount > 1 && selectedRowIds.size === 0 ? (
+      <div className="mb-2 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/50 flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-[var(--accent)] font-mono-code">
+            {cellRangeBounds.rowCount} × {cellRangeBounds.colCount}
+          </span>
+          <span className="text-[var(--text-secondary)]">
+            {isEn
+              ? `${cellRangeBounds.cellCount} cells selected`
+              : `${cellRangeBounds.cellCount} hücre seçili`}
+          </span>
+          <button
+            type="button"
+            onClick={() => void copySelectedCells()}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer outline-none transition"
+          >
+            <ClipboardCopy size={11} />
+            <span>{isEn ? 'Copy (⌘C)' : 'Kopyala (⌘C)'}</span>
+          </button>
+          {!readOnly && base.systemKind !== 'members' && (
+            <button
+              type="button"
+              onClick={() => void clearSelectedCells()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
+            >
+              <Trash2 size={11} />
+              <span>{isEn ? 'Clear' : 'Temizle'}</span>
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveCell(null);
+            setSelectionAnchor(null);
+          }}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+        >
+          <X size={11} />
+          <span>Esc</span>
+        </button>
+      </div>
+    ) : null;
+
+  const copyToastEl = copyFeedback
+    ? createPortal(
+        <div
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="fixed bottom-6 right-6 z-[210] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--vsc-elevated)] text-xs font-medium text-[var(--text-primary)] pointer-events-none"
+        >
+          <Check size={13} className="text-[var(--accent)]" />
+          <span>{copyFeedback}</span>
+        </div>,
+        document.body
+      )
+    : null;
+
   // ---------- GROUPED TABLE RENDERING (Exact Kalem Collapsible Groups) ----------
   if (tableGroupProp && groupedSections) {
     const canAddNewGroupOption =
@@ -2280,9 +2794,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       <div
         tabIndex={-1}
         onKeyDown={handleTableKeyDown}
-        className={`${inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'} outline-none`}
+        className={`${inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'} outline-none ${
+          isDraggingSelection ? 'select-none' : ''
+        }`}
       >
         {bulkSelectionBar}
+        {cellRangeBar}
         {rootPromoteDropBar}
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
@@ -2374,24 +2891,73 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                               colSpan={visibleProps.length + 2}
                               className="py-1.5 px-2.5"
                             >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onCreateRecord(
-                                    isEmpty
-                                      ? {}
-                                      : {
-                                          [tableGroupProp.key]:
-                                            tableGroupProp.type === 'multi_select'
-                                              ? [grp.value]
-                                              : grp.value,
-                                        }
-                                  )
-                                }
-                                className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                              >
-                                <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
-                              </button>
+                              {quickAddKey === grp.value ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void commitQuickAdd(
+                                      isEmpty
+                                        ? {}
+                                        : {
+                                            [tableGroupProp.key]:
+                                              tableGroupProp.type === 'multi_select'
+                                                ? [grp.value]
+                                                : grp.value,
+                                          },
+                                      true
+                                    );
+                                  }}
+                                  className="flex items-center gap-1.5 max-w-md"
+                                >
+                                  <input
+                                    autoFocus
+                                    type="text"
+                                    value={quickAddDraft}
+                                    onChange={(e) => setQuickAddDraft(e.target.value)}
+                                    onBlur={() => {
+                                      if (quickAddDraft.trim()) {
+                                        void commitQuickAdd(
+                                          isEmpty
+                                            ? {}
+                                            : {
+                                                [tableGroupProp.key]:
+                                                  tableGroupProp.type === 'multi_select'
+                                                    ? [grp.value]
+                                                    : grp.value,
+                                              },
+                                          false
+                                        );
+                                      } else {
+                                        setQuickAddKey(null);
+                                      }
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        setQuickAddKey(null);
+                                        setQuickAddDraft('');
+                                      }
+                                    }}
+                                    placeholder={
+                                      isEn
+                                        ? 'Type a title and press Enter…'
+                                        : 'Başlık yazıp Enter’a basın…'
+                                    }
+                                    className="flex-1 px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                                  />
+                                </form>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setQuickAddKey(grp.value);
+                                    setQuickAddDraft('');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                                >
+                                  <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
+                                </button>
+                              )}
                             </td>
                           </tr>
                         )}
@@ -2513,7 +3079,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 }
               : undefined
           }
+          onCopyCellValue={(rec, prop) => void copySingleCell(rec, prop)}
+          onCopyRow={(rec) => void copySingleRow(rec)}
         />
+        {copyToastEl}
       </div>
     );
   }
@@ -2523,9 +3092,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     <div
       tabIndex={-1}
       onKeyDown={handleTableKeyDown}
-      className="overflow-x-auto outline-none"
+      className={`overflow-x-auto outline-none ${isDraggingSelection ? 'select-none' : ''}`}
     >
       {bulkSelectionBar}
+      {cellRangeBar}
       {rootPromoteDropBar}
       <table className="terracota-base-table text-left text-xs">
         {renderTableHeader()}
@@ -2543,17 +3113,57 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             rootRecords.map((rec) => renderRow(rec, 0))
           )}
 
-          {/* Inline + New Row */}
+          {/* Inline + New Row (AppFlowy-style quick inline entry) */}
           {!readOnly && (
             <tr className="border-b border-[var(--vsc-border)]/60">
               <td colSpan={visibleProps.length + 2} className="py-1.5 px-2.5">
-                <button
-                  type="button"
-                  onClick={() => onCreateRecord()}
-                  className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
-                >
-                  <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
-                </button>
+                {quickAddKey === '__flat__' ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void commitQuickAdd({}, true);
+                    }}
+                    className="flex items-center gap-1.5 max-w-md"
+                  >
+                    <input
+                      autoFocus
+                      type="text"
+                      value={quickAddDraft}
+                      onChange={(e) => setQuickAddDraft(e.target.value)}
+                      onBlur={() => {
+                        if (quickAddDraft.trim()) {
+                          void commitQuickAdd({}, false);
+                        } else {
+                          setQuickAddKey(null);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setQuickAddKey(null);
+                          setQuickAddDraft('');
+                        }
+                      }}
+                      placeholder={
+                        isEn
+                          ? 'Type a title and press Enter…'
+                          : 'Başlık yazıp Enter’a basın…'
+                      }
+                      className="flex-1 px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                    />
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAddKey('__flat__');
+                      setQuickAddDraft('');
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+                  >
+                    <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
+                  </button>
+                )}
               </td>
             </tr>
           )}
@@ -2583,7 +3193,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               }
             : undefined
         }
+        onCopyCellValue={(rec, prop) => void copySingleCell(rec, prop)}
+        onCopyRow={(rec) => void copySingleRow(rec)}
       />
+      {copyToastEl}
       {iconPickerTarget &&
         createPortal(
           <div
