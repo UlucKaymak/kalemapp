@@ -15,6 +15,7 @@ import {
   duplicateTopLevelBlocks,
   getSelectedTopLevelBlockIndices,
   handleBackspaceAfterProtectedBlock,
+  handleBackspaceAtEmptyFirstLine,
   moveTopLevelBlocks,
 } from '../src/components/editor/blockOps';
 import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/KalemShortcuts';
@@ -795,5 +796,75 @@ describe('Pasted standard Markdown conversion', () => {
       '<div style="font-family: monospace"><span>**Kalemlique** is local-first</span></div>'
     );
     expect(html).toBe('<strong>Kalemlique</strong> is local-first');
+  });
+});
+
+describe('Backspace at empty top line transitions to Page Header', () => {
+  const { doc, paragraph, bulletItem } = flatBlockSchema.nodes;
+
+  it('deletes the empty first paragraph when more blocks follow and requests title focus', () => {
+    const pmDoc = doc.create(null, [
+      paragraph.create(),
+      paragraph.create(null, flatBlockSchema.text('Second line')),
+    ]);
+    const state = EditorState.create({
+      doc: pmDoc,
+      selection: TextSelection.create(pmDoc, 1),
+    });
+
+    const result = handleBackspaceAtEmptyFirstLine(state);
+    expect(result).not.toBeNull();
+    expect(result?.shouldFocusTitle).toBe(true);
+    expect(result?.tr).not.toBeNull();
+
+    const nextState = state.apply(result!.tr!);
+    expect(nextState.doc.childCount).toBe(1);
+    expect(nextState.doc.firstChild?.textContent).toBe('Second line');
+  });
+
+  it('focuses the page title without deleting when the empty first paragraph is the only block', () => {
+    const pmDoc = doc.create(null, [paragraph.create()]);
+    const state = EditorState.create({
+      doc: pmDoc,
+      selection: TextSelection.create(pmDoc, 1),
+    });
+
+    const result = handleBackspaceAtEmptyFirstLine(state);
+    expect(result).toEqual({ tr: null, shouldFocusTitle: true });
+  });
+
+  it('returns null when the first paragraph is non-empty, not a paragraph, or caret is not on the first line', () => {
+    const nonEmptyDoc = doc.create(null, [
+      paragraph.create(null, flatBlockSchema.text('Hello')),
+      paragraph.create(),
+    ]);
+    expect(
+      handleBackspaceAtEmptyFirstLine(
+        EditorState.create({
+          doc: nonEmptyDoc,
+          selection: TextSelection.create(nonEmptyDoc, 1),
+        })
+      )
+    ).toBeNull();
+
+    const listFirstDoc = doc.create(null, [bulletItem.create({ indent: 0 })]);
+    expect(
+      handleBackspaceAtEmptyFirstLine(
+        EditorState.create({
+          doc: listFirstDoc,
+          selection: TextSelection.create(listFirstDoc, 1),
+        })
+      )
+    ).toBeNull();
+
+    const secondLineDoc = doc.create(null, [paragraph.create(), paragraph.create()]);
+    expect(
+      handleBackspaceAtEmptyFirstLine(
+        EditorState.create({
+          doc: secondLineDoc,
+          selection: TextSelection.create(secondLineDoc, 3),
+        })
+      )
+    ).toBeNull();
   });
 });

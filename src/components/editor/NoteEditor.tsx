@@ -9,6 +9,7 @@ import {
   createRepairLegacyBlocksTransaction,
   deleteTopLevelBlocks,
   handleBackspaceAfterProtectedBlock,
+  handleBackspaceAtEmptyFirstLine,
   moveTopLevelBlocks,
 } from './blockOps';
 import StarterKit from '@tiptap/starter-kit';
@@ -1254,6 +1255,29 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
+          const focusPageTitleEnd = () => {
+            const titleEl = titleInputRef.current;
+            if (titleEl) {
+              titleEl.focus();
+              const len = titleEl.value.length;
+              titleEl.setSelectionRange(len, len);
+              return true;
+            }
+            if (view.editable) {
+              setTitleFocused(true);
+              requestAnimationFrame(() => {
+                const el = titleInputRef.current;
+                if (el) {
+                  el.focus();
+                  const len = el.value.length;
+                  el.setSelectionRange(len, len);
+                }
+              });
+              return true;
+            }
+            return false;
+          };
+
           // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Kalem UX)
           if (
             event.key === 'ArrowUp' &&
@@ -1264,14 +1288,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             selection.empty &&
             $from.depth === 1 &&
             $from.index(0) === 0 &&
-            $from.parentOffset === 0 &&
-            titleInputRef.current
+            $from.parentOffset === 0
           ) {
-            event.preventDefault();
-            const titleEl = titleInputRef.current;
-            titleEl.focus();
-            titleEl.setSelectionRange(titleEl.value.length, titleEl.value.length);
-            return true;
+            if (focusPageTitleEnd()) {
+              event.preventDefault();
+              return true;
+            }
           }
 
           // 1. Backspace at start of a Heading -> always convert Heading to Paragraph first (never delete previous block!)
@@ -1389,22 +1411,38 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          // 5. Kalem-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
-          if (event.key === 'ArrowUp' || event.key === 'Backspace') {
-            if (selection.empty && selection.from <= 1) {
-              const firstChild = doc.firstChild;
-              const isEmptyFirstParagraph =
-                firstChild?.type.name === 'paragraph' && firstChild.content.size === 0;
-              if (event.key === 'ArrowUp' || isEmptyFirstParagraph) {
-                const titleEl = titleInputRef.current;
-                if (titleEl) {
-                  event.preventDefault();
-                  titleEl.focus();
-                  const len = titleEl.value.length;
-                  titleEl.setSelectionRange(len, len);
-                  return true;
-                }
+          // 5. Kalem-like keyboard transition:
+          // - Backspace on an empty top-level first paragraph -> delete that empty line (when more blocks follow) and focus Title end
+          // - ArrowUp at very start of body -> focus Title end
+          if (
+            event.key === 'Backspace' &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey
+          ) {
+            const topLineAction = handleBackspaceAtEmptyFirstLine(view.state);
+            if (topLineAction) {
+              event.preventDefault();
+              if (topLineAction.tr && view.editable) {
+                view.dispatch(topLineAction.tr);
               }
+              focusPageTitleEnd();
+              return true;
+            }
+          }
+          if (
+            event.key === 'ArrowUp' &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            selection.empty &&
+            selection.from <= 1
+          ) {
+            if (focusPageTitleEnd()) {
+              event.preventDefault();
+              return true;
             }
           }
           return false;

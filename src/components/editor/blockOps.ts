@@ -78,6 +78,43 @@ export function handleBackspaceAfterProtectedBlock(
 }
 
 /**
+ * Handles Backspace when the caret is at the very start of an empty top-level
+ * first paragraph in the note body.
+ *
+ * - If additional blocks exist below the empty first paragraph, returns a transaction
+ *   that deletes that empty first paragraph (so no blank line is left behind) along
+ *   with `shouldFocusTitle: true`.
+ * - If the empty first paragraph is the sole block in the document, returns `tr: null`
+ *   with `shouldFocusTitle: true` so focus still moves to the Page Title without
+ *   violating ProseMirror's `block+` document invariant.
+ * - Otherwise returns `null`.
+ */
+export function handleBackspaceAtEmptyFirstLine(
+  state: EditorState
+): { tr: Transaction | null; shouldFocusTitle: boolean } | null {
+  const { selection, doc } = state;
+  if (!selection.empty) return null;
+  const { $from } = selection;
+  if ($from.depth !== 1 || $from.index(0) !== 0 || $from.parentOffset !== 0) {
+    return null;
+  }
+
+  const firstChild = doc.firstChild;
+  if (!firstChild || firstChild.type.name !== 'paragraph' || firstChild.content.size !== 0) {
+    return null;
+  }
+
+  if (doc.childCount > 1) {
+    const tr = state.tr.delete(0, firstChild.nodeSize);
+    const safePos = Math.min(0, tr.doc.content.size);
+    tr.setSelection(Selection.near(tr.doc.resolve(safePos), 1));
+    return { tr, shouldFocusTitle: true };
+  }
+
+  return { tr: null, shouldFocusTitle: true };
+}
+
+/**
  * Returns the top-level doc child index offsets `{ index, pos, size }[]`.
  */
 export function getTopLevelBlockOffsets(
