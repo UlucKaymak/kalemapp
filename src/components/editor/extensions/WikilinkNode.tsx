@@ -1,4 +1,4 @@
-import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
+import { InputRule, Node, mergeAttributes } from '@tiptap/core';
 import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
@@ -275,20 +275,24 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
 
   addInputRules() {
     return [
-      nodeInputRule({
+      new InputRule({
         find: /\[\[([^\]]+)\]\]$/,
-        type: this.type,
-        getAttributes: (match) => {
+        handler: ({ state, range, match }) => {
           const parsed = parseWikilinkInner(match[1] || '');
-          if (parsed) {
-            return {
-              target: parsed.target,
-              heading: parsed.heading,
-              label: parsed.label,
-            };
-          }
           const raw = (match[1] || '').trim();
-          return { target: raw, heading: '', label: raw };
+          const attrs = parsed
+            ? {
+                target: parsed.target,
+                heading: parsed.heading,
+                label: parsed.label,
+              }
+            : { target: raw, heading: '', label: raw };
+          if (!attrs.target && !attrs.heading) return null;
+          const node = this.type.create(attrs);
+          state.tr.replaceWith(range.from, range.to, [
+            node,
+            state.schema.text(' '),
+          ]);
         },
       }),
     ];

@@ -40,6 +40,7 @@ import {
   resolveWikilinkInsertAttrs,
 } from '../src/components/editor/WikilinkPopup';
 import { formatInlineLinkToken } from '../src/components/common/InlineLinkAutocomplete';
+import { WikilinkNode } from '../src/components/editor/extensions/WikilinkNode';
 
 const flatBlockSchema = new Schema({
   nodes: {
@@ -764,6 +765,69 @@ describe('Pasted wikilinks & mentions conversion', () => {
         canvases
       )
     ).toBeNull();
+  });
+
+  it('replaces the entire [[target]] text without leaving surrounding [[ and ]] brackets on WikilinkNode InputRule', () => {
+    const schema = new Schema({
+      nodes: {
+        doc: { content: 'block+' },
+        paragraph: { group: 'block', content: 'inline*', toDOM: () => ['p', 0] },
+        text: { group: 'inline' },
+        wikilink: {
+          group: 'inline',
+          inline: true,
+          atom: true,
+          attrs: {
+            target: { default: '' },
+            heading: { default: '' },
+            label: { default: '' },
+          },
+          toDOM: () => ['span', { 'data-type': 'wikilink' }],
+        },
+      },
+    });
+
+    // Simulate document state right as the user types the closing `]` of `See [[Work/Meeting]]`
+    const doc = schema.node('doc', null, [
+      schema.node('paragraph', null, [schema.text('See [[Work/Meeting]')]),
+    ]);
+    const state = EditorState.create({ doc });
+    const rules = (WikilinkNode.config.addInputRules as any).call({
+      type: schema.nodes.wikilink,
+    });
+    expect(rules).toHaveLength(1);
+    const rule = rules[0];
+    const fullTyped = 'See [[Work/Meeting]]';
+    const match = fullTyped.match(rule.find);
+    expect(match).toBeTruthy();
+
+    const tr = state.tr;
+    // range.from = start of `[[` (pos 1 + 4 = 5), range.to = end of `[[Work/Meeting]` (pos 1 + 19 = 20)
+    rule.handler({
+      state: { schema: state.schema, tr },
+      range: { from: 5, to: 20 },
+      match,
+    });
+
+    const p = tr.doc.firstChild!;
+    const children: Array<{ type: string; text?: string; attrs?: Record<string, unknown> }> = [];
+    p.forEach((child) => {
+      children.push({
+        type: child.type.name,
+        text: child.isText ? child.text : undefined,
+        attrs: child.isText ? undefined : child.attrs,
+      });
+    });
+
+    expect(children).toEqual([
+      { type: 'text', text: 'See ', attrs: undefined },
+      {
+        type: 'wikilink',
+        text: undefined,
+        attrs: { target: 'Work/Meeting', heading: '', label: 'Work/Meeting' },
+      },
+      { type: 'text', text: ' ', attrs: undefined },
+    ]);
   });
 });
 
