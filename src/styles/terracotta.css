@@ -1427,7 +1427,7 @@ html[data-body-font='serif'] {
 }
 
 .terracota-inline-base-breakout {
-  width: calc(100cqi - 64px);
+  width: calc(100cqi - 116px);
   max-width: none;
   margin-left: 50%;
   transform: translateX(-50%);

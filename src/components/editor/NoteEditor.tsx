@@ -2446,7 +2446,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         ? scrollerRect.left - containerRect.left + 6
         : -46;
       const verticalOffset = inlineBaseCard
-        ? 8
+        ? 4
         : markdownTable
           ? 7
           : calloutBox

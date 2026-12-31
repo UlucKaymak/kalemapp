@@ -676,7 +676,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             <button
               type="button"
               onClick={() => (isMembersBase ? onOpenMembers?.() : onOpenBase(base.id))}
-              className="group/title flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] px-1.5 py-0.5 -ml-1.5 rounded-[4px] transition cursor-pointer shrink-0"
+              className="group/title flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] px-1 py-0.5 rounded-[4px] transition cursor-pointer shrink-0"
               title={
                 isMembersBase
                   ? isEn
