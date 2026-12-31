@@ -183,7 +183,7 @@ export const TabBar: React.FC<TabBarProps> = ({
         } flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] px-1.5 overflow-hidden`}
       >
         <div
-          className={`flex items-center gap-0.5 h-full overflow-x-auto flex-1 transition-colors ${
+          className={`flex items-center gap-0.5 h-full overflow-x-auto overflow-y-hidden no-scrollbar flex-1 transition-colors ${
             stripDropActive ? 'bg-[var(--accent-soft)]/50' : ''
           }`}
           onDragOver={(e) => {

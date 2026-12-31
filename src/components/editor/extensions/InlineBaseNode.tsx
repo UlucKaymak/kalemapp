@@ -670,7 +670,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         {/* Frameless Notion-Style Inline Base Header */}
         <div
           data-inline-base-header="true"
-          className="group/base-hdr flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--vsc-border)] flex-wrap"
+          className="group/base-hdr flex items-center justify-between gap-2 min-h-[34px] border-b border-[var(--vsc-border)] flex-wrap"
         >
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <button

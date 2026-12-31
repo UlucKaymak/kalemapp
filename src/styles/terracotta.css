@@ -418,6 +418,15 @@ body,
   background: rgba(128, 128, 128, 0.38);
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .font-serif-display {
   font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;

@@ -203,8 +203,8 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
 
   return (
     <div
-      className={`flex items-center overflow-x-auto ${
-        isInline ? 'gap-0.5 ml-1.5' : 'gap-0.5'
+      className={`flex items-center overflow-x-auto overflow-y-hidden no-scrollbar ${
+        isInline ? 'gap-0.5 ml-1' : 'gap-0.5'
       }`}
     >
       {base.views.map((v) => {
@@ -277,7 +277,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             }
             className={
               isInline
-                ? `group relative inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] text-[12px] transition cursor-pointer whitespace-nowrap select-none ${
+                ? `group relative inline-flex items-center gap-1.5 px-2 py-1.5 rounded-t-[4px] text-[12px] transition cursor-pointer whitespace-nowrap select-none ${
                     isActive
                       ? 'text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
@@ -303,11 +303,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             )}
 
             {isActive && (
-              <span
-                className={`absolute left-1.5 right-1.5 h-[2px] bg-[var(--text-primary)] rounded-full ${
-                  isInline ? '-bottom-[7px]' : 'bottom-0'
-                }`}
-              />
+              <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[var(--text-primary)] rounded-t-full" />
             )}
           </div>
         );
