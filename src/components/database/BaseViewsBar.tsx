@@ -277,23 +277,23 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             }
             className={
               isInline
-                ? `group relative inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition cursor-pointer whitespace-nowrap select-none ${
+                ? `group relative inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] text-[12px] transition cursor-pointer whitespace-nowrap select-none ${
                     isActive
-                      ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium shadow-xs border border-[var(--vsc-border)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] border border-transparent'
+                      ? 'text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
                   } ${dragViewId === v.id ? 'opacity-45' : ''} ${
                     overViewId === v.id ? 'ring-1 ring-[var(--accent)]' : ''
                   }`
-                : `group relative flex items-center gap-1.5 px-3 py-2 text-xs font-medium cursor-pointer transition whitespace-nowrap select-none ${
+                : `group relative flex items-center gap-1.5 px-2.5 py-1.5 text-[12.5px] font-medium cursor-pointer transition whitespace-nowrap select-none rounded-t-[4px] ${
                     isActive
                       ? 'text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
                   } ${dragViewId === v.id ? 'opacity-45' : ''} ${
                     overViewId === v.id ? 'border-l-2 border-l-[var(--accent)]' : ''
                   }`
             }
           >
-            <Icon size={isInline ? 11 : 13} />
+            <Icon size={isInline ? 12 : 13} />
             <span>{v.name}</span>
             {base.mainViewId === v.id && (
               <Star
@@ -302,8 +302,12 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
               />
             )}
 
-            {!isInline && isActive && (
-              <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-[var(--text-primary)] rounded-t" />
+            {isActive && (
+              <span
+                className={`absolute left-1.5 right-1.5 h-[2px] bg-[var(--text-primary)] rounded-full ${
+                  isInline ? '-bottom-[7px]' : 'bottom-0'
+                }`}
+              />
             )}
           </div>
         );

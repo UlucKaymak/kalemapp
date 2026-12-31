@@ -122,7 +122,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     <footer
       aria-label="Status Bar"
       onContextMenu={openFooterMenu}
-      className="h-[22px] shrink-0 w-full flex items-center justify-between px-2 border-t border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] text-[11px] text-[var(--text-muted)] select-none z-20"
+      className="h-[22px] shrink-0 w-full flex items-center justify-between px-2.5 border-t border-[var(--vsc-border)] bg-[var(--vsc-statusbar-bg)] text-[11px] text-[var(--text-muted)] select-none z-20"
     >
       {/* Left VS Code Status Items */}
       <div className="flex items-center gap-2.5 shrink-0">

@@ -176,14 +176,14 @@ export const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <div className="shrink-0 select-none">
-      {/* VS Code Editor Tabs Strip */}
+      {/* Notion-Style Clean Tab Strip */}
       <div
         className={`${
-          compactDensity ? 'h-[31px]' : 'h-[35px]'
-        } flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] overflow-hidden`}
+          compactDensity ? 'h-[32px]' : 'h-[36px]'
+        } flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] px-1.5 overflow-hidden`}
       >
         <div
-          className={`flex items-stretch h-full overflow-x-auto flex-1 transition-colors ${
+          className={`flex items-center gap-0.5 h-full overflow-x-auto flex-1 transition-colors ${
             stripDropActive ? 'bg-[var(--accent-soft)]/50' : ''
           }`}
           onDragOver={(e) => {
@@ -289,37 +289,26 @@ export const TabBar: React.FC<TabBarProps> = ({
                     onCloseTab(tab.id);
                   }
                 }}
-                className={`group relative flex items-center border-r text-[12.5px] cursor-pointer transition-colors shrink-0 ${
+                className={`group relative flex items-center rounded-[6px] h-[27px] text-[12.5px] cursor-pointer transition-colors shrink-0 ${
                   isPinned
-                    ? 'justify-center w-[38px] px-0'
-                    : 'gap-2 px-3 min-w-[120px] max-w-[210px]'
+                    ? 'justify-center w-[34px] px-0'
+                    : 'gap-2 px-2.5 min-w-[112px] max-w-[210px]'
                 } ${
-                  isLastPinned
-                    ? 'border-r-2 border-r-[var(--vsc-border-strong)]'
-                    : 'border-[var(--vsc-border)]'
+                  isLastPinned ? 'mr-1.5' : ''
                 } ${
                   isActive
-                    ? 'bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)]'
-                    : 'bg-[var(--vsc-tab-inactive-bg)] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-secondary)]'
+                    ? `bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)] border border-[var(--vsc-border)] ${
+                        isGroupFocused ? '' : 'opacity-80'
+                      }`
+                    : 'bg-transparent text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] border border-transparent'
                 } ${isBeingDragged ? 'opacity-45' : ''}`}
               >
                 {/* Drop position indicators (left / right edge) */}
                 {isDropBefore && (
-                  <span className="absolute left-0 top-0 bottom-0 w-[2.5px] bg-[var(--accent)] z-20 pointer-events-none" />
+                  <span className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] rounded-full z-20 pointer-events-none" />
                 )}
                 {isDropAfter && (
-                  <span className="absolute right-0 top-0 bottom-0 w-[2.5px] bg-[var(--accent)] z-20 pointer-events-none" />
-                )}
-
-                {/* Signature VS Code Active Tab Top Accent Border */}
-                {isActive && (
-                  <span
-                    className={`absolute top-0 left-0 right-0 h-[2px] ${
-                      isGroupFocused
-                        ? 'bg-[var(--accent)]'
-                        : 'bg-[var(--vsc-border-strong)]'
-                    }`}
-                  />
+                  <span className="absolute right-0 top-1 bottom-1 w-[2px] bg-[var(--accent)] rounded-full z-20 pointer-events-none" />
                 )}
 
                 <span className="leading-none shrink-0 flex items-center">

@@ -351,7 +351,7 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
   </ViewportPopover>
 );
 
-/** Expressive semantic pill (Kalem-calibrated soft tint + crisp dot for Status) */
+/** Expressive semantic pill (Notion-calibrated rounded-full Status pill + crisp tag for Select/Priority) */
 export const TagPill: React.FC<{
   label: string;
   colors?: { bg: string; fg: string; dot: string } | null;
@@ -367,8 +367,8 @@ export const TagPill: React.FC<{
           ? { backgroundColor: colors.bg, color: colors.fg }
           : undefined
       }
-      className={`inline-flex items-center gap-1.5 max-w-full overflow-hidden text-[11.5px] font-medium whitespace-nowrap leading-tight ${
-        pill ? 'px-2 py-0.5 rounded-[4px]' : 'px-2 py-0.5 rounded-[4px]'
+      className={`inline-flex items-center gap-1.5 max-w-full overflow-hidden text-[12px] font-medium whitespace-nowrap leading-[1.35] ${
+        pill ? 'px-2.5 py-[2px] rounded-full' : 'px-2 py-[2px] rounded-[4px]'
       } ${
         colors
           ? ''
@@ -377,7 +377,7 @@ export const TagPill: React.FC<{
     >
       {pill && colors && (
         <span
-          className="w-1.5 h-1.5 rounded-full shrink-0"
+          className="w-[7px] h-[7px] rounded-full shrink-0"
           style={{ backgroundColor: colors.dot }}
         />
       )}

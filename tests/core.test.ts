@@ -1544,12 +1544,12 @@ describe('Block Handle Deletion (deleteTopLevelBlocks)', () => {
 describe('Windows VS Code-style TitleBar Overlay & MenuBar', () => {
   it('resolves exact titleBarOverlay colors for every theme style and mode', () => {
     expect(getTitleBarOverlayColors('monochrome', 'dark')).toEqual({
-      color: '#111111',
+      color: '#191919',
       symbolColor: '#cccccc',
     });
     expect(getTitleBarOverlayColors('monochrome', 'light')).toEqual({
-      color: '#f3f3f3',
-      symbolColor: '#333333',
+      color: '#fbfbfa',
+      symbolColor: '#37352f',
     });
     const dimDark = getTitleBarOverlayColors('dim', 'dark', '#3b82f6');
     const dimDarkExpected = computeDimSurfaceTokens('#3b82f6', 'dark');

@@ -612,11 +612,11 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                 }
               }}
               className={`group/col relative ${
-                inline ? 'w-[238px] p-2 rounded-lg' : 'w-[276px] p-2.5 rounded-md'
+                inline ? 'w-[244px] p-2 rounded-[10px]' : 'w-[272px] p-2 rounded-[10px]'
               } shrink-0 transition border ${
                 isCardDropTarget
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]/70'
-                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55'
+                  : 'border-transparent bg-[var(--vsc-sidebar-bg)]/70'
               } ${draggedColValue === col.value ? 'opacity-50' : ''}`}
             >
               {isColDropTarget && (
@@ -743,9 +743,9 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                           y: e.clientY,
                         });
                       }}
-                      className={`rounded-lg border bg-[var(--vsc-elevated)] ${
+                      className={`rounded-[8px] border bg-[var(--vsc-elevated)] ${
                         inline ? 'p-2.5' : 'p-3'
-                      } hover:border-[var(--accent)] transition cursor-pointer group/card ${
+                      } hover:bg-[var(--kalem-hover)] transition cursor-pointer group/card ${
                         recordMenuTarget?.record.id === card.id || focusedCardId === card.id
                           ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/40'
                           : 'border-[var(--vsc-border)]'

@@ -11,23 +11,23 @@
 
 :root,
 [data-theme="dark"] {
-  /* Monochrome Dark Chrome (Pure Neutral Black & White) */
-  --vsc-activity-bg: #111111;
-  --vsc-sidebar-bg: #161616;
-  --vsc-titlebar-bg: #111111;
-  --vsc-tabbar-bg: #111111;
-  --vsc-tab-inactive-bg: #111111;
+  /* Notion-Calibrated Dark Chrome (Warm Charcoal Neutrals) */
+  --vsc-activity-bg: #1c1c1c;
+  --vsc-sidebar-bg: #202020;
+  --vsc-titlebar-bg: #191919;
+  --vsc-tabbar-bg: #1c1c1c;
+  --vsc-tab-inactive-bg: transparent;
   --vsc-tab-active-bg: #191919;
   --vsc-editor-bg: #191919;
-  --vsc-elevated: #212121;
-  --vsc-subtle: #2a2a2a;
-  --vsc-hover: rgba(255, 255, 255, 0.06);
-  --vsc-active: rgba(255, 255, 255, 0.1);
-  --vsc-border: #2c2c2c;
-  --vsc-border-strong: #3a3a3a;
-  --vsc-tree-indent: rgba(255, 255, 255, 0.09);
-  --vsc-statusbar-bg: #111111;
-  --vsc-statusbar-fg: #cccccc;
+  --vsc-elevated: #252525;
+  --vsc-subtle: rgba(255, 255, 255, 0.055);
+  --vsc-hover: rgba(255, 255, 255, 0.055);
+  --vsc-active: rgba(255, 255, 255, 0.09);
+  --vsc-border: rgba(255, 255, 255, 0.094);
+  --vsc-border-strong: rgba(255, 255, 255, 0.16);
+  --vsc-tree-indent: rgba(255, 255, 255, 0.08);
+  --vsc-statusbar-bg: #191919;
+  --vsc-statusbar-fg: rgba(255, 255, 255, 0.52);
 
   --bg-canvas: var(--vsc-editor-bg);
   --bg-sidebar: var(--vsc-sidebar-bg);
@@ -38,15 +38,15 @@
   --border-subtle: var(--vsc-border);
   --border-strong: var(--vsc-border-strong);
 
-  /* Crisp Monochrome Typography */
-  --text-primary: #f2f2f2;
-  --text-secondary: #a3a3a3;
-  --text-muted: #6b6b6b;
+  /* Crisp Notion-Calibrated Typography */
+  --text-primary: rgba(255, 255, 255, 0.87);
+  --text-secondary: rgba(255, 255, 255, 0.62);
+  --text-muted: rgba(255, 255, 255, 0.44);
 
-  --kalem-callout-bg: #222222;
+  --kalem-callout-bg: #252525;
   --kalem-code-bg: #202020;
-  --kalem-hover: rgba(255, 255, 255, 0.06);
-  --kalem-selection: rgba(255, 255, 255, 0.18);
+  --kalem-hover: rgba(255, 255, 255, 0.055);
+  --kalem-selection: rgba(35, 131, 226, 0.28);
 
   /* Pure Neutral Monochrome Accent */
   --accent: #f0f0f0;
@@ -130,23 +130,23 @@
 }
 
 [data-theme="light"] {
-  /* Monochrome Light Chrome (Pure Paper & Black Ink) */
-  --vsc-activity-bg: #f3f3f3;
-  --vsc-sidebar-bg: #f8f8f8;
-  --vsc-titlebar-bg: #f3f3f3;
-  --vsc-tabbar-bg: #f3f3f3;
-  --vsc-tab-inactive-bg: #f3f3f3;
+  /* Notion-Calibrated Light Chrome (Warm Paper & Charcoal Ink) */
+  --vsc-activity-bg: #f7f7f5;
+  --vsc-sidebar-bg: #f7f7f5;
+  --vsc-titlebar-bg: #fbfbfa;
+  --vsc-tabbar-bg: #fbfbfa;
+  --vsc-tab-inactive-bg: transparent;
   --vsc-tab-active-bg: #ffffff;
   --vsc-editor-bg: #ffffff;
   --vsc-elevated: #ffffff;
-  --vsc-subtle: #ebebeb;
-  --vsc-hover: rgba(0, 0, 0, 0.05);
-  --vsc-active: rgba(0, 0, 0, 0.08);
-  --vsc-border: #e5e5e5;
-  --vsc-border-strong: #cccccc;
-  --vsc-tree-indent: rgba(0, 0, 0, 0.09);
-  --vsc-statusbar-bg: #f3f3f3;
-  --vsc-statusbar-fg: #444444;
+  --vsc-subtle: rgba(55, 53, 47, 0.06);
+  --vsc-hover: rgba(55, 53, 47, 0.045);
+  --vsc-active: rgba(55, 53, 47, 0.08);
+  --vsc-border: rgba(55, 53, 47, 0.09);
+  --vsc-border-strong: rgba(55, 53, 47, 0.16);
+  --vsc-tree-indent: rgba(55, 53, 47, 0.08);
+  --vsc-statusbar-bg: #ffffff;
+  --vsc-statusbar-fg: #787774;
 
   --bg-canvas: var(--vsc-editor-bg);
   --bg-sidebar: var(--vsc-sidebar-bg);
@@ -157,46 +157,46 @@
   --border-subtle: var(--vsc-border);
   --border-strong: var(--vsc-border-strong);
 
-  --text-primary: #141414;
-  --text-secondary: #525252;
-  --text-muted: #8a8a8a;
+  --text-primary: #37352f;
+  --text-secondary: #6f6e69;
+  --text-muted: #9b9a97;
 
-  --kalem-callout-bg: #f4f4f4;
-  --kalem-code-bg: #f7f7f7;
-  --kalem-hover: rgba(0, 0, 0, 0.05);
-  --kalem-selection: rgba(0, 0, 0, 0.14);
+  --kalem-callout-bg: #f1f1ef;
+  --kalem-code-bg: #f7f6f3;
+  --kalem-hover: rgba(55, 53, 47, 0.045);
+  --kalem-selection: rgba(35, 131, 226, 0.22);
 
-  --accent: #141414;
-  --accent-hover: #2e2e2e;
+  --accent: #2383e2;
+  --accent-hover: #0077d4;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(0, 0, 0, 0.075);
-  --accent-border: rgba(0, 0, 0, 0.22);
+  --accent-soft: rgba(35, 131, 226, 0.1);
+  --accent-border: rgba(35, 131, 226, 0.3);
 
-  /* Exact Kalem-calibrated Light Pill Palette (synced with Penpot Design System) */
-  --pill-gray-bg: #e8e7e4;
+  /* Exact Notion-calibrated Light Pill Palette */
+  --pill-gray-bg: #e3e2e0;
   --pill-gray-fg: #32302c;
-  --pill-gray-dot: #8c8b87;
+  --pill-gray-dot: #91918e;
   --pill-brown-bg: #eee0da;
   --pill-brown-fg: #442a1e;
   --pill-brown-dot: #9f6b53;
-  --pill-red-bg: #fbe2e0;
-  --pill-red-fg: #8f2924;
-  --pill-red-dot: #e0524b;
-  --pill-orange-bg: #fce7d4;
-  --pill-orange-fg: #8a4414;
-  --pill-orange-dot: #d97736;
-  --pill-yellow-bg: #fcf0d2;
-  --pill-yellow-fg: #7d560a;
-  --pill-yellow-dot: #d69e2e;
-  --pill-green-bg: #ddf3e4;
-  --pill-green-fg: #1e5631;
-  --pill-green-dot: #38a169;
-  --pill-blue-bg: #dcebfb;
-  --pill-blue-fg: #1d4673;
-  --pill-blue-dot: #4287d6;
-  --pill-purple-bg: #eedff9;
-  --pill-purple-fg: #5a3286;
-  --pill-purple-dot: #9b6dd7;
+  --pill-red-bg: #ffe2dd;
+  --pill-red-fg: #5d1715;
+  --pill-red-dot: #e03e3e;
+  --pill-orange-bg: #fadec9;
+  --pill-orange-fg: #49290e;
+  --pill-orange-dot: #d9730d;
+  --pill-yellow-bg: #fdecc8;
+  --pill-yellow-fg: #402c1b;
+  --pill-yellow-dot: #cb912f;
+  --pill-green-bg: #dbeddb;
+  --pill-green-fg: #1c3829;
+  --pill-green-dot: #448361;
+  --pill-blue-bg: #d3e5ef;
+  --pill-blue-fg: #183347;
+  --pill-blue-dot: #2383e2;
+  --pill-purple-bg: #e8deee;
+  --pill-purple-fg: #412454;
+  --pill-purple-dot: #9065b0;
   --pill-pink-bg: #f5e0e9;
   --pill-pink-fg: #4c2337;
   --pill-pink-dot: #c14c8a;
@@ -399,10 +399,10 @@ body,
   );
 }
 
-/* VS Code slim scrollbars */
+/* Notion-sleek whisper-thin scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -410,12 +410,12 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 128, 0.25);
-  border-radius: 0;
+  background: rgba(128, 128, 128, 0.18);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.45);
+  background: rgba(128, 128, 128, 0.38);
 }
 
 .font-serif-display {

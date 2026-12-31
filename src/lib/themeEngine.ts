@@ -70,18 +70,18 @@ export const THEME_STYLES: ThemeStyleDef[] = [
     },
     preview: {
       dark: {
-        activity: '#111111',
-        sidebar: '#161616',
+        activity: '#1c1c1c',
+        sidebar: '#202020',
         editor: '#191919',
-        border: '#262626',
-        text: '#f2f2f2',
+        border: '#2f2f2f',
+        text: '#e0e0e0',
       },
       light: {
-        activity: '#f3f3f3',
-        sidebar: '#f8f8f8',
+        activity: '#f7f7f5',
+        sidebar: '#f7f7f5',
         editor: '#ffffff',
-        border: '#e5e5e5',
-        text: '#141414',
+        border: '#e9e9e7',
+        text: '#37352f',
       },
     },
   },
@@ -363,8 +363,8 @@ export function getTitleBarOverlayColors(
       : { color: '#dce0e8', symbolColor: '#4c4f69' };
   }
   return resolvedMode === 'dark'
-    ? { color: '#111111', symbolColor: '#cccccc' }
-    : { color: '#f3f3f3', symbolColor: '#333333' };
+    ? { color: '#191919', symbolColor: '#cccccc' }
+    : { color: '#fbfbfa', symbolColor: '#37352f' };
 }
 
 export function computeIconPalette(

@@ -665,18 +665,18 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         data-inline-base-card="true"
         data-inline-base-source={base.id}
         data-inline-base-members={isMembersBase ? 'true' : undefined}
-        className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden"
+        className="bg-transparent"
       >
-        {/* Compact Kalem Inline Base Header */}
+        {/* Frameless Notion-Style Inline Base Header */}
         <div
           data-inline-base-header="true"
-          className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap"
+          className="group/base-hdr flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--vsc-border)] flex-wrap"
         >
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <button
               type="button"
               onClick={() => (isMembersBase ? onOpenMembers?.() : onOpenBase(base.id))}
-              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer shrink-0"
+              className="group/title flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] px-1.5 py-0.5 -ml-1.5 rounded-[4px] transition cursor-pointer shrink-0"
               title={
                 isMembersBase
                   ? isEn
@@ -690,11 +690,14 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               <AppIcon
                 icon={base.icon}
                 fallback="database"
-                size={13}
+                size={14}
                 className="text-[var(--text-secondary)]"
               />
               <span className="truncate">{base.name}</span>
-              <ExternalLink size={11} className="opacity-60" />
+              <ExternalLink
+                size={11}
+                className="opacity-0 group-hover/title:opacity-60 transition-opacity"
+              />
             </button>
 
             {inlineBaseConfig && (
@@ -852,9 +855,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleQuickAdd()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer outline-none"
+                className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition cursor-pointer outline-none"
               >
-                <Plus size={11} /> {isEn ? 'New' : 'Yeni'}
+                <Plus size={11.5} /> {isEn ? 'New' : 'Yeni'}
               </button>
             )}
           </div>

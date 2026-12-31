@@ -107,16 +107,17 @@ function defaultColumnWidth(prop: BasePropertyDef): number {
     case 'last_edited_by':
       return 155;
     case 'status':
-      return 145;
+      return 132;
     case 'date':
     case 'created_time':
     case 'last_edited_time':
-      return 125;
+      return 118;
     case 'priority':
+      return 98;
     case 'select':
     case 'button':
     case 'rollup':
-      return 125;
+      return 116;
     case 'checkbox':
     case 'id':
       return 96;
@@ -247,7 +248,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     }
   };
   const [titleWidth, setTitleWidth] = useState<number>(
-    view.titleWidth ?? (inline ? 280 : 310)
+    view.titleWidth ?? (inline ? 320 : 340)
   );
   useEffect(() => {
     if (typeof view.titleWidth === 'number' && view.titleWidth >= 140) {
@@ -1272,7 +1273,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   }, [view.frozenColumnKey, orderedColumns, titleWidth, liveColWidths]);
 
   const showPageIcon = view.showPageIcon !== false;
-  const wrapTitle = Boolean(view.wrapTitle);
+  const wrapTitle = view.wrapTitle !== false;
 
   const buildSubItemOverrides = (parentRec: NoteSummary): Partial<NoteFrontmatter> => {
     const overrides: Partial<NoteFrontmatter> = {};
@@ -1514,7 +1515,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               void handleReparentRow(sourceId, rec);
             }
           }}
-          className={`group/row border-b border-[var(--vsc-border)]/75 transition-colors ${
+          className={`group/row border-b border-[var(--vsc-border)] transition-colors ${
             isDropAbove
               ? 'border-t-2 border-t-[var(--accent)]'
               : isDropBelow
@@ -1558,7 +1559,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     minWidth: titleWidth,
                     ...(isTitleFrozen ? { left: titleFrozenLeft } : {}),
                   }}
-                  className={`group/cell border-r border-[var(--vsc-border)]/75 py-2 px-3 align-middle transition-colors relative ${
+                  className={`group/cell border-r border-[var(--vsc-border)]/50 py-[6px] px-2.5 align-middle transition-colors relative ${
                     isTitleFrozen
                       ? isValidDropTarget
                         ? 'sticky z-10 bg-[var(--accent-soft)]'
@@ -1641,7 +1642,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       </span>
                     )}
 
-                    {subConfig.enabled && (
+                    {subConfig.enabled && (hasAnyHierarchy || depth > 0) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1763,12 +1764,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             </span>
                           )}
                           <span
-                            className={`font-medium text-[12.5px] group-hover/row:text-[var(--accent)] transition-colors ${
+                            className={`font-medium text-[13.5px] group-hover/row:text-[var(--text-primary)] transition-colors ${
                               rec.isUnresolved
                                 ? 'text-[var(--text-secondary)] border-b border-dashed border-[var(--text-muted)]/60'
                                 : 'text-[var(--text-primary)]'
                             } ${
-                              wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
+                              wrapTitle ? 'whitespace-normal break-words leading-[1.4]' : 'truncate'
                             }`}
                           >
                             <InlineLinkedText text={rec.title} iconSize={12} />
@@ -1891,7 +1892,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   minWidth: w,
                   ...(isFrozen ? { left: frozenLeft } : {}),
                 }}
-                className={`group/cell relative py-2 px-3 align-middle border-r border-[var(--vsc-border)]/55 ${
+                className={`group/cell relative py-[6px] px-2.5 align-middle border-r border-[var(--vsc-border)]/45 ${
                   prop.wrap ? 'whitespace-normal break-words' : 'overflow-hidden whitespace-nowrap'
                 } ${
                   isFrozen
@@ -2049,8 +2050,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   const renderTableHeader = () => (
-    <thead className="sticky top-0 z-20 bg-[var(--vsc-editor-bg)]">
-      <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
+    <thead className="group/thead sticky top-0 z-20 bg-[var(--vsc-editor-bg)]">
+      <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)] text-[12px]">
         {/* Unified Draggable Column Headers (Title + Properties — any property can be dragged left of Title!) */}
         {orderedColumns.map((col) => {
           const isTitle = col.kind === 'title';
@@ -2132,7 +2133,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       ? 'Click or right-click to edit / calculate · Drag to reorder (even left of Title)'
                       : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
-              className={`py-2 px-3 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
+              className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/45 relative bg-[var(--vsc-editor-bg)] ${
                 readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--kalem-hover)]'
               } transition-colors ${
                 dragColKey === colKey ? 'opacity-40' : ''
@@ -2160,7 +2161,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       className={`-ml-1 mr-0.5 w-3.5 h-3.5 rounded-[3.5px] border flex items-center justify-center shrink-0 cursor-pointer outline-none transition ${
                         selectedRowIds.size > 0
                           ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] opacity-100'
-                          : 'border-[var(--vsc-border-strong)] bg-transparent opacity-40 hover:opacity-100'
+                          : 'border-[var(--vsc-border-strong)] bg-transparent opacity-0 group-hover/thead:opacity-60 hover:!opacity-100'
                       }`}
                       title={isEn ? 'Select all rows' : 'Tüm satırları seç'}
                     >
@@ -2205,7 +2206,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             ? 'Expand all sub-items'
                             : 'Tüm alt öğeleri genişlet'
                       }
-                      className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                      className="opacity-0 group-hover/thead:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition-opacity shrink-0"
                     >
                       {allParentsExpanded ? (
                         <ChevronsDownUp size={12} />
@@ -3080,17 +3081,17 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             rootRecords.map((rec) => renderRow(rec, 0))
           )}
 
-          {/* Inline + New Row (AppFlowy-style quick inline entry) */}
+          {/* Inline + New Row (Notion-style subtle full-width row) */}
           {!readOnly && (
-            <tr className="border-b border-[var(--vsc-border)]/60">
-              <td colSpan={visibleProps.length + 2} className="py-1.5 px-2.5">
+            <tr className="border-b border-[var(--vsc-border)]/70 hover:bg-[var(--kalem-hover)] transition-colors">
+              <td colSpan={visibleProps.length + 2} className="p-0">
                 {quickAddKey === '__flat__' ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       void commitQuickAdd({}, true);
                     }}
-                    className="flex items-center gap-1.5 max-w-md"
+                    className="flex items-center gap-1.5 max-w-md py-1.5 px-2.5"
                   >
                     <input
                       autoFocus
@@ -3126,9 +3127,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       setQuickAddKey('__flat__');
                       setQuickAddDraft('');
                     }}
-                    className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+                    className="w-full inline-flex items-center gap-1.5 text-[12.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-1.5 px-2.5 cursor-pointer outline-none text-left"
                   >
-                    <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
+                    <Plus size={13} className="opacity-75" /> {isEn ? 'New' : 'Yeni'}
                   </button>
                 )}
               </td>
