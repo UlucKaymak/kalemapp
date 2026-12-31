@@ -13,6 +13,7 @@ import {
   ChevronRightSquare,
   Quote,
   Code2,
+  GitBranch,
   Minus,
   Table2,
   Link2,
@@ -422,6 +423,42 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     shortcut: '```',
     icon: Code2,
     run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+  },
+  {
+    id: 'mermaid',
+    label: 'Mermaid Diyagramı',
+    labelEn: 'Mermaid Diagram',
+    description: 'Akış, sıra veya mimari diyagramı',
+    descriptionEn: 'Flowchart, sequence, or architecture diagram',
+    keywords: [
+      'mermaid',
+      'diagram',
+      'diyagram',
+      'flowchart',
+      'sequence',
+      'chart',
+      'sema',
+      'akis',
+    ],
+    group: 'Gelişmiş Bloklar',
+    groupEn: 'Advanced Blocks',
+    shortcut: '```mermaid',
+    icon: GitBranch,
+    run: (editor, locale) => {
+      const starter =
+        locale === 'en'
+          ? 'flowchart LR\n  A[Start] --> B{Decision}\n  B -->|Yes| C[Done]\n  B -->|No| D[Retry]'
+          : 'flowchart LR\n  A[Başlangıç] --> B{Karar}\n  B -->|Evet| C[Tamamlandı]\n  B -->|Hayır| D[Tekrar Dene]';
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'codeBlock',
+          attrs: { language: 'mermaid' },
+          content: [{ type: 'text', text: starter }],
+        })
+        .run();
+    },
   },
   {
     id: 'divider',

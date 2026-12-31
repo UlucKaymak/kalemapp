@@ -427,6 +427,17 @@ body,
   display: none;
 }
 
+/* Mermaid Diagram SVG Sizing */
+.kalem-mermaid-svg {
+  max-width: 100%;
+}
+
+.kalem-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
 .font-serif-display {
   font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;
