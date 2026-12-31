@@ -7,6 +7,8 @@ import type {
   ResolvedLocale,
 } from '@shared/types';
 import {
+  getCanvasLinkTarget,
+  getNoteLinkTarget,
   normalizeNoteMatchKey,
   resolveBaseByTarget,
   resolveCanvasByTarget,
@@ -66,26 +68,16 @@ export function resolveTreeItemDropWikilinkAttrs(
       canvases.find((c) => c.id === payload.id) ||
       resolveCanvasByTarget(canvases, payload.id);
     if (foundCanvas) {
-      const key = normalizeNoteMatchKey(foundCanvas.name);
-      const dupCount = canvases.filter(
-        (c) => normalizeNoteMatchKey(c.name) === key
-      ).length;
-      const target =
-        dupCount > 1
-          ? foundCanvas.id.replace(/\.canvas$/i, '')
-          : foundCanvas.name;
+      const target = getCanvasLinkTarget(foundCanvas);
       return {
         target,
-        label: foundCanvas.name.replace(/\.canvas$/i, ''),
+        label: target,
       };
     }
-    const rawNoExt = payload.id.replace(/\.canvas$/i, '');
-    const fallbackLabel = (
-      payload.name ||
-      rawNoExt.split('/').pop() ||
-      rawNoExt
-    ).replace(/\.canvas$/i, '');
-    return { target: rawNoExt, label: fallbackLabel };
+    const target = payload.id.toLowerCase().endsWith('.canvas')
+      ? payload.id
+      : `${payload.id}.canvas`;
+    return { target, label: target };
   }
 
   if (payload.type === 'file') {
@@ -98,18 +90,11 @@ export function resolveTreeItemDropWikilinkAttrs(
     notes.find((n) => n.id === payload.id) ||
     resolveNoteByTarget(notes, payload.id);
   if (foundNote) {
-    const key = normalizeNoteMatchKey(foundNote.name);
-    const dupCount = notes.filter(
-      (n) => normalizeNoteMatchKey(n.name) === key
-    ).length;
-    const target =
-      dupCount > 1 ? foundNote.id.replace(/\.md$/i, '') : foundNote.name;
-    const label = stripInlineLinksToPlainText(foundNote.title) || foundNote.name;
-    return { target, label };
+    const target = getNoteLinkTarget(foundNote);
+    return { target, label: target };
   }
   const rawNoExt = payload.id.replace(/\.md$/i, '');
-  const fallbackLabel = payload.name || rawNoExt.split('/').pop() || rawNoExt;
-  return { target: rawNoExt, label: fallbackLabel };
+  return { target: rawNoExt, label: rawNoExt };
 }
 
 export interface WikilinkHeadingItem {
@@ -174,7 +159,7 @@ export function resolveWikilinkInsertAttrs(choice: WikilinkChoice): {
   return {
     target: choice.target,
     heading: choice.heading,
-    label: choice.label || choice.target,
+    label: choice.isBase ? choice.label || choice.target : choice.target,
   };
 }
 
@@ -234,13 +219,6 @@ export function getWikilinkChoices(
 
   const q = normalizeNoteMatchKey(pageQuery);
 
-  // Detect duplicate note names across folders so we can disambiguate with folder path
-  const nameCounts = new Map<string, number>();
-  for (const n of notes) {
-    const key = normalizeNoteMatchKey(n.name);
-    if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
-  }
-
   const matchedBases = bases
     .filter(
       (b) =>
@@ -282,9 +260,7 @@ export function getWikilinkChoices(
     })
     .map<WikilinkChoice>((c) => {
       const cleanName = c.name.replace(/\.canvas$/i, '');
-      const key = normalizeNoteMatchKey(c.name);
-      const dupCount = canvases.filter((x) => normalizeNoteMatchKey(x.name) === key).length;
-      const target = dupCount > 1 ? c.id.replace(/\.canvas$/i, '') : cleanName;
+      const target = getCanvasLinkTarget(c);
       return {
         target,
         heading: headingQuery || undefined,
@@ -303,6 +279,7 @@ export function getWikilinkChoices(
         normalizeNoteMatchKey(stripInlineLinksToPlainText(n.title)).includes(q) ||
         normalizeNoteMatchKey(n.title).includes(q) ||
         normalizeNoteMatchKey(n.name).includes(q) ||
+        normalizeNoteMatchKey(n.id).includes(q) ||
         normalizeNoteMatchKey(n.folder).includes(q)
     )
     .slice(0, 8)
@@ -312,9 +289,7 @@ export function getWikilinkChoices(
         n.name.toLowerCase().endsWith('.canvas');
       const rawLabel = stripInlineLinksToPlainText(n.title) || n.name;
       const cleanLabel = isCanvas ? rawLabel.replace(/\.canvas$/i, '') : rawLabel;
-      const nameKey = normalizeNoteMatchKey(n.name);
-      const isDuplicateName = (nameCounts.get(nameKey) || 0) > 1;
-      const noteTarget = isDuplicateName ? n.id.replace(/\.md$/i, '') : n.name;
+      const noteTarget = isCanvas ? getCanvasLinkTarget(n) : getNoteLinkTarget(n);
       return {
         target: noteTarget,
         heading: headingQuery || undefined,

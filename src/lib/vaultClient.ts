@@ -503,10 +503,17 @@ function createBrowserFallbackAPI(): KalemAPI {
     };
     sortNodes(roots);
 
+    const exactIdLookup = new Map<string, NoteSummary>();
     const lookup = new Map<string, NoteSummary>();
     for (const n of notes) {
+      const idKey = normalizeNoteMatchKey(n.id);
+      if (idKey && !exactIdLookup.has(idKey)) {
+        exactIdLookup.set(idKey, n);
+      }
       for (const key of getNoteMatchKeys(n)) {
-        lookup.set(key, n);
+        if (!lookup.has(key)) {
+          lookup.set(key, n);
+        }
       }
     }
 
@@ -514,7 +521,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     for (const src of notes) {
       const body = bodies.get(src.id) || '';
       for (const target of src.outgoingLinks) {
-        const dest = lookup.get(normalizeNoteMatchKey(target));
+        const linkKey = normalizeNoteMatchKey(target);
+        const dest = exactIdLookup.get(linkKey) ?? lookup.get(linkKey);
         if (!dest || dest.id === src.id) continue;
         if (!backlinks[dest.id]) backlinks[dest.id] = [];
         if (!backlinks[dest.id].some((b) => b.sourceId === src.id)) {
@@ -937,6 +945,22 @@ function createBrowserFallbackAPI(): KalemAPI {
       const raw = serializeFrontmatter({ ...doc.frontmatter, title: clean }, doc.content);
       delete store.files[noteId];
       store.files[newId] = { raw, updatedAt: Date.now(), createdAt: entry.createdAt };
+
+      // Propagate relative-path wikilinks across browser demo store
+      const oldRelNoExt = noteId.replace(/\.md$/i, '');
+      const newRelNoExt = newId.replace(/\.md$/i, '');
+      if (oldRelNoExt.toLowerCase() !== newRelNoExt.toLowerCase()) {
+        const escapedOld = oldRelNoExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const linkRe = new RegExp(`\\[\\[${escapedOld}(#[^\\]|]+)?(\\|[^\\]]+)?\\]\\]`, 'gi');
+        for (const [fPath, fEntry] of Object.entries(store.files)) {
+          if (fPath === newId || !fPath.toLowerCase().endsWith('.md')) continue;
+          const updatedRaw = fEntry.raw.replace(linkRe, (_m, h = '', a = '') => `[[${newRelNoExt}${h}${a}]]`);
+          if (updatedRaw !== fEntry.raw) {
+            store.files[fPath] = { ...fEntry, raw: updatedRaw, updatedAt: Date.now() };
+          }
+        }
+      }
+
       saveMemoryStore(store);
       notify();
       return parseDoc(newId, store.files[newId]);
@@ -959,6 +983,21 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
       delete store.files[noteId];
       store.files[newId] = { ...entry, updatedAt: Date.now() };
+
+      const oldRelNoExt = noteId.replace(/\.md$/i, '');
+      const newRelNoExt = newId.replace(/\.md$/i, '');
+      if (oldRelNoExt.toLowerCase() !== newRelNoExt.toLowerCase()) {
+        const escapedOld = oldRelNoExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const linkRe = new RegExp(`\\[\\[${escapedOld}(#[^\\]|]+)?(\\|[^\\]]+)?\\]\\]`, 'gi');
+        for (const [fPath, fEntry] of Object.entries(store.files)) {
+          if (fPath === newId || !fPath.toLowerCase().endsWith('.md')) continue;
+          const updatedRaw = fEntry.raw.replace(linkRe, (_m, h = '', a = '') => `[[${newRelNoExt}${h}${a}]]`);
+          if (updatedRaw !== fEntry.raw) {
+            store.files[fPath] = { ...fEntry, raw: updatedRaw, updatedAt: Date.now() };
+          }
+        }
+      }
+
       saveMemoryStore(store);
       notify();
       return parseDoc(newId, store.files[newId]);

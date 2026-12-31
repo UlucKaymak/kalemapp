@@ -2062,14 +2062,14 @@ export function hasNoteNameCollision(
 
 /**
  * Returns a relation reference string for `targetNote`.
- * Uses `targetNote.name` when unique for human readability, and falls back to
- * `targetNote.id` (full path) whenever another note shares the same name or title.
+ * Always uses `targetNote.id` (vault-relative path) so multiple files with the
+ * same name across different folders never collide or break existing links.
  */
 export function getNoteRelationRef(
   targetNote: Pick<NoteSummary, 'id' | 'name' | 'title'>,
-  pool: Pick<NoteSummary, 'id' | 'name' | 'title'>[] = []
+  _pool: Pick<NoteSummary, 'id' | 'name' | 'title'>[] = []
 ): string {
-  return hasNoteNameCollision(targetNote, pool) ? targetNote.id : targetNote.name;
+  return targetNote.id || targetNote.name;
 }
 
 export function resolveRelationTargetNote(

@@ -24,6 +24,7 @@ import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import {
   ensureLeadingH1,
   extractLeadingH1,
+  getNoteLinkTarget,
   parseFrontmatter,
   serializeFrontmatter,
 } from '@shared/frontmatter';
@@ -844,9 +845,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           ? await onCreateRecord(note.folder || '', defaultTitle, {}, { openPeek: false })
           : undefined;
         if (created) {
+          const linkTarget = getNoteLinkTarget(created);
           ed.chain()
             .focus()
-            .insertWikilink({ target: created.name, label: created.title })
+            .insertWikilink({ target: linkTarget, label: linkTarget })
             .run();
           onOpenNote?.(created.id);
         } else {
@@ -916,7 +918,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
-          .insertWikilink({ target: choice.id, label: choice.label })
+          .insertWikilink({
+            target: choice.id,
+            label: choice.kind === 'base' ? choice.label : choice.id,
+          })
           .run();
       } else {
         ed.chain()
@@ -968,14 +973,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (choice.isBase && (options?.embedInline || isBangEmbed)) {
         embedBaseInlineAtRange(ed, choice.target, deleteFrom, deleteTo);
       } else if (choice.isNew) {
-        const attrs = resolveWikilinkInsertAttrs(choice);
+        const rawTarget = choice.target.trim().replace(/\.md$/i, '');
+        const hasFolderSlash = rawTarget.includes('/') || rawTarget.includes('\\');
+        const pathParts = rawTarget
+          .split(/[\\/]/)
+          .map((p) => p.trim())
+          .filter((p) => p && p !== '.' && p !== '..');
+        const createFolder = hasFolderSlash
+          ? pathParts.slice(0, -1).join('/')
+          : (note.folder || '').replace(/^\/+|\/+$/g, '');
+        const createTitle = pathParts[pathParts.length - 1] || rawTarget;
+        const resolvedTarget = createFolder
+          ? `${createFolder}/${createTitle}`
+          : createTitle;
+        const attrs = resolveWikilinkInsertAttrs({
+          ...choice,
+          target: resolvedTarget,
+        });
         ed.chain()
           .focus()
           .deleteRange({ from: isBangEmbed ? deleteFrom : active.rangeFrom, to: deleteTo })
           .insertWikilink(attrs)
           .run();
-        if (onCreateRecord && choice.target.trim()) {
-          void onCreateRecord(note.folder || '', choice.target.trim(), {}, { openPeek: false }).then(
+        if (onCreateRecord && createTitle) {
+          void onCreateRecord(createFolder, createTitle, {}, { openPeek: false }).then(
             (created) => {
               if (created && options?.embedInline) {
                 onOpenNote?.(created.id);
@@ -5685,15 +5706,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   const { from, to } = editor.state.selection;
                   const selectedText = editor.state.doc.textBetween(from, to).trim();
                   if (!selectedText) return;
+                  const cleanFolder = (note.folder || '').replace(/^\/+|\/+$/g, '');
+                  const linkTarget =
+                    cleanFolder && !selectedText.includes('/') && !selectedText.includes('\\')
+                      ? `${cleanFolder}/${selectedText}`
+                      : selectedText;
                   editor
                     .chain()
                     .focus()
                     .deleteRange({ from, to })
-                    .insertWikilink({ target: selectedText, label: selectedText })
+                    .insertWikilink({ target: linkTarget, label: linkTarget })
                     .run();
                   closeBubble();
                   flushPendingSave();
-                  onNavigateWikilink(selectedText);
+                  onNavigateWikilink(linkTarget);
                 }}
                 className="p-1.5 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition"
                 title={isEn ? 'Turn into Page' : 'Sayfa Haline Getir'}

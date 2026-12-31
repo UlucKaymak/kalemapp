@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-31 — Vault-Relative Dosya Yolu Bazlı Sayfa Linkleme & Çoklu Aynı İsimli Dosya Desteği
+- **Kanonsal Relative Yol Hedefleri (`shared/frontmatter.ts`, `shared/baseEngine.ts`):**
+  - `getNoteLinkTarget` (`klasor/Sayfa`) ve `getCanvasLinkTarget` (`klasor/Pano.canvas`) yardımcıları eklendi; `getNoteRelationRef` artık tüm Base ilişkilerinde ve alt görevlerde her zaman vault-relative dosya yolunu (`note.id`) kullanır.
+  - `resolveBaseByTarget` ve `resolveCanvasByTarget` (mevcut `resolveNoteByTarget` gibi) önce tam relative yol eşleşmesini çözer, eski dosya adı bazlı bağlantılarla geriye uyumluluğu korur.
+- **Editör, Otomatik Tamamlama, Graph ve Inspector (`WikilinkPopup.tsx`, `MentionPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `InspectorPanel.tsx`, `GraphView.tsx`, `App.tsx`):**
+  - `[[Wikilink]]`, `@sayfa`, `/page`, sürükle-bırak, "Sayfa Haline Getir" ve unlinked mention dönüştürme işlemleri artık dosya adı tekil olsa bile her zaman vault-relative yolu hedefler; etiketler dinamik olarak sayfa başlığını gösterir.
+  - Graph View, Backlinks ve Vault Health kontrolleri aynı isimli dosyalar arasında çakışma olmaması için tam relative yol önceliği kullanır.
+- **Güvenli Yeniden Adlandırma & Taşıma Yayılımı (`electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
+  - `renameNote` aynı isimli başka bir dosya varsa yalnızca ilgili relative yolu günceller, diğer klasörlerdeki aynı isimli dosyaların bağlantılarını bozmaz.
+  - `moveNote`, `renameFolder`, `moveFolder`, `renameCanvas`, `moveCanvas`, `renameDatabase` ve `moveDatabase` işlemleri tüm `.md`, `.canvas`, `.base` ve üye kayıtlarındaki relative yol bağlantılarını (`rewriteWikilinksByFolderPrefix` dahil) otomatik günceller.
+
 ### 2026-12-26 — AppFlowy Tarzı Table (Grid), List ve Calendar Görünümleri + Tablo Kopyala/Yapıştır
 - **Tablo Pano ve Aralık Motoru (`shared/tableClipboard.ts`, `tests/tableClipboard.test.ts`):**
   - Tüm özellik türleri için temiz metin dışa aktarımı (`formatCellValueForCopy`), Excel / Google Sheets / AppFlowy uyumlu TSV ve HTML `<table>` serileştirmesi (`serializeGridToTsv`, `serializeGridToHtml`), çok satırlı tırnaklı TSV ayrıştırması (`parseTsvClipboard`), türe duyarlı yapıştırma (`parsePastedValueToPatch`) ve dikdörtgen hücre aralığı hesaplaması (`getCellRangeBounds`) eklendi.

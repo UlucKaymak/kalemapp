@@ -208,6 +208,45 @@ export function rewriteWikilinksInMarkdown(
   return { content: updated, changed };
 }
 
+/**
+ * Rewrites wikilinks whose vault-relative target starts with `oldFolder/`
+ * to `newFolder/` while preserving subpaths, headings, aliases, and code blocks.
+ */
+export function rewriteWikilinksByFolderPrefix(
+  markdown: string,
+  oldFolder: string,
+  newFolder: string
+): { content: string; changed: boolean } {
+  const cleanOld = oldFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const cleanNew = newFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!cleanOld || cleanOld.toLowerCase() === cleanNew.toLowerCase()) {
+    return { content: markdown, changed: false };
+  }
+
+  const linkRe = new RegExp(
+    `\\[\\[(${escapeRegExp(cleanOld)})\\/([^#\\]|]+)(#[^\\]|]+)?(\\|[^\\]]+)?\\]\\]`,
+    'gi'
+  );
+  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  let changed = false;
+
+  const updated = segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg;
+      return seg.replace(
+        linkRe,
+        (_match, _prefix, restPath: string, heading = '', alias = '') => {
+          changed = true;
+          const nextTarget = cleanNew ? `${cleanNew}/${restPath}` : restPath;
+          return `[[${nextTarget}${heading}${alias}]]`;
+        }
+      );
+    })
+    .join('');
+
+  return { content: updated, changed };
+}
+
 function toPosix(relPath: string): string {
   return relPath.split(path.sep).join('/');
 }
@@ -900,21 +939,88 @@ async function listAllMarkdownRelPaths(
 }
 
 /**
- * Propagates a note rename across the entire Vault:
- * - Updates [[OldName]] / [[OldTitle]] wikilinks (preserving aliases & headings)
- * - Updates Base relation frontmatter fields referencing the renamed note
+ * Checks whether any OTHER note in the vault shares the given bare name or title,
+ * so rename/move propagation never hijacks ambiguous bare-name links belonging
+ * to a same-named file in another folder.
+ */
+async function collectSafeOldTargetsForNote(
+  vaultPath: string,
+  oldNoteId: string,
+  newNoteId: string,
+  existingName: string,
+  existingTitle: string
+): Promise<string[]> {
+  const oldRelNoExt = oldNoteId.replace(/\.md$/i, '');
+  const targets = new Set<string>([oldRelNoExt, oldNoteId]);
+
+  const nameKey = normalizeNoteMatchKey(existingName);
+  const titleKey = normalizeNoteMatchKey(existingTitle);
+  const excludeIds = new Set([
+    oldNoteId.normalize('NFC').toLowerCase(),
+    newNoteId.normalize('NFC').toLowerCase(),
+  ]);
+
+  let nameCollides = false;
+  let titleCollides = false;
+
+  const allPaths = await listAllMarkdownRelPaths(vaultPath);
+  for (const relPath of allPaths) {
+    if (excludeIds.has(relPath.normalize('NFC').toLowerCase())) continue;
+    const baseName = path.posix.basename(relPath, '.md');
+    const baseKey = normalizeNoteMatchKey(baseName);
+    if (nameKey && baseKey === nameKey) {
+      nameCollides = true;
+    }
+    if (titleKey && baseKey === titleKey) {
+      titleCollides = true;
+    }
+    if (!titleCollides && titleKey) {
+      try {
+        const doc = await parseNoteFile(vaultPath, relPath);
+        const docTitleKey = normalizeNoteMatchKey(doc.title);
+        if (docTitleKey === titleKey) titleCollides = true;
+        if (nameKey && docTitleKey === nameKey) nameCollides = true;
+      } catch {
+        // ignore unreadable note
+      }
+    }
+    if (nameCollides && titleCollides) break;
+  }
+
+  if (!nameCollides && existingName.trim()) {
+    targets.add(existingName.trim());
+  }
+  if (!titleCollides && existingTitle.trim()) {
+    targets.add(existingTitle.trim());
+  }
+
+  return Array.from(targets);
+}
+
+/**
+ * Propagates a note/file rename or move across the entire Vault:
+ * - Updates [[OldPath]] (and unambiguous legacy [[OldName]]) wikilinks (preserving aliases & headings)
+ * - Updates Base relation frontmatter fields referencing the renamed/moved note
  */
 async function propagateNoteRename(
   vaultPath: string,
   excludeNoteId: string,
   oldTargets: string[],
   newTarget: string,
-  oldNoteId?: string
+  oldNoteId?: string,
+  newFrontmatterFileId?: string
 ): Promise<number> {
   const oldSet = new Set(
     oldTargets.map((t) => t.trim().toLowerCase()).filter((t) => t && t !== newTarget.toLowerCase())
   );
-  if (oldSet.size === 0) return 0;
+  if (oldSet.size === 0 && (!oldNoteId || oldNoteId === excludeNoteId)) return 0;
+
+  const replacementForPlainRef = (rawVal: string): string => {
+    if (newFrontmatterFileId && rawVal.trim().toLowerCase().endsWith('.md')) {
+      return newFrontmatterFileId;
+    }
+    return newTarget;
+  };
 
   const allPaths = await listAllMarkdownRelPaths(vaultPath);
   let updatedCount = 0;
@@ -950,7 +1056,7 @@ async function propagateNoteRename(
         }
         if (typeof val === 'string') {
           if (oldSet.has(val.trim().toLowerCase())) {
-            nextFm[key] = newTarget;
+            nextFm[key] = replacementForPlainRef(val);
             fmChanged = true;
           } else if (val.includes('[[')) {
             const valRewrite = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
@@ -965,7 +1071,7 @@ async function propagateNoteRename(
             const strItem = String(item);
             if (oldSet.has(strItem.trim().toLowerCase())) {
               arrChanged = true;
-              return newTarget;
+              return replacementForPlainRef(strItem);
             }
             if (strItem.includes('[[')) {
               const itemRewrite = rewriteWikilinksInMarkdown(strItem, oldTargets, newTarget);
@@ -1056,7 +1162,7 @@ async function propagateNoteRename(
       }
       if (typeof val === 'string') {
         if (oldSet.has(val.trim().toLowerCase())) {
-          fm[key] = newTarget;
+          fm[key] = replacementForPlainRef(val);
           fmChanged = true;
         } else if (val.includes('[[')) {
           const res = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
@@ -1071,7 +1177,7 @@ async function propagateNoteRename(
           const s = String(item);
           if (oldSet.has(s.trim().toLowerCase())) {
             arrChanged = true;
-            return newTarget;
+            return replacementForPlainRef(s);
           }
           if (s.includes('[[')) {
             const res = rewriteWikilinksInMarkdown(s, oldTargets, newTarget);
@@ -1149,7 +1255,6 @@ export async function renameNote(
   const existing = await readNote(vaultPath, noteId);
   if (!existing) return null;
 
-  const oldTargets = [existing.name, existing.title, existing.id.replace(/\.md$/i, '')];
   const cleanTitle = newTitle.trim() || existing.name;
   const safeBase = sanitizeFileName(cleanTitle);
   const newRelPath = existing.folder ? `${existing.folder}/${safeBase}.md` : `${safeBase}.md`;
@@ -1160,15 +1265,21 @@ export async function renameNote(
   };
   const updatedContent = replaceLeadingH1(existing.content, cleanTitle);
 
-  const propagatedTarget = cleanTitle.includes('[[') ? safeBase : cleanTitle;
-
   if (newRelPath.normalize('NFC') === noteId.normalize('NFC')) {
     const updated = await writeNote(vaultPath, noteId, {
       content: updatedContent,
       frontmatter: updatedFrontmatter,
     });
     if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
-      await propagateNoteRename(vaultPath, noteId, [existing.title], propagatedTarget, noteId);
+      const targetNoExt = noteId.replace(/\.md$/i, '');
+      const oldTargets = await collectSafeOldTargetsForNote(
+        vaultPath,
+        noteId,
+        noteId,
+        '',
+        existing.title
+      );
+      await propagateNoteRename(vaultPath, noteId, oldTargets, targetNoExt, noteId, noteId);
     }
     return updated;
   }
@@ -1194,7 +1305,22 @@ export async function renameNote(
   invalidateCachedNote(vaultPath, targetRel);
   await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
 
-  await propagateNoteRename(vaultPath, targetRel, oldTargets, propagatedTarget, noteId);
+  const propagatedTarget = targetRel.replace(/\.md$/i, '');
+  const oldTargets = await collectSafeOldTargetsForNote(
+    vaultPath,
+    noteId,
+    targetRel,
+    existing.name,
+    existing.title
+  );
+  await propagateNoteRename(
+    vaultPath,
+    targetRel,
+    oldTargets,
+    propagatedTarget,
+    noteId,
+    targetRel
+  );
 
   // Keep any MemberProfile.noteId pointing to the renamed page in sync
   try {
@@ -1244,6 +1370,36 @@ export async function moveNote(
   invalidateCachedNote(vaultPath, noteId);
   invalidateCachedNote(vaultPath, targetRel);
   await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
+
+  const propagatedTarget = targetRel.replace(/\.md$/i, '');
+  const oldTargets = await collectSafeOldTargetsForNote(
+    vaultPath,
+    noteId,
+    targetRel,
+    existing.name,
+    existing.title
+  );
+  await propagateNoteRename(
+    vaultPath,
+    targetRel,
+    oldTargets,
+    propagatedTarget,
+    noteId,
+    targetRel
+  );
+
+  try {
+    const { exists, file } = await readMembersFile(vaultPath);
+    if (exists && file.members.some((m) => m.noteId === noteId)) {
+      const updatedMembers = file.members.map((m) =>
+        m.noteId === noteId ? { ...m, noteId: targetRel } : m
+      );
+      await writeMembersFile(vaultPath, updatedMembers);
+    }
+  } catch {
+    // non-fatal
+  }
+
   return parseNoteFile(vaultPath, targetRel);
 }
 
@@ -1336,8 +1492,187 @@ export async function renameFolder(
   clearVaultCache(vaultPath);
 
   await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
+  await propagateFolderPathMove(vaultPath, oldRel, targetRel);
 
   return { oldPath: oldRel, newPath: targetRel };
+}
+
+/**
+ * Propagates a folder rename or move across all vault-relative wikilinks,
+ * frontmatter relation paths, canvas file nodes, and member noteIds.
+ */
+async function propagateFolderPathMove(
+  vaultPath: string,
+  oldRel: string,
+  targetRel: string
+): Promise<void> {
+  const cleanOld = toPosix(oldRel).replace(/^\/+|\/+$/g, '');
+  const cleanNew = toPosix(targetRel).replace(/^\/+|\/+$/g, '');
+  if (!cleanOld || cleanOld.toLowerCase() === cleanNew.toLowerCase()) return;
+
+  const oldPrefixLower = `${cleanOld.toLowerCase()}/`;
+  const rewriteRelPath = (val: string): string | null => {
+    const norm = toPosix(val.trim()).replace(/^\.?\//, '');
+    if (norm.toLowerCase().startsWith(oldPrefixLower)) {
+      return `${cleanNew}${norm.slice(cleanOld.length)}`;
+    }
+    return null;
+  };
+
+  const rewriteFrontmatter = (fm: NoteFrontmatter): boolean => {
+    let fmChanged = false;
+    for (const [key, val] of Object.entries(fm)) {
+      if (
+        key === 'icon' ||
+        key === 'cover' ||
+        key === 'created' ||
+        key === 'updated' ||
+        key === '_props' ||
+        key === 'hideProperties'
+      ) {
+        continue;
+      }
+      if (typeof val === 'string') {
+        const direct = rewriteRelPath(val);
+        if (direct) {
+          fm[key] = direct;
+          fmChanged = true;
+        } else if (val.includes('[[')) {
+          const res = rewriteWikilinksByFolderPrefix(val, cleanOld, cleanNew);
+          if (res.changed) {
+            fm[key] = res.content;
+            fmChanged = true;
+          }
+        }
+      } else if (Array.isArray(val)) {
+        let arrChanged = false;
+        const mapped = val.map((item) => {
+          const s = String(item);
+          const direct = rewriteRelPath(s);
+          if (direct) {
+            arrChanged = true;
+            return direct;
+          }
+          if (s.includes('[[')) {
+            const res = rewriteWikilinksByFolderPrefix(s, cleanOld, cleanNew);
+            if (res.changed) {
+              arrChanged = true;
+              return res.content;
+            }
+          }
+          return item;
+        });
+        if (arrChanged) {
+          fm[key] = mapped;
+          fmChanged = true;
+        }
+      }
+    }
+    return fmChanged;
+  };
+
+  const allPaths = await listAllMarkdownRelPaths(vaultPath);
+  for (const relPath of allPaths) {
+    try {
+      const doc = await parseNoteFile(vaultPath, relPath);
+      const bodyResult = rewriteWikilinksByFolderPrefix(doc.content, cleanOld, cleanNew);
+      const nextFm: NoteFrontmatter = { ...doc.frontmatter };
+      const fmChanged = rewriteFrontmatter(nextFm);
+      if (bodyResult.changed || fmChanged) {
+        const nextRaw = serializeFrontmatter(nextFm, bodyResult.content);
+        await atomicWriteFile(ensureInsideVault(vaultPath, relPath), nextRaw);
+        invalidateCachedNote(vaultPath, relPath);
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  const allCanvasPaths = await listAllVaultFilesByExt(vaultPath, '.canvas');
+  for (const relPath of allCanvasPaths) {
+    try {
+      const absPath = ensureInsideVault(vaultPath, relPath);
+      const raw = await fs.readFile(absPath, 'utf8');
+      const parsed = JSON.parse(raw) as {
+        nodes?: Array<Record<string, unknown>>;
+        edges?: Array<Record<string, unknown>>;
+      };
+      let canvasChanged = false;
+      if (Array.isArray(parsed.nodes)) {
+        for (const node of parsed.nodes) {
+          if (node.type === 'file' && typeof node.file === 'string') {
+            const nextFile = rewriteRelPath(node.file);
+            if (nextFile) {
+              node.file = nextFile;
+              canvasChanged = true;
+            }
+          }
+          for (const field of ['text', 'label', 'content'] as const) {
+            const val = node[field];
+            if (typeof val === 'string' && val.includes('[[')) {
+              const res = rewriteWikilinksByFolderPrefix(val, cleanOld, cleanNew);
+              if (res.changed) {
+                node[field] = res.content;
+                canvasChanged = true;
+              }
+            }
+          }
+        }
+      }
+      if (Array.isArray(parsed.edges)) {
+        for (const edge of parsed.edges) {
+          if (typeof edge.label === 'string' && edge.label.includes('[[')) {
+            const res = rewriteWikilinksByFolderPrefix(edge.label, cleanOld, cleanNew);
+            if (res.changed) {
+              edge.label = res.content;
+              canvasChanged = true;
+            }
+          }
+        }
+      }
+      if (canvasChanged) {
+        await atomicWriteFile(absPath, JSON.stringify(parsed, null, 2));
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  await mutateAllBaseFiles(vaultPath, (base) => {
+    if (!Array.isArray(base.unresolvedRecords) || base.unresolvedRecords.length === 0) {
+      return { base, changed: false };
+    }
+    let changed = false;
+    const nextRecords = base.unresolvedRecords.map((rec) => {
+      if (!rec.frontmatter || typeof rec.frontmatter !== 'object') return rec;
+      const clonedFm: NoteFrontmatter = { ...rec.frontmatter };
+      if (!rewriteFrontmatter(clonedFm)) return rec;
+      changed = true;
+      return { ...rec, frontmatter: clonedFm, updatedAt: Date.now() };
+    });
+    return changed
+      ? { base: { ...base, unresolvedRecords: nextRecords }, changed: true }
+      : { base, changed: false };
+  });
+
+  try {
+    const { exists, file } = await readMembersFile(vaultPath);
+    if (exists) {
+      let membersChanged = false;
+      const updatedMembers = file.members.map((m) => {
+        if (!m.noteId) return m;
+        const nextId = rewriteRelPath(m.noteId);
+        if (!nextId) return m;
+        membersChanged = true;
+        return { ...m, noteId: nextId };
+      });
+      if (membersChanged) {
+        await writeMembersFile(vaultPath, updatedMembers);
+      }
+    }
+  } catch {
+    // non-fatal
+  }
 }
 
 async function rewriteBaseReferencesForPathMove(
@@ -1471,6 +1806,7 @@ export async function moveFolder(
   await fs.rename(oldAbs, newAbs);
   clearVaultCache(vaultPath);
   await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
+  await propagateFolderPathMove(vaultPath, oldRel, targetRel);
 
   return { oldPath: oldRel, newPath: targetRel };
 }
@@ -1626,6 +1962,7 @@ export async function renameDatabase(
     await atomicWriteFile(newAbs, serializeBaseFileContent(updated));
     if (path.resolve(oldAbs) !== path.resolve(newAbs)) {
       await fs.unlink(oldAbs).catch(() => {});
+      await propagateNoteRename(vaultPath, targetRel, [baseId], targetRel, baseId);
     }
     return updated;
   }
@@ -1711,6 +2048,7 @@ export async function moveDatabase(
 
   clearVaultCache(vaultPath);
   await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
+  await propagateNoteRename(vaultPath, targetRel, [oldRel], targetRel, oldRel);
 
   return moved;
 }
@@ -2724,6 +3062,9 @@ export async function renameCanvas(
   const oldAbs = ensureInsideVault(vaultPath, canvasId);
   const newAbs = ensureInsideVault(vaultPath, newId);
   await fs.rename(oldAbs, newAbs);
+  await moveInkSidecar(vaultPath, `canvas:${canvasId}`, `canvas:${newId}`);
+  const oldNoExt = canvasId.replace(/\.canvas$/i, '');
+  await propagateNoteRename(vaultPath, newId, [canvasId, oldNoExt], newId, canvasId);
   return readCanvas(vaultPath, newId);
 }
 
@@ -2759,6 +3100,8 @@ export async function moveCanvas(
   await fs.mkdir(path.dirname(newAbs), { recursive: true });
   await fs.rename(oldAbs, newAbs);
   await moveInkSidecar(vaultPath, `canvas:${canvasId}`, `canvas:${targetRel}`);
+  const oldNoExt = canvasId.replace(/\.canvas$/i, '');
+  await propagateNoteRename(vaultPath, targetRel, [canvasId, oldNoExt], targetRel, canvasId);
   return readCanvas(vaultPath, targetRel);
 }
 

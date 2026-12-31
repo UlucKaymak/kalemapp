@@ -56,6 +56,7 @@ import {
 import {
   decodeHtmlEntities,
   getBaseMatchKeys,
+  getNoteLinkTarget,
   getNoteMatchKeys,
   linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
@@ -4206,7 +4207,8 @@ export const App: React.FC = () => {
                 if (!doc) continue;
                 const nextContent = linkFirstUnlinkedMention(
                   doc.content || '',
-                  mentionedNote.title
+                  mentionedNote.title,
+                  getNoteLinkTarget(mentionedNote)
                 );
                 if (nextContent !== doc.content) {
                   const saved = await client.writeNote(sourceId, {
@@ -6314,6 +6316,18 @@ export const App: React.FC = () => {
         validTargets.add(key);
       }
     }
+    for (const c of vault.canvases || []) {
+      const idKey = normalizeNoteMatchKey(c.id);
+      if (idKey) {
+        validTargets.add(idKey);
+        validTargets.add(idKey.replace(/\.canvas$/i, ''));
+      }
+      const nameKey = normalizeNoteMatchKey(c.name);
+      if (nameKey) {
+        validTargets.add(nameKey);
+        validTargets.add(nameKey.replace(/\.canvas$/i, ''));
+      }
+    }
     const problems: VaultProblem[] = [];
 
     // 1. Unresolved [[Wikilinks]]
@@ -6525,17 +6539,21 @@ export const App: React.FC = () => {
   ]);
 
   const handleLinkUnlinkedMention = useCallback(
-    async (sourceNoteId: string, targetTitle: string) => {
+    async (sourceNoteId: string, targetTitle: string, targetPath?: string) => {
       if (!canEditContentRef.current) return;
       const doc = loadedNotes[sourceNoteId] || (await client.readNote(sourceNoteId));
       if (!doc) return;
-      const updatedContent = linkFirstUnlinkedMention(doc.content, targetTitle);
+      const updatedContent = linkFirstUnlinkedMention(
+        doc.content,
+        targetTitle,
+        targetPath
+      );
       if (updatedContent === doc.content) return;
       await handleSaveNote(doc.id, updatedContent, doc.frontmatter);
       appendLog(
         locale === 'en'
-          ? `Linked [[${targetTitle}]] in "${doc.title}"`
-          : `"${doc.title}" içinde [[${targetTitle}]] bağlandı`
+          ? `Linked [[${targetPath || targetTitle}]] in "${doc.title}"`
+          : `"${doc.title}" içinde [[${targetPath || targetTitle}]] bağlandı`
       );
     },
     [loadedNotes, client, handleSaveNote, appendLog, locale]
@@ -8305,8 +8323,8 @@ export const App: React.FC = () => {
               }
               onOpenLocalGraph={() => openGraphTab(true)}
               onScrollToHeading={handleScrollToHeading}
-              onLinkUnlinkedMention={(srcId, title) =>
-                void handleLinkUnlinkedMention(srcId, title)
+              onLinkUnlinkedMention={(srcId, title, targetPath) =>
+                void handleLinkUnlinkedMention(srcId, title, targetPath)
               }
               onToggleTask={(task) => void handleToggleVaultTask(task)}
               onSelectTag={() => {

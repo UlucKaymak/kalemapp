@@ -34,6 +34,7 @@ import {
 import {
   extractLocalAssets,
   extractTasks,
+  getNoteLinkTarget,
   resolveNoteByTarget,
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
@@ -116,7 +117,11 @@ interface InspectorPanelProps {
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
   onScrollToHeading: (noteId: string, headingIndex: number, headingText: string) => void;
-  onLinkUnlinkedMention: (sourceNoteId: string, targetTitle: string) => void;
+  onLinkUnlinkedMention: (
+    sourceNoteId: string,
+    targetTitle: string,
+    targetPath?: string
+  ) => void;
   onToggleTask: (task: VaultTaskEntry) => void;
   onSelectTag?: (tag: string) => void;
   onOpenAsset?: (relPath: string) => void;
@@ -366,7 +371,11 @@ interface NoteInspectorBodyProps {
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
   onScrollToHeading: (noteId: string, headingIndex: number, headingText: string) => void;
-  onLinkUnlinkedMention: (sourceNoteId: string, targetTitle: string) => void;
+  onLinkUnlinkedMention: (
+    sourceNoteId: string,
+    targetTitle: string,
+    targetPath?: string
+  ) => void;
   onToggleTask: (task: VaultTaskEntry) => void;
   onSelectTag?: (tag: string) => void;
   onOpenAsset?: (relPath: string) => void;
@@ -646,7 +655,11 @@ const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              onLinkUnlinkedMention(entry.sourceId, note.title)
+                              onLinkUnlinkedMention(
+                                entry.sourceId,
+                                note.title,
+                                getNoteLinkTarget(note)
+                              )
                             }
                             className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10px] font-medium transition shrink-0 cursor-pointer"
                             title={

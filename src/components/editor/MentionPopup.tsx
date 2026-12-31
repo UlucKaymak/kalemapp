@@ -6,6 +6,7 @@ import type {
   ResolvedLocale,
 } from '@shared/types';
 import {
+  getNoteLinkTarget,
   normalizeNoteMatchKey,
   resolveMemberNote,
   stripInlineLinksToPlainText,
@@ -90,11 +91,12 @@ export function getMentionChoices(
       normalizeNoteMatchKey(plainTitle).includes(normQ) ||
       normalizeNoteMatchKey(n.title).includes(normQ) ||
       normalizeNoteMatchKey(n.name).includes(normQ) ||
+      normalizeNoteMatchKey(n.id).includes(normQ) ||
       normalizeNoteMatchKey(n.folder).includes(normQ);
     if (matches) {
       pageItems.push({
         kind: 'page',
-        id: n.name,
+        id: getNoteLinkTarget(n),
         label: plainTitle || n.name,
         subtitle: n.folder || (isEn ? 'Page · Root Vault' : 'Sayfa · Kök Vault'),
         icon: n.icon,

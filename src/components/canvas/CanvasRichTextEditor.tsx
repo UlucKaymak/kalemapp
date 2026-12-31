@@ -242,7 +242,10 @@ const CanvasActiveRichEditor: React.FC<{
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
-          .insertWikilink({ target: choice.id, label: choice.label })
+          .insertWikilink({
+            target: choice.id,
+            label: choice.kind === 'base' ? choice.label : choice.id,
+          })
           .run();
       } else {
         ed.chain()

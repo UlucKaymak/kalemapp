@@ -155,6 +155,28 @@ export function stripInlineLinksToPlainText(text: string): string {
     .join('');
 }
 
+export function getNoteLinkTarget(
+  note: Pick<NoteSummary, 'id' | 'name'>
+): string {
+  const rel = (note.id || note.name || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .replace(/\.md$/i, '')
+    .trim();
+  return rel || note.name;
+}
+
+export function getCanvasLinkTarget(
+  canvas: { id: string; name: string }
+): string {
+  const rel = (canvas.id || canvas.name || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .trim();
+  if (!rel) return canvas.name;
+  return rel.toLowerCase().endsWith('.canvas') ? rel : `${rel}.canvas`;
+}
+
 export function getNoteMatchKeys(
   note: Pick<NoteSummary, 'id' | 'name' | 'title'>
 ): string[] {
@@ -298,6 +320,12 @@ export function resolveBaseByTarget<T extends Pick<BaseConfig, 'id' | 'name'>>(
   const key = normalizeNoteMatchKey(target);
   if (!key) return undefined;
   const keyNoExt = key.replace(/\.base$/i, '');
+  const exactId = bases.find((b) => {
+    const idKey = normalizeNoteMatchKey(b.id);
+    const idNoExt = idKey.replace(/\.base$/i, '');
+    return idKey === key || (keyNoExt !== '' && idNoExt === keyNoExt);
+  });
+  if (exactId) return exactId;
   return bases.find((b) => {
     const keys = getBaseMatchKeys(b);
     return keys.includes(key) || (keyNoExt !== '' && keys.includes(keyNoExt));
@@ -310,6 +338,19 @@ export function resolveCanvasByTarget<
   const key = normalizeNoteMatchKey(target).replace(/^canvas:/i, '').trim();
   if (!key) return undefined;
   const keyNoExt = key.replace(/\.canvas$/i, '');
+  const exactId = canvases.find((c) => {
+    const idKey = normalizeNoteMatchKey(c.id);
+    const idNoExt = idKey.replace(/\.canvas$/i, '');
+    const pathKey = c.path ? normalizeNoteMatchKey(c.path) : '';
+    const pathNoExt = pathKey.replace(/\.canvas$/i, '');
+    return (
+      idKey === key ||
+      (keyNoExt !== '' && idNoExt === keyNoExt) ||
+      (pathKey !== '' && pathKey === key) ||
+      (keyNoExt !== '' && pathNoExt !== '' && pathNoExt === keyNoExt)
+    );
+  });
+  if (exactId) return exactId;
   return canvases.find((c) => {
     const baseName = normalizeNoteMatchKey(c.name.replace(/\.canvas$/i, ''));
     const candidates = [
@@ -975,15 +1016,24 @@ export function findUnlinkedMentions(
 }
 
 /**
- * Wraps the first unlinked plain-text mention of `targetTitle` in `[[targetTitle]]`.
+ * Wraps the first unlinked plain-text mention of `targetTitle` in a wikilink.
+ * When `linkTarget` (vault-relative path without `.md`) is provided and differs
+ * from `targetTitle`, inserts `[[linkTarget]]` (if the basename matches) or
+ * `[[linkTarget|targetTitle]]`.
  * Leaves code fences, inline code, existing wikilinks, and markdown URLs untouched.
  */
 export function linkFirstUnlinkedMention(
   markdown: string,
-  targetTitle: string
+  targetTitle: string,
+  linkTarget?: string
 ): string {
   const title = targetTitle.trim();
   if (title.length < 2) return markdown;
+  const resolvedTarget = (linkTarget || '').trim().replace(/\.md$/i, '') || title;
+  const wikilinkMarkup =
+    normalizeNoteMatchKey(resolvedTarget) === normalizeNoteMatchKey(title)
+      ? `[[${resolvedTarget}]]`
+      : `[[${resolvedTarget}|${title}]]`;
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   const lines = markdown.split(/\r?\n/);
   const re = new RegExp(
@@ -999,8 +1049,14 @@ export function linkFirstUnlinkedMention(
       continue;
     }
     if (inCodeFence) continue;
-    // Skip lines that are pure headings or already contain this wikilink
-    if (line.toLowerCase().includes(`[[${title.toLowerCase()}`)) continue;
+    // Skip lines that already contain this wikilink
+    const lowerLine = line.toLowerCase();
+    if (
+      lowerLine.includes(`[[${title.toLowerCase()}`) ||
+      lowerLine.includes(`[[${resolvedTarget.toLowerCase()}`)
+    ) {
+      continue;
+    }
 
     // Split by protected spans (inline code, wikilinks, markdown links)
     const parts = line.split(/(`[^`]+`|\[\[[^\]]+\]\]|!?\[[^\]]*\]\([^)]*\))/g);
@@ -1008,7 +1064,7 @@ export function linkFirstUnlinkedMention(
     for (let p = 0; p < parts.length; p++) {
       if (p % 2 === 1) continue; // protected token
       if (re.test(parts[p])) {
-        parts[p] = parts[p].replace(re, `$1[[${title}]]`);
+        parts[p] = parts[p].replace(re, `$1${wikilinkMarkup}`);
         replaced = true;
         break;
       }

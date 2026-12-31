@@ -718,7 +718,7 @@ describe('Pasted wikilinks & mentions conversion', () => {
         bases,
         canvases
       )
-    ).toEqual({ target: 'Roadmap', label: 'Q1 Roadmap' });
+    ).toEqual({ target: 'Projects/Roadmap', label: 'Projects/Roadmap' });
 
     expect(
       resolveTreeItemDropWikilinkAttrs(
@@ -736,7 +736,16 @@ describe('Pasted wikilinks & mentions conversion', () => {
         bases,
         canvases
       )
-    ).toEqual({ target: 'System', label: 'System' });
+    ).toEqual({ target: 'Design/System.canvas', label: 'Design/System.canvas' });
+
+    // Even a unique note in a subfolder should always produce a vault-relative path target in WikilinkPopup
+    const uniqueChoices = getWikilinkChoices(notes, bases, 'Road', 'en', [], [], canvases);
+    expect(uniqueChoices[0]?.target).toBe('Projects/Roadmap');
+    expect(resolveWikilinkInsertAttrs(uniqueChoices[0])).toEqual({
+      target: 'Projects/Roadmap',
+      heading: undefined,
+      label: 'Projects/Roadmap',
+    });
 
     expect(
       resolveTreeItemDropWikilinkAttrs(

@@ -327,10 +327,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
       ? notes
       : notes.filter((n) => !bases.some((b) => noteMatchesBase(n, b)));
 
+    const exactIdByKey = new Map<string, NoteSummary>();
     const noteByKey = new Map<string, NoteSummary>();
     for (const n of effectiveNotes) {
+      const idKey = normalizeNoteMatchKey(n.id);
+      if (idKey && !exactIdByKey.has(idKey)) {
+        exactIdByKey.set(idKey, n);
+      }
       for (const key of getNoteMatchKeys(n)) {
-        noteByKey.set(key, n);
+        if (!noteByKey.has(key)) {
+          noteByKey.set(key, n);
+        }
       }
     }
 
@@ -405,7 +412,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     for (const n of effectiveNotes) {
       for (const link of n.outgoingLinks) {
         const linkKey = normalizeNoteMatchKey(link);
-        const resolved = noteByKey.get(linkKey);
+        const resolved = exactIdByKey.get(linkKey) ?? noteByKey.get(linkKey);
         if (resolved) {
           addEdge(n.id, resolved.id, 'wikilink');
         } else if (showUnresolved) {

@@ -124,12 +124,14 @@ import {
   moveCanvas,
   moveDatabase,
   moveFolder,
+  moveNote,
   readCanvas,
   readNote,
   renameCanvas,
   renameDatabase,
   renameFolder,
   renameNote,
+  rewriteWikilinksByFolderPrefix,
   rewriteWikilinksInMarkdown,
   scanVault,
   updateDatabaseConfig,
@@ -356,6 +358,90 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     });
     const entries = await fs.readdir(tmpVault);
     expect(entries.some((f) => f.endsWith('.tmp'))).toBe(false);
+  });
+
+  it('supports multiple same-named files across folders with relative-path linking and safe rename/move propagation', async () => {
+    const workMeeting = await createNote(tmpVault, {
+      folder: 'Work',
+      title: 'Meeting',
+      content: 'Work sync agenda.',
+    });
+    const personalMeeting = await createNote(tmpVault, {
+      folder: 'Personal',
+      title: 'Meeting',
+      content: 'Personal coffee chat.',
+    });
+    const hub = await createNote(tmpVault, {
+      title: 'Hub',
+      frontmatter: {
+        workRef: 'Work/Meeting.md',
+        personalRef: 'Personal/Meeting.md',
+      },
+      content: [
+        'Work: [[Work/Meeting]] and [[Work/Meeting#Agenda|Work Agenda]]',
+        'Personal: [[Personal/Meeting]]',
+        'Ambiguous legacy: [[Meeting]]',
+      ].join('\n'),
+    });
+
+    // Backlinks resolve each relative path to its exact folder-specific note
+    const scanned1 = await scanVault(tmpVault);
+    expect(scanned1.backlinks[workMeeting.id]?.map((b) => b.sourceId)).toEqual([hub.id]);
+    expect(scanned1.backlinks[personalMeeting.id]?.map((b) => b.sourceId)).toEqual([hub.id]);
+
+    // Renaming Work/Meeting.md -> Work/Standup.md must rewrite Work/Meeting ONLY
+    // and must NOT hijack Personal/Meeting or ambiguous bare [[Meeting]]
+    const renamed = await renameNote(tmpVault, workMeeting.id, 'Standup');
+    expect(renamed?.id).toBe('Work/Standup.md');
+
+    const hubAfterRename = await readNote(tmpVault, hub.id);
+    expect(hubAfterRename?.content).toContain('[[Work/Standup]]');
+    expect(hubAfterRename?.content).toContain('[[Work/Standup#Agenda|Work Agenda]]');
+    expect(hubAfterRename?.content).toContain('[[Personal/Meeting]]');
+    expect(hubAfterRename?.content).toContain('[[Meeting]]');
+    expect(hubAfterRename?.frontmatter.workRef).toBe('Work/Standup.md');
+    expect(hubAfterRename?.frontmatter.personalRef).toBe('Personal/Meeting.md');
+
+    // Moving Work/Standup.md -> Archive/Standup.md propagates relative links & frontmatter
+    const moved = await moveNote(tmpVault, renamed!.id, 'Archive');
+    expect(moved?.id).toBe('Archive/Standup.md');
+
+    const hubAfterMove = await readNote(tmpVault, hub.id);
+    expect(hubAfterMove?.content).toContain('[[Archive/Standup]]');
+    expect(hubAfterMove?.content).toContain('[[Archive/Standup#Agenda|Work Agenda]]');
+    expect(hubAfterMove?.frontmatter.workRef).toBe('Archive/Standup.md');
+
+    // Renaming folder Archive -> Done propagates [[Archive/Standup]] -> [[Done/Standup]]
+    await renameFolder(tmpVault, 'Archive', 'Done');
+    const hubAfterFolderRename = await readNote(tmpVault, hub.id);
+    expect(hubAfterFolderRename?.content).toContain('[[Done/Standup]]');
+    expect(hubAfterFolderRename?.content).toContain('[[Done/Standup#Agenda|Work Agenda]]');
+    expect(hubAfterFolderRename?.frontmatter.workRef).toBe('Done/Standup.md');
+
+    // Moving folder Done -> Old/Done propagates [[Done/Standup]] -> [[Old/Done/Standup]]
+    await moveFolder(tmpVault, 'Done', 'Old');
+    const hubAfterFolderMove = await readNote(tmpVault, hub.id);
+    expect(hubAfterFolderMove?.content).toContain('[[Old/Done/Standup]]');
+    expect(hubAfterFolderMove?.content).toContain('[[Old/Done/Standup#Agenda|Work Agenda]]');
+    expect(hubAfterFolderMove?.frontmatter.workRef).toBe('Old/Done/Standup.md');
+
+    // rewriteWikilinksByFolderPrefix skips code blocks & inline code
+    const prefixTest = rewriteWikilinksByFolderPrefix(
+      'Link [[Work/A#S|L]] and `[[Work/A]]`',
+      'Work',
+      'Team'
+    );
+    expect(prefixTest.changed).toBe(true);
+    expect(prefixTest.content).toBe('Link [[Team/A#S|L]] and `[[Work/A]]`');
+
+    // linkFirstUnlinkedMention supports vault-relative target with display title
+    expect(
+      linkFirstUnlinkedMention(
+        'Discuss Meeting tomorrow.',
+        'Meeting',
+        'Personal/Meeting'
+      )
+    ).toBe('Discuss [[Personal/Meeting|Meeting]] tomorrow.');
   });
 
   it('rejects path traversal attempts outside the active vault', async () => {
@@ -2008,8 +2094,8 @@ describe('Base Two-Way Relations & Real Rollup Engine', () => {
 
     const byId = new Map(patches.map((p) => [p.noteId, p.patch]));
     expect(byId.get(kardiya.id)).toEqual({ tasks: null });
-    expect(byId.get(voidle.id)).toEqual({ tasks: ['Task 1'] });
-    expect(byId.get(epic.id)).toEqual({ sub_task: ['Task 1'] });
+    expect(byId.get(voidle.id)).toEqual({ tasks: ['Tasks/Task 1.md'] });
+    expect(byId.get(epic.id)).toEqual({ sub_task: ['Tasks/Task 1.md'] });
 
     // Confirm auto-pairing for parent_task <-> sub_task
     const paired = findPairedRelation(tasksBase, tasksBase.properties[1], allBases);
