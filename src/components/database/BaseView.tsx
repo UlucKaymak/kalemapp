@@ -122,8 +122,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const effectiveRenameNote = onRenameNote || workspaceRenameNote;
   const canRenameRecord =
     !readOnly && base.systemKind !== 'members' && Boolean(effectiveRenameNote);
+  const pageScrollerRef = useRef<HTMLDivElement | null>(null);
+  const heroSentinelRef = useRef<HTMLDivElement | null>(null);
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isHeroScrolled, setIsHeroScrolled] = useState(false);
   const [rawYaml, setRawYaml] = useState<string>(() => serializeBaseFileContent(base));
   const [sourceError, setSourceError] = useState<string | null>(null);
   const sourceSaveTimerRef = useRef<number | null>(null);
@@ -291,12 +294,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
     setCoverHeightDraft(null);
     setShowCoverPicker(false);
     setEditingRecordId(null);
+    setIsHeroScrolled(false);
+    pageScrollerRef.current?.scrollTo({ top: 0 });
     setCoverPosDraft(
       typeof base.coverPosition === 'number'
         ? Math.min(100, Math.max(0, base.coverPosition))
         : 50
     );
   }, [base.id]);
+
+  useEffect(() => {
+    if (mode === 'source') return;
+    const root = pageScrollerRef.current;
+    const sentinel = heroSentinelRef.current;
+    if (!root || !sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsHeroScrolled(!entry.isIntersecting);
+      },
+      { root, threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [base.id, mode]);
 
   const syncBaseTitleHeight = useCallback(() => {
     const el = baseTitleRef.current;
@@ -542,7 +564,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] kalem-font-sans">
+    <div
+      ref={pageScrollerRef}
+      className="flex-1 flex flex-col h-full overflow-y-auto overflow-x-hidden bg-[var(--vsc-editor-bg)] kalem-font-sans"
+    >
       {/* Full-bleed Kalem-style Base Cover Hero (Gradients, The Met Top 100, Upload, URL, Reposition, Resize) */}
       {base.cover && (() => {
         const coverVal = String(base.cover);
@@ -809,9 +834,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
         );
       })()}
 
-      {/* Kalem-style Base Header */}
+      {/* Kalem-style Base Hero Header (scrolls naturally with the page) */}
       <div
-        className={`group/header relative px-8 pb-0 border-b border-[var(--vsc-border)] shrink-0 ${
+        className={`group/header relative px-8 pb-0 shrink-0 ${
           base.cover ? 'pt-0' : 'pt-6'
         }`}
       >
@@ -1236,19 +1261,48 @@ export const BaseView: React.FC<BaseViewProps> = ({
           );
         })()}
 
-        {/* Saved Views Tabs + Database Toolbar */}
+        {/* Sentinel marking bottom of scrolling Hero */}
+        <div ref={heroSentinelRef} className="h-px w-full pointer-events-none" />
+      </div>
+
+      {/* Sticky Compact Title + Saved Views Tabs + Database Toolbar */}
+      <div className="sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/95 backdrop-blur-xs shrink-0">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <BaseViewsBar
-            base={base}
-            activeViewId={activeView.id}
-            variant="full"
-            readOnly={readOnly}
-            onSelectView={handleSelectView}
-            onUpdateBase={(nextBase) => {
-              if (nextBase.activeViewId) setActiveViewId(nextBase.activeViewId);
-              onUpdateBaseConfig(nextBase);
-            }}
-          />
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {isHeroScrolled && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    pageScrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                  }
+                  title={isEn ? 'Scroll to top' : 'Yukarı dön'}
+                  className="inline-flex items-center gap-1.5 px-1.5 py-1 -ml-1.5 rounded-[5px] text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer outline-none shrink-0 max-w-[220px]"
+                >
+                  <AppIcon
+                    icon={base.icon}
+                    fallback="database"
+                    size={15}
+                    className="text-[var(--text-secondary)] shrink-0"
+                  />
+                  <span className="truncate">{base.name}</span>
+                </button>
+                <span className="w-px h-4 bg-[var(--vsc-border-strong)] shrink-0" />
+              </>
+            )}
+
+            <BaseViewsBar
+              base={base}
+              activeViewId={activeView.id}
+              variant="full"
+              readOnly={readOnly}
+              onSelectView={handleSelectView}
+              onUpdateBase={(nextBase) => {
+                if (nextBase.activeViewId) setActiveViewId(nextBase.activeViewId);
+                onUpdateBaseConfig(nextBase);
+              }}
+            />
+          </div>
 
           {/* Right Toolbar: Filter | Sort | Group | Properties | Search + Collapse (> / <) */}
           <div className="flex items-center gap-1 pb-1.5 relative">
@@ -1397,6 +1451,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
                 )}
             </button>
+
+            {isHeroScrolled && !readOnly && (
+              <button
+                type="button"
+                onClick={() => handleQuickAdd()}
+                className="ml-1 inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition cursor-pointer outline-none shrink-0"
+              >
+                <Plus size={12} />
+                <span>{isEn ? 'New' : 'Yeni'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1474,7 +1539,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           }
           openContextMenu(e, items, `${base.name} · ${activeView.name}`);
         }}
-        className="flex-1 overflow-auto px-8 py-6 relative"
+        className="flex-1 px-8 py-6 relative"
       >
         <InkLayer
           docKey={`base:${base.id}:${activeView.id}`}
