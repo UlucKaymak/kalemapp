@@ -556,6 +556,43 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  // Stable callback proxies so memoized views (e.g. BaseTableView) never re-render when header popovers open/close
+  const viewHandlersRef = useRef({
+    patchActiveView,
+    handleQuickAdd,
+    handleAddOptionToProperty,
+    onUpdateBaseConfig,
+  });
+  viewHandlersRef.current = {
+    patchActiveView,
+    handleQuickAdd,
+    handleAddOptionToProperty,
+    onUpdateBaseConfig,
+  };
+
+  const stablePatchActiveView = useCallback(
+    (patch: Partial<BaseViewConfig>) => viewHandlersRef.current.patchActiveView(patch),
+    []
+  );
+  const stableCreateRecord = useCallback(
+    (overrides?: Partial<NoteFrontmatter>, customTitle?: string) =>
+      viewHandlersRef.current.handleQuickAdd(overrides, customTitle),
+    []
+  );
+  const stableAddOption = useCallback(
+    (propKey: string, option: BaseOption) =>
+      viewHandlersRef.current.handleAddOptionToProperty(propKey, option),
+    []
+  );
+  const stableUpdateBase = useCallback(
+    (nextBase: BaseConfig) => void viewHandlersRef.current.onUpdateBaseConfig(nextBase),
+    []
+  );
+  const stableFilterActivated = useCallback((ruleId: string) => {
+    setFilterBarHidden(false);
+    setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
+  }, []);
+
   if (mode === 'source') {
     return (
       <RawSourceEditor
@@ -1584,10 +1621,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             readOnly={readOnly}
-            onFilterActivated={(ruleId) => {
-              setFilterBarHidden(false);
-              setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
-            }}
+            onFilterActivated={stableFilterActivated}
             onOpenRecord={openRecord}
             onOpenRecordFull={openRecordFullPage}
             onOpenRecordSidePeek={openRecordSidePeek}
@@ -1595,12 +1629,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-            onCreateRecord={(overrides, customTitle) =>
-              handleQuickAdd(overrides, customTitle)
-            }
-            onAddOption={handleAddOptionToProperty}
-            onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
-            onChangeView={patchActiveView}
+            onCreateRecord={stableCreateRecord}
+            onAddOption={stableAddOption}
+            onUpdateBase={stableUpdateBase}
+            onChangeView={stablePatchActiveView}
           />
         )}
 

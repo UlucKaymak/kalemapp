@@ -160,7 +160,7 @@ interface BaseTableViewProps {
   onFilterActivated?: (ruleId: string) => void;
 }
 
-export const BaseTableView: React.FC<BaseTableViewProps> = ({
+export const BaseTableView: React.FC<BaseTableViewProps> = React.memo(({
   base,
   allBases,
   allNotes,
@@ -3198,4 +3198,4 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         )}
     </div>
   );
-};
+});

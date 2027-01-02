@@ -83,23 +83,42 @@ export const ViewportPopover: React.FC<{
       maxHeight = Math.max(140, spaceAbove);
     }
 
-    setCoords({ top, left, maxHeight, ready: true });
+    setCoords((prev) => {
+      if (
+        prev.ready &&
+        prev.top === top &&
+        prev.left === left &&
+        prev.maxHeight === maxHeight
+      ) {
+        return prev;
+      }
+      return { top, left, maxHeight, ready: true };
+    });
   }, [anchorEl, width, minWidth, align]);
 
   useLayoutEffect(() => {
     if (!anchorEl) return;
     reposition();
+    let rafId: number | null = null;
+    const scheduleReposition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        reposition();
+      });
+    };
     const ro =
       typeof ResizeObserver !== 'undefined' && panelRef.current
-        ? new ResizeObserver(() => reposition())
+        ? new ResizeObserver(scheduleReposition)
         : null;
     if (ro && panelRef.current) ro.observe(panelRef.current);
-    window.addEventListener('resize', reposition);
-    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', scheduleReposition);
+    window.addEventListener('scroll', scheduleReposition, true);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', reposition);
-      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', scheduleReposition);
+      window.removeEventListener('scroll', scheduleReposition, true);
     };
   }, [anchorEl, reposition]);
 
