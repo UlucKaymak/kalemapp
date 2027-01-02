@@ -477,11 +477,92 @@ body,
   overflow: hidden;
 }
 
+.kalem-tween-x {
+  overflow: hidden;
+  max-width: 0;
+  opacity: 0;
+  transform: translate3d(-6px, 0, 0);
+  pointer-events: none;
+  transition:
+    max-width 220ms var(--ease-smooth),
+    opacity 180ms ease-out,
+    transform 220ms var(--ease-smooth),
+    margin 220ms var(--ease-smooth);
+}
+
+.kalem-tween-x[data-side="right"] {
+  transform: translate3d(6px, 0, 0);
+}
+
+.kalem-tween-x[data-open="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+}
+
+/* Zero-rerender sticky bar scroll reveal (driven purely by data-scrolled attribute) */
+.kalem-sticky-bar {
+  box-shadow: none;
+  transition: box-shadow 200ms ease-out;
+}
+
+.kalem-sticky-bar[data-scrolled="true"] {
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.06);
+}
+
+.kalem-sticky-bar .kalem-sticky-title {
+  overflow: hidden;
+  max-width: 0;
+  margin-right: 0;
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+  pointer-events: none;
+  transition:
+    max-width 220ms var(--ease-smooth),
+    margin-right 220ms var(--ease-smooth),
+    opacity 180ms ease-out,
+    transform 220ms var(--ease-smooth);
+}
+
+.kalem-sticky-bar[data-scrolled="true"] .kalem-sticky-title {
+  max-width: 240px;
+  margin-right: 8px;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+}
+
+.kalem-sticky-bar .kalem-sticky-new {
+  overflow: hidden;
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+  transform: translate3d(8px, 0, 0);
+  pointer-events: none;
+  transition:
+    max-width 220ms var(--ease-smooth),
+    margin-left 220ms var(--ease-smooth),
+    opacity 180ms ease-out,
+    transform 220ms var(--ease-smooth);
+}
+
+.kalem-sticky-bar[data-scrolled="true"] .kalem-sticky-new {
+  max-width: 110px;
+  margin-left: 4px;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kalem-pop-in {
     animation: none;
   }
-  .kalem-tween-y {
+  .kalem-tween-y,
+  .kalem-tween-x,
+  .kalem-sticky-bar,
+  .kalem-sticky-bar .kalem-sticky-title,
+  .kalem-sticky-bar .kalem-sticky-new {
     transition: none;
   }
 }

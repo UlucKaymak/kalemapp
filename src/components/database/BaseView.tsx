@@ -124,9 +124,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
     !readOnly && base.systemKind !== 'members' && Boolean(effectiveRenameNote);
   const pageScrollerRef = useRef<HTMLDivElement | null>(null);
   const heroSentinelRef = useRef<HTMLDivElement | null>(null);
+  const stickyBarRef = useRef<HTMLDivElement | null>(null);
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
-  const [isHeroScrolled, setIsHeroScrolled] = useState(false);
   const [rawYaml, setRawYaml] = useState<string>(() => serializeBaseFileContent(base));
   const [sourceError, setSourceError] = useState<string | null>(null);
   const sourceSaveTimerRef = useRef<number | null>(null);
@@ -294,7 +294,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
     setCoverHeightDraft(null);
     setShowCoverPicker(false);
     setEditingRecordId(null);
-    setIsHeroScrolled(false);
+    if (stickyBarRef.current) {
+      stickyBarRef.current.dataset.scrolled = 'false';
+    }
     pageScrollerRef.current?.scrollTo({ top: 0 });
     setCoverPosDraft(
       typeof base.coverPosition === 'number'
@@ -311,8 +313,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (!entry) return;
-        setIsHeroScrolled(!entry.isIntersecting);
+        if (!entry || !stickyBarRef.current) return;
+        const next = entry.isIntersecting ? 'false' : 'true';
+        if (stickyBarRef.current.dataset.scrolled !== next) {
+          stickyBarRef.current.dataset.scrolled = next;
+        }
       },
       { root, threshold: 0 }
     );
@@ -1267,28 +1272,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
       {/* Sticky Compact Title + Saved Views Tabs + Database Toolbar */}
       <div
-        className={`sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/95 backdrop-blur-xs shrink-0 transition-shadow duration-200 ${
-          isHeroScrolled ? 'shadow-[0_1px_10px_rgba(0,0,0,0.055)]' : 'shadow-none'
-        }`}
+        ref={stickyBarRef}
+        data-scrolled="false"
+        className="kalem-sticky-bar sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] shrink-0"
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center min-w-0 flex-1">
-            <div
-              aria-hidden={!isHeroScrolled}
-              className={`flex items-center overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
-                isHeroScrolled
-                  ? 'max-w-[240px] opacity-100 translate-x-0 mr-2'
-                  : 'max-w-0 opacity-0 -translate-x-2 mr-0 pointer-events-none'
-              }`}
-            >
+            <div className="kalem-sticky-title flex items-center shrink-0">
               <button
                 type="button"
-                tabIndex={isHeroScrolled ? 0 : -1}
                 onClick={() =>
                   pageScrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
                 }
                 title={isEn ? 'Scroll to top' : 'Yukarı dön'}
-                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-[5px] text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer outline-none shrink-0 max-w-[220px] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-[5px] text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition-colors duration-150 cursor-pointer outline-none shrink-0 max-w-[220px] whitespace-nowrap"
               >
                 <AppIcon
                   icon={base.icon}
@@ -1318,11 +1315,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
           <div className="flex items-center gap-1 pb-1.5 relative">
             <div
               aria-hidden={toolsCollapsed}
-              className={`flex items-center gap-1 overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                toolsCollapsed
-                  ? 'max-w-0 opacity-0 translate-x-2 pointer-events-none'
-                  : 'max-w-[360px] opacity-100 translate-x-0'
-              }`}
+              data-open={!toolsCollapsed}
+              data-side="right"
+              style={{ maxWidth: toolsCollapsed ? 0 : 360 }}
+              className="kalem-tween-x flex items-center gap-1"
             >
               <FilterSortTriggers
                   base={base}
@@ -1468,19 +1464,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </button>
 
             {!readOnly && (
-              <div
-                aria-hidden={!isHeroScrolled}
-                className={`overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
-                  isHeroScrolled
-                    ? 'max-w-[110px] opacity-100 scale-100 ml-1'
-                    : 'max-w-0 opacity-0 scale-95 ml-0 pointer-events-none'
-                }`}
-              >
+              <div className="kalem-sticky-new shrink-0">
                 <button
                   type="button"
-                  tabIndex={isHeroScrolled ? 0 : -1}
                   onClick={() => handleQuickAdd()}
-                  className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition cursor-pointer outline-none whitespace-nowrap"
+                  className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition-colors duration-150 cursor-pointer outline-none whitespace-nowrap"
                 >
                   <Plus size={12} />
                   <span>{isEn ? 'New' : 'Yeni'}</span>

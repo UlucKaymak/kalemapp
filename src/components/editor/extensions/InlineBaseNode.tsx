@@ -715,11 +715,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           <div className="flex items-center gap-1 flex-wrap">
             <div
               aria-hidden={toolsCollapsed}
-              className={`flex items-center gap-1 overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                toolsCollapsed
-                  ? 'max-w-0 opacity-0 translate-x-2 pointer-events-none'
-                  : 'max-w-[680px] opacity-100 translate-x-0'
-              }`}
+              data-open={!toolsCollapsed}
+              data-side="right"
+              style={{ maxWidth: toolsCollapsed ? 0 : 680 }}
+              className="kalem-tween-x flex items-center gap-1"
             >
               {activeView && inlineBaseConfig && (
                   <FilterSortTriggers
