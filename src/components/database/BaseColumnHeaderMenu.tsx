@@ -433,7 +433,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     <div
       ref={menuRef}
       style={{ top, left, width: menuWidth, boxShadow: 'var(--shadow-lg)' }}
-      className="fixed z-[130] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-[12.5px] text-[var(--text-primary)] select-none"
+      className="kalem-pop-in fixed z-[var(--z-popover)] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-[12.5px] text-[var(--text-primary)] select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Top Row: [Type Icon] [Editable Column Name Input] [(i) Info] */}

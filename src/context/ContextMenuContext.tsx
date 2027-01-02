@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Z_INDEX } from '@/lib/zIndex';
 
 export interface ContextMenuItem {
   id: string;
@@ -107,7 +108,7 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
               position: 'fixed',
               left: menu.x,
               top: menu.y,
-              zIndex: 250,
+              zIndex: Z_INDEX.CONTEXT_MENU,
               boxShadow: 'var(--shadow-lg)',
             }}
             className="kalem-pop-in min-w-[210px] max-w-[280px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-1.5 text-xs select-none"

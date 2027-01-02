@@ -117,7 +117,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   return (
     <nav
       aria-label="Activity Bar"
-      className="relative w-11 shrink-0 h-full flex flex-col items-center justify-between py-2 border-r border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] select-none z-20"
+      className="relative w-11 shrink-0 h-full flex flex-col items-center justify-between py-2 border-r border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] select-none z-[var(--z-chrome)]"
     >
       {/* Top Activity Icons */}
       <div className="flex flex-col items-center w-full gap-1">

@@ -30,7 +30,8 @@ import { BaseListView } from './BaseListView';
 import { BaseBoardView } from './BaseBoardView';
 import { BaseGalleryView } from './BaseGalleryView';
 import { BaseCalendarView } from './BaseCalendarView';
-import { BaseDropdownSelect } from './BaseDropdownSelect';
+import { BaseDropdownSelect, ViewportPopover } from './BaseDropdownSelect';
+import { Z_INDEX } from '@/lib/zIndex';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
@@ -283,11 +284,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const iconPickerRef = useRef<HTMLDivElement | null>(null);
   const coverPickerRef = useRef<HTMLDivElement | null>(null);
   const baseSettingsRef = useRef<HTMLDivElement | null>(null);
+  const baseSettingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const coverBtnRef = useRef<HTMLButtonElement | null>(null);
   const baseTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
   const closeCoverPicker = useCallback(() => setShowCoverPicker(false), []);
-  useDismissable(iconPickerOpen, closeIconPicker, iconPickerRef);
-  useDismissable(showCoverPicker, closeCoverPicker, coverPickerRef);
+  const closeBaseSettings = useCallback(() => setBaseSettingsOpen(false), []);
 
   useEffect(() => {
     setRepositioningCover(false);
@@ -874,6 +876,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <span>{isEn ? 'Change icon' : 'İkonu değiştir'}</span>
               </button>
               <button
+                ref={coverBtnRef}
                 type="button"
                 onClick={() => {
                   setShowCoverPicker((v) => !v);
@@ -902,7 +905,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             <>
               {/* Hero overlapping Icon when Base has a Cover */}
               {base.cover ? (
-                <div className="relative z-10 -mt-[44px]">
+                <div className="relative z-[var(--z-table-frozen)] -mt-[44px]">
                   <div ref={iconPickerRef} className="relative inline-block">
                     <button
                       type="button"
@@ -922,22 +925,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         className={isImageIcon ? 'drop-shadow-sm' : ''}
                       />
                     </button>
-                    {iconPickerOpen && (
-                      <div className="absolute left-0 top-full mt-1 z-50">
-                        <IconPickerPopover
-                          currentIcon={base.icon}
-                          onSelect={(iconValue) => {
-                            onUpdateBaseConfig({ ...base, icon: iconValue });
-                            setIconPickerOpen(false);
-                          }}
-                          onClear={() => {
-                            onUpdateBaseConfig({ ...base, icon: 'ms:database' });
-                            setIconPickerOpen(false);
-                          }}
-                          clearLabel={isEn ? 'Reset' : 'Sıfırla'}
-                        />
-                      </div>
-                    )}
                   </div>
                   <div className="mt-1.5 mb-1">{hoverControls}</div>
                 </div>
@@ -945,29 +932,59 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <div className="mb-1.5">{hoverControls}</div>
               )}
 
-              {/* Cover Picker Popover */}
-              {showCoverPicker && !readOnly && (
-                <div ref={coverPickerRef} className="absolute left-8 top-14 z-50">
-                  <CoverPickerPopover
-                    currentCover={base.cover || null}
-                    onSelect={(coverValue) => {
-                      void onUpdateBaseConfig({
-                        ...base,
-                        cover: coverValue,
-                        coverPosition: 50,
-                      });
-                      setShowCoverPicker(false);
+              {/* Portaled Icon Picker Popover (never trapped by hero/sticky stacking contexts) */}
+              {iconPickerOpen && iconPickerRef.current && (
+                <ViewportPopover
+                  anchorEl={iconPickerRef.current}
+                  zIndex={Z_INDEX.POPOVER}
+                  onClose={closeIconPicker}
+                  className="!border-0 !bg-transparent !p-0 !shadow-none !overflow-visible"
+                >
+                  <IconPickerPopover
+                    currentIcon={base.icon}
+                    onSelect={(iconValue) => {
+                      onUpdateBaseConfig({ ...base, icon: iconValue });
+                      setIconPickerOpen(false);
                     }}
                     onClear={() => {
-                      const next = { ...base };
-                      delete next.cover;
-                      delete next.coverPosition;
-                      delete next.coverHeight;
-                      void onUpdateBaseConfig(next);
-                      setShowCoverPicker(false);
+                      onUpdateBaseConfig({ ...base, icon: 'ms:database' });
+                      setIconPickerOpen(false);
                     }}
+                    clearLabel={isEn ? 'Reset' : 'Sıfırla'}
                   />
-                </div>
+                </ViewportPopover>
+              )}
+
+              {/* Portaled Cover Picker Popover */}
+              {showCoverPicker && !readOnly && (coverBtnRef.current || iconPickerRef.current) && (
+                <ViewportPopover
+                  anchorEl={coverBtnRef.current || iconPickerRef.current}
+                  zIndex={Z_INDEX.POPOVER}
+                  onClose={closeCoverPicker}
+                  className="!border-0 !bg-transparent !p-0 !shadow-none !overflow-visible"
+                >
+                  <div ref={coverPickerRef}>
+                    <CoverPickerPopover
+                      currentCover={base.cover || null}
+                      onSelect={(coverValue) => {
+                        void onUpdateBaseConfig({
+                          ...base,
+                          cover: coverValue,
+                          coverPosition: 50,
+                        });
+                        setShowCoverPicker(false);
+                      }}
+                      onClear={() => {
+                        const next = { ...base };
+                        delete next.cover;
+                        delete next.coverPosition;
+                        delete next.coverHeight;
+                        void onUpdateBaseConfig(next);
+                        setShowCoverPicker(false);
+                      }}
+                    />
+                  </div>
+                </ViewportPopover>
               )}
 
               <div className="mb-1.5">
@@ -991,22 +1008,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       >
                         <AppIcon icon={base.icon} fallback="database" size={34} strokeWidth={1.6} />
                       </button>
-                      {iconPickerOpen && (
-                        <div className="absolute left-0 top-12 z-50">
-                          <IconPickerPopover
-                            currentIcon={base.icon}
-                            onSelect={(iconValue) => {
-                              onUpdateBaseConfig({ ...base, icon: iconValue });
-                              setIconPickerOpen(false);
-                            }}
-                            onClear={() => {
-                              onUpdateBaseConfig({ ...base, icon: 'ms:database' });
-                              setIconPickerOpen(false);
-                            }}
-                            clearLabel={isEn ? 'Reset' : 'Sıfırla'}
-                          />
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -1051,6 +1052,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 {!readOnly && (
                   <div className="relative flex items-center gap-1.5 shrink-0" ref={baseSettingsRef}>
                     <button
+                      ref={baseSettingsBtnRef}
                       type="button"
                       onClick={() => setBaseSettingsOpen((v) => !v)}
                       title={isEn ? 'Base settings' : 'Base ayarları'}
@@ -1063,10 +1065,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       <Settings size={14} />
                     </button>
 
-                    {baseSettingsOpen && (
-                      <div
-                        style={{ boxShadow: 'var(--shadow-lg)' }}
-                        className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3.5 space-y-3 text-xs"
+                    {baseSettingsOpen && baseSettingsBtnRef.current && (
+                      <ViewportPopover
+                        anchorEl={baseSettingsBtnRef.current}
+                        width={288}
+                        align="right"
+                        zIndex={Z_INDEX.POPOVER}
+                        onClose={closeBaseSettings}
+                        className="p-3.5 space-y-3 text-xs"
                       >
                         <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
                           <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -1248,7 +1254,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </button>
                           </div>
                         )}
-                      </div>
+                      </ViewportPopover>
                     )}
 
                     <button
@@ -1274,7 +1280,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
       <div
         ref={stickyBarRef}
         data-scrolled="false"
-        className="kalem-sticky-bar sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] shrink-0"
+        className="kalem-sticky-bar sticky top-0 z-[var(--z-sticky-bar)] px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] shrink-0"
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center min-w-0 flex-1">

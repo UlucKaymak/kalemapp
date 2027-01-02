@@ -121,7 +121,7 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
         top: posTop,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[190] w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
+      className="kalem-pop-in fixed z-[var(--z-context-menu)] w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
     >
       {/* Open actions */}
       <button

@@ -318,7 +318,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
         maxHeight: coords.maxHeight,
         boxShadow: '0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
       }}
-      className="fixed z-[170] rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans"
+      className="kalem-pop-in fixed z-[var(--z-floating-bar)] rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans"
     >
       {pickingType ? (
         <div className="p-1.5 space-y-1">

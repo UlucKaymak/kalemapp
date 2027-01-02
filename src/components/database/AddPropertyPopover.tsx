@@ -278,7 +278,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
               maxHeight: coords.maxHeight,
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[150] flex flex-col rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[13px] select-none overflow-hidden"
+            className="kalem-pop-in fixed z-[var(--z-popover)] flex flex-col rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[13px] select-none overflow-hidden"
           >
             {/* Top Row: [Icon Box] [Property name input] */}
             <div className="p-2.5 pb-1.5 flex items-center gap-2 shrink-0">

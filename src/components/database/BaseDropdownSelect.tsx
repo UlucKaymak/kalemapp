@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDismissable } from '@/hooks/useDismissable';
+import { Z_INDEX } from '@/lib/zIndex';
 import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface BaseDropdownOption {
@@ -28,7 +29,7 @@ export const ViewportPopover: React.FC<{
   width,
   minWidth,
   align = 'left',
-  zIndex = 145,
+  zIndex = Z_INDEX.POPOVER,
   className = '',
   onClose,
   children,

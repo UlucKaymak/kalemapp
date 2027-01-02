@@ -438,9 +438,24 @@ body,
   display: block;
 }
 
-/* Smooth Notion/Linear-style UI Motion & Tweens */
+/* Smooth Notion/Linear-style UI Motion & Tweens + Centralized Z-Index Layers */
 :root {
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Centralized Layer Scale (mirrors src/lib/zIndex.ts) */
+  --z-base: 0;
+  --z-table-frozen: 10;
+  --z-chrome: 20;
+  --z-table-header: 20;
+  --z-sticky-bar: 30;
+  --z-drawer: 40;
+  --z-popover: 120;
+  --z-floating-bar: 150;
+  --z-context-menu: 190;
+  --z-modal: 220;
+  --z-autocomplete: 250;
+  --z-toast: 300;
+  --z-fullscreen: 500;
 }
 
 @keyframes kalem-pop-in {

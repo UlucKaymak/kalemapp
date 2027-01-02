@@ -2050,7 +2050,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   const renderTableHeader = () => (
-    <thead className="group/thead sticky top-0 z-20 bg-[var(--vsc-editor-bg)]">
+    <thead className="group/thead sticky top-0 z-[var(--z-table-header)] bg-[var(--vsc-editor-bg)]">
       <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)] text-[12px]">
         {/* Unified Draggable Column Headers (Title + Properties — any property can be dragged left of Title!) */}
         {orderedColumns.map((col) => {
@@ -2738,7 +2738,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     ? createPortal(
         <div
           style={{ boxShadow: 'var(--shadow-lg)' }}
-          className="fixed bottom-6 right-6 z-[210] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--vsc-elevated)] text-xs font-medium text-[var(--text-primary)] pointer-events-none"
+          className="fixed bottom-6 right-6 z-[var(--z-toast)] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--vsc-elevated)] text-xs font-medium text-[var(--text-primary)] pointer-events-none"
         >
           <Check size={13} className="text-[var(--accent)]" />
           <span>{copyFeedback}</span>
@@ -3168,7 +3168,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       {iconPickerTarget &&
         createPortal(
           <div
-            className="fixed inset-0 z-[120]"
+            className="fixed inset-0 z-[var(--z-popover)]"
             onMouseDown={() => setIconPickerTarget(null)}
           >
             <div
