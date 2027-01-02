@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2027-01-02 — Google Calendar Tekrar Eden Etkinlikler İçin Sıradaki Tek Kopya (Next Occurrence) Senkronizasyonu
+- **Tekrar Eden Etkinlik Tekilleştirme (`shared/types.ts`, `electron/googleCalendarService.ts`, `shared/googleCalendarSync.ts`, `tests/googleCalendarSync.test.ts`):**
+  - Google Calendar API'den dönen `recurringEventId` alanı `GoogleCalendarEvent` tipine eklendi ve `normalizeGoogleApiEvent` içinde yakalanmaya başlandı.
+  - `computeGoogleCalendarSyncPlan` artık aynı `recurringEventId` serisine ait tüm gelecek kopyaları (52+ hafta) tek seferde açmak yerine, yalnızca **bugün veya sonraki en yakın 1 aktif (iptal edilmemiş) örneği** oluşturur (`google_recurring_event_id` frontmatter alanıyla birlikte).
+  - Mevcut seriye ait yaklaşan bir task zaten yerelde takip ediliyorsa yeni kopya oluşturulmaz; o tarih geçtikten sonra bir sonraki senkronizasyonda sıradaki tarih otomatik açılır.
+- **Otomatik Senkronizasyon Yönü Düzeltmesi (`src/hooks/useGoogleCalendarAutoSync.ts`):**
+  - `useGoogleCalendarAutoSync` kancasında `syncDirection` parametresinin `executeGoogleCalendarTwoWaySync` çağrısına üst düzey argüman olarak geçirilmemesi nedeniyle `push` modunda arka plan senkronizasyonunun `two-way` moduna düşmesi düzeltildi.
+
 ### 2026-12-31 — Vault-Relative Dosya Yolu Bazlı Sayfa Linkleme & Çoklu Aynı İsimli Dosya Desteği
 - **Kanonsal Relative Yol Hedefleri (`shared/frontmatter.ts`, `shared/baseEngine.ts`):**
   - `getNoteLinkTarget` (`klasor/Sayfa`) ve `getCanvasLinkTarget` (`klasor/Pano.canvas`) yardımcıları eklendi; `getNoteRelationRef` artık tüm Base ilişkilerinde ve alt görevlerde her zaman vault-relative dosya yolunu (`note.id`) kullanır.

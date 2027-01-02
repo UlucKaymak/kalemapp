@@ -10,6 +10,7 @@ import type {
 
 export const DEFAULT_GCAL_EVENT_ID_PROPERTY = 'google_event_id';
 export const DEFAULT_GCAL_EVENT_UPDATED_PROPERTY = 'google_event_updated';
+export const DEFAULT_GCAL_RECURRING_EVENT_ID_PROPERTY = 'google_recurring_event_id';
 
 export interface LocalNoteCreateAction {
   title: string;
@@ -78,6 +79,32 @@ function parseTimestampMs(iso?: string | number | null): number {
   if (typeof iso !== 'string' || !iso.trim()) return 0;
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? ms : 0;
+}
+
+function getEventStartSortMs(event: GoogleCalendarEvent): number {
+  const start = (event.start || '').trim();
+  if (!start) return Number.POSITIVE_INFINITY;
+  if (event.allDay || /^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    const ms = Date.parse(`${start.slice(0, 10)}T00:00:00.000Z`);
+    return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+  }
+  const ms = Date.parse(start);
+  return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+}
+
+function isEventUpcomingOrToday(event: GoogleCalendarEvent, nowMs: number): boolean {
+  const todayYmd = new Date(nowMs).toISOString().slice(0, 10);
+  const start = (event.start || '').trim();
+  if (!start) return false;
+  if (event.allDay || /^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    return start.slice(0, 10) >= todayYmd;
+  }
+  const startOfTodayUtcMs = Date.parse(`${todayYmd}T00:00:00.000Z`);
+  const startMs = Date.parse(start);
+  if (Number.isFinite(startMs) && Number.isFinite(startOfTodayUtcMs)) {
+    return startMs >= startOfTodayUtcMs;
+  }
+  return start.slice(0, 10) >= todayYmd;
 }
 
 function formatEventStartForFrontmatter(event: GoogleCalendarEvent): string {
@@ -204,6 +231,7 @@ export function computeGoogleCalendarSyncPlan(params: {
   assigneeProperty?: string;
   currentUser?: GoogleCalendarSyncUserFilter;
   syncDirection?: 'push' | 'two-way';
+  nowMs?: number;
 }): GoogleCalendarSyncPlan {
   const {
     notes,
@@ -213,7 +241,8 @@ export function computeGoogleCalendarSyncPlan(params: {
     onlyMyTasks = false,
     assigneeProperty = 'assignee',
     currentUser,
-    syncDirection = 'two-way',
+    syncDirection = syncConfig.syncDirection ?? 'two-way',
+    nowMs = Date.now(),
   } = params;
   const dateProp = syncConfig.dateProperty || 'dueDate';
   const endDateProp = syncConfig.endDateProperty;
@@ -241,6 +270,43 @@ export function computeGoogleCalendarSyncPlan(params: {
 
   const handledNoteIds = new Set<string>();
 
+  // For recurring series (events sharing `recurringEventId`), avoid flooding the Base
+  // with every expanded occurrence across the sync window. Only pull the single earliest
+  // upcoming (today or future) non-cancelled occurrence per series, and only if no
+  // upcoming occurrence for that series is already tracked locally.
+  const recurringSeriesWithUpcomingLocalNote = new Set<string>();
+  for (const event of remoteEvents) {
+    if (!event.recurringEventId || event.status === 'cancelled') continue;
+    if (notesByEventId.has(event.id) && isEventUpcomingOrToday(event, nowMs)) {
+      recurringSeriesWithUpcomingLocalNote.add(event.recurringEventId);
+    }
+  }
+
+  const nextOccurrenceByRecurringSeries = new Map<
+    string,
+    { eventId: string; startMs: number }
+  >();
+  for (const event of remoteEvents) {
+    const seriesId = event.recurringEventId;
+    if (!seriesId || event.status === 'cancelled') continue;
+    if (recurringSeriesWithUpcomingLocalNote.has(seriesId)) continue;
+    if (notesByEventId.has(event.id)) continue;
+    if (!isEventUpcomingOrToday(event, nowMs)) continue;
+
+    const startMs = getEventStartSortMs(event);
+    const existing = nextOccurrenceByRecurringSeries.get(seriesId);
+    if (!existing || startMs < existing.startMs) {
+      nextOccurrenceByRecurringSeries.set(seriesId, {
+        eventId: event.id,
+        startMs,
+      });
+    }
+  }
+
+  const allowedNewRecurringEventIds = new Set<string>(
+    Array.from(nextOccurrenceByRecurringSeries.values()).map((v) => v.eventId)
+  );
+
   for (const event of remoteEvents) {
     const matchedNote = notesByEventId.get(event.id);
 
@@ -267,6 +333,13 @@ export function computeGoogleCalendarSyncPlan(params: {
         // Push-only mode: never pull/create new local notes from Google Calendar.
         continue;
       }
+      if (
+        event.recurringEventId &&
+        !allowedNewRecurringEventIds.has(event.id)
+      ) {
+        // Recurring series: only materialize the single next upcoming occurrence.
+        continue;
+      }
       const startVal = formatEventStartForFrontmatter(event);
       const endVal = formatEventEndForFrontmatter(event);
       createLocal.push({
@@ -275,6 +348,9 @@ export function computeGoogleCalendarSyncPlan(params: {
           [dateProp]: startVal,
           ...(endDateProp && endVal ? { [endDateProp]: endVal } : {}),
           [eventIdProp]: event.id,
+          ...(event.recurringEventId
+            ? { [DEFAULT_GCAL_RECURRING_EVENT_ID_PROPERTY]: event.recurringEventId }
+            : {}),
           ...(event.updated ? { [DEFAULT_GCAL_EVENT_UPDATED_PROPERTY]: event.updated } : {}),
           ...(filterByUser && currentUser?.handle
             ? { [assigneeProperty]: currentUser.handle }
@@ -443,7 +519,8 @@ export async function executeGoogleCalendarTwoWaySync(
     onlyMyTasks: deps.onlyMyTasks,
     assigneeProperty: deps.assigneeProperty,
     currentUser: deps.currentUser,
-    syncDirection: deps.syncDirection,
+    syncDirection: deps.syncDirection ?? syncConfig.syncDirection,
+    nowMs: parseTimestampMs(nowIso) || now,
   });
 
   for (const item of plan.createLocal) {

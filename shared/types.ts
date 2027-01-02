@@ -317,6 +317,7 @@ export interface GoogleCalendarEvent {
   status?: 'confirmed' | 'tentative' | 'cancelled';
   htmlLink?: string;
   location?: string;
+  recurringEventId?: string;
 }
 
 export interface GoogleCalendarEventInput {

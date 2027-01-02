@@ -113,6 +113,9 @@ function normalizeGoogleApiEvent(
       : {}),
     ...(typeof raw.htmlLink === 'string' ? { htmlLink: raw.htmlLink } : {}),
     ...(typeof raw.location === 'string' ? { location: raw.location } : {}),
+    ...(typeof raw.recurringEventId === 'string' && raw.recurringEventId.trim()
+      ? { recurringEventId: raw.recurringEventId.trim() }
+      : {}),
   };
 }
 

@@ -406,4 +406,190 @@ describe('googleCalendarSync', () => {
     expect(plan.createRemote).toHaveLength(1);
     expect(plan.createRemote[0].noteId).toBe('Tasks/LocalOnly.md');
   });
+
+  it('pulls only the single earliest upcoming occurrence for a recurring event series', () => {
+    const nowMs = Date.parse('2027-02-28T09:00:00Z');
+    const remoteEvents: GoogleCalendarEvent[] = [
+      {
+        id: 'master-1_20270221T100000Z',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-02-21T10:00:00Z', // past
+        end: '2027-02-21T11:00:00Z',
+        allDay: false,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-1_20270314T100000Z',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-03-14T10:00:00Z', // future (+2 weeks)
+        end: '2027-03-14T11:00:00Z',
+        allDay: false,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-1_20270228T100000Z',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-02-28T10:00:00Z', // today (earliest upcoming)
+        end: '2027-02-28T11:00:00Z',
+        allDay: false,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-1_20270307T100000Z',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-03-07T10:00:00Z', // next week
+        end: '2027-03-07T11:00:00Z',
+        allDay: false,
+        status: 'confirmed',
+      },
+      {
+        id: 'single-evt-1',
+        calendarId: 'primary',
+        summary: 'One-off Design Review',
+        start: '2027-03-05',
+        allDay: true,
+        status: 'confirmed',
+      },
+    ];
+
+    const plan = computeGoogleCalendarSyncPlan({
+      notes: [],
+      remoteEvents,
+      syncConfig: baseSyncConfig,
+      nowMs,
+    });
+
+    expect(plan.createLocal).toHaveLength(2);
+    expect(plan.createLocal[0]).toMatchObject({
+      title: 'InEv Toplantı',
+      frontmatter: {
+        dueDate: '2027-02-28T10:00:00Z',
+        google_event_id: 'master-1_20270228T100000Z',
+        google_recurring_event_id: 'master-1',
+      },
+    });
+    expect(plan.createLocal[1]).toMatchObject({
+      title: 'One-off Design Review',
+      frontmatter: {
+        dueDate: '2027-03-05',
+        google_event_id: 'single-evt-1',
+      },
+    });
+  });
+
+  it('does not create another recurring occurrence while an upcoming one is already tracked, then advances once it passes', () => {
+    const remoteEvents: GoogleCalendarEvent[] = [
+      {
+        id: 'master-1_20270228',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-02-28',
+        allDay: true,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-1_20270307',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-03-07',
+        allDay: true,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-1_20270314',
+        recurringEventId: 'master-1',
+        calendarId: 'primary',
+        summary: 'InEv Toplantı',
+        start: '2027-03-14',
+        allDay: true,
+        status: 'confirmed',
+      },
+    ];
+
+    const existingNotes: NoteSummary[] = [
+      makeNote('Tasks/InEv-Feb28.md', 'InEv Toplantı', {
+        dueDate: '2027-02-28',
+        google_event_id: 'master-1_20270228',
+      }),
+    ];
+
+    // On Feb 28: Feb 28 occurrence is still today/upcoming -> do NOT pull Mar 7 yet.
+    const sameDayPlan = computeGoogleCalendarSyncPlan({
+      notes: existingNotes,
+      remoteEvents,
+      syncConfig: baseSyncConfig,
+      nowMs: Date.parse('2027-02-28T12:00:00Z'),
+    });
+    expect(sameDayPlan.createLocal).toHaveLength(0);
+
+    // On Mar 1: Feb 28 is now in the past -> pull only Mar 7 (not Mar 14).
+    const nextDayPlan = computeGoogleCalendarSyncPlan({
+      notes: existingNotes,
+      remoteEvents,
+      syncConfig: baseSyncConfig,
+      nowMs: Date.parse('2027-03-01T08:00:00Z'),
+    });
+    expect(nextDayPlan.createLocal).toHaveLength(1);
+    expect(nextDayPlan.createLocal[0].frontmatter).toMatchObject({
+      dueDate: '2027-03-07',
+      google_event_id: 'master-1_20270307',
+      google_recurring_event_id: 'master-1',
+    });
+  });
+
+  it('skips cancelled earliest occurrence of a recurring series and picks the next active one', () => {
+    const remoteEvents: GoogleCalendarEvent[] = [
+      {
+        id: 'master-2_20270301',
+        recurringEventId: 'master-2',
+        calendarId: 'primary',
+        summary: 'Weekly Sync',
+        start: '2027-03-01',
+        allDay: true,
+        status: 'cancelled',
+      },
+      {
+        id: 'master-2_20270308',
+        recurringEventId: 'master-2',
+        calendarId: 'primary',
+        summary: 'Weekly Sync',
+        start: '2027-03-08',
+        allDay: true,
+        status: 'confirmed',
+      },
+      {
+        id: 'master-2_20270315',
+        recurringEventId: 'master-2',
+        calendarId: 'primary',
+        summary: 'Weekly Sync',
+        start: '2027-03-15',
+        allDay: true,
+        status: 'confirmed',
+      },
+    ];
+
+    const plan = computeGoogleCalendarSyncPlan({
+      notes: [],
+      remoteEvents,
+      syncConfig: baseSyncConfig,
+      nowMs: Date.parse('2027-03-01T08:00:00Z'),
+    });
+
+    expect(plan.createLocal).toHaveLength(1);
+    expect(plan.createLocal[0].frontmatter).toMatchObject({
+      dueDate: '2027-03-08',
+      google_event_id: 'master-2_20270308',
+      google_recurring_event_id: 'master-2',
+    });
+  });
 });

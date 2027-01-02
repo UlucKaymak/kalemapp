@@ -112,6 +112,7 @@ export function useGoogleCalendarAutoSync(
           continue;
         }
 
+        const effectiveSyncDirection = meta.syncDirection || 'push';
         const result = await executeGoogleCalendarTwoWaySync({
           base,
           notes: baseNotes,
@@ -122,12 +123,13 @@ export function useGoogleCalendarAutoSync(
             dateProperty: dateProp,
             eventIdProperty: 'google_event_id',
             autoSync: true,
-            syncDirection: meta.syncDirection || 'push',
+            syncDirection: effectiveSyncDirection,
           },
           lastSyncedAt: meta.lastSyncedAt,
           onlyMyTasks: Boolean(meta.onlyMyTasks && currentUser),
           assigneeProperty: assigneeProp,
           currentUser,
+          syncDirection: effectiveSyncDirection,
           listEvents: (p) => gcalApi.listEvents(p),
           createEvent: (p) => gcalApi.createEvent(p),
           updateEvent: (p) => gcalApi.updateEvent(p),
