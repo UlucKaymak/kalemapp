@@ -438,6 +438,54 @@ body,
   display: block;
 }
 
+/* Smooth Notion/Linear-style UI Motion & Tweens */
+:root {
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes kalem-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kalem-pop-in {
+  animation: kalem-pop-in 150ms var(--ease-smooth) both;
+  transform-origin: top center;
+}
+
+.kalem-tween-y {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms var(--ease-smooth),
+    opacity 180ms ease-out;
+}
+
+.kalem-tween-y[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.kalem-tween-y > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kalem-pop-in {
+    animation: none;
+  }
+  .kalem-tween-y {
+    transition: none;
+  }
+}
+
 .font-serif-display {
   font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;

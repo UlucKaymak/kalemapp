@@ -131,7 +131,9 @@ export const ViewportPopover: React.FC<{
         boxShadow: 'var(--shadow-lg)',
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans ${className}`}
+      className={`fixed rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans ${
+        coords.ready ? 'kalem-pop-in' : ''
+      } ${className}`}
     >
       {children}
     </div>,

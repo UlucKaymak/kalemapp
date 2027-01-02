@@ -110,7 +110,7 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
               zIndex: 250,
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="min-w-[210px] max-w-[280px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-1.5 text-xs select-none"
+            className="kalem-pop-in min-w-[210px] max-w-[280px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-1.5 text-xs select-none"
           >
             {menu.header && (
               <div className="px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate border-b border-[var(--vsc-border)] mb-1">

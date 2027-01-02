@@ -1266,30 +1266,40 @@ export const BaseView: React.FC<BaseViewProps> = ({
       </div>
 
       {/* Sticky Compact Title + Saved Views Tabs + Database Toolbar */}
-      <div className="sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/95 backdrop-blur-xs shrink-0">
+      <div
+        className={`sticky top-0 z-30 px-8 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/95 backdrop-blur-xs shrink-0 transition-shadow duration-200 ${
+          isHeroScrolled ? 'shadow-[0_1px_10px_rgba(0,0,0,0.055)]' : 'shadow-none'
+        }`}
+      >
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            {isHeroScrolled && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    pageScrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-                  }
-                  title={isEn ? 'Scroll to top' : 'Yukarı dön'}
-                  className="inline-flex items-center gap-1.5 px-1.5 py-1 -ml-1.5 rounded-[5px] text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer outline-none shrink-0 max-w-[220px]"
-                >
-                  <AppIcon
-                    icon={base.icon}
-                    fallback="database"
-                    size={15}
-                    className="text-[var(--text-secondary)] shrink-0"
-                  />
-                  <span className="truncate">{base.name}</span>
-                </button>
-                <span className="w-px h-4 bg-[var(--vsc-border-strong)] shrink-0" />
-              </>
-            )}
+          <div className="flex items-center min-w-0 flex-1">
+            <div
+              aria-hidden={!isHeroScrolled}
+              className={`flex items-center overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
+                isHeroScrolled
+                  ? 'max-w-[240px] opacity-100 translate-x-0 mr-2'
+                  : 'max-w-0 opacity-0 -translate-x-2 mr-0 pointer-events-none'
+              }`}
+            >
+              <button
+                type="button"
+                tabIndex={isHeroScrolled ? 0 : -1}
+                onClick={() =>
+                  pageScrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                }
+                title={isEn ? 'Scroll to top' : 'Yukarı dön'}
+                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-[5px] text-[13.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer outline-none shrink-0 max-w-[220px] whitespace-nowrap"
+              >
+                <AppIcon
+                  icon={base.icon}
+                  fallback="database"
+                  size={15}
+                  className="text-[var(--text-secondary)] shrink-0"
+                />
+                <span className="truncate">{base.name}</span>
+              </button>
+              <span className="w-px h-4 bg-[var(--vsc-border-strong)] ml-2 shrink-0" />
+            </div>
 
             <BaseViewsBar
               base={base}
@@ -1306,9 +1316,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
           {/* Right Toolbar: Filter | Sort | Group | Properties | Search + Collapse (> / <) */}
           <div className="flex items-center gap-1 pb-1.5 relative">
-            {!toolsCollapsed && (
-              <>
-                <FilterSortTriggers
+            <div
+              aria-hidden={toolsCollapsed}
+              className={`flex items-center gap-1 overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                toolsCollapsed
+                  ? 'max-w-0 opacity-0 translate-x-2 pointer-events-none'
+                  : 'max-w-[360px] opacity-100 translate-x-0'
+              }`}
+            >
+              <FilterSortTriggers
                   base={base}
                   view={activeView}
                   iconOnly
@@ -1403,8 +1419,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
                   onChangeView={patchActiveView}
                 />
-              </>
-            )}
+            </div>
 
             {/* Quick Search (always visible) */}
             <div className="relative ml-1">
@@ -1452,15 +1467,25 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 )}
             </button>
 
-            {isHeroScrolled && !readOnly && (
-              <button
-                type="button"
-                onClick={() => handleQuickAdd()}
-                className="ml-1 inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition cursor-pointer outline-none shrink-0"
+            {!readOnly && (
+              <div
+                aria-hidden={!isHeroScrolled}
+                className={`overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
+                  isHeroScrolled
+                    ? 'max-w-[110px] opacity-100 scale-100 ml-1'
+                    : 'max-w-0 opacity-0 scale-95 ml-0 pointer-events-none'
+                }`}
               >
-                <Plus size={12} />
-                <span>{isEn ? 'New' : 'Yeni'}</span>
-              </button>
+                <button
+                  type="button"
+                  tabIndex={isHeroScrolled ? 0 : -1}
+                  onClick={() => handleQuickAdd()}
+                  className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium transition cursor-pointer outline-none whitespace-nowrap"
+                >
+                  <Plus size={12} />
+                  <span>{isEn ? 'New' : 'Yeni'}</span>
+                </button>
+              </div>
             )}
           </div>
         </div>

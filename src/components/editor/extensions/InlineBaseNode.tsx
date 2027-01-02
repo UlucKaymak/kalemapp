@@ -713,9 +713,15 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
-            {!toolsCollapsed && (
-              <>
-                {activeView && inlineBaseConfig && (
+            <div
+              aria-hidden={toolsCollapsed}
+              className={`flex items-center gap-1 overflow-hidden transition-all duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                toolsCollapsed
+                  ? 'max-w-0 opacity-0 translate-x-2 pointer-events-none'
+                  : 'max-w-[680px] opacity-100 translate-x-0'
+              }`}
+            >
+              {activeView && inlineBaseConfig && (
                   <FilterSortTriggers
                     base={inlineBaseConfig}
                     view={activeView}
@@ -816,8 +822,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     className="pl-6 pr-2 py-0.5 rounded-md bg-transparent hover:bg-[var(--kalem-hover)] focus:bg-[var(--vsc-editor-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] outline-none w-24 focus:w-36 transition-all"
                   />
                 </div>
-              </>
-            )}
+            </div>
 
             <button
               type="button"
@@ -863,23 +868,24 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           </div>
         </div>
 
-        {/* Kalem-Style Inline Filter & Sort Pill Bar */}
+        {/* Kalem-Style Inline Filter & Sort Pill Bar (smooth height tween) */}
         {activeView &&
           inlineBaseConfig &&
-          !filterBarHidden &&
           (activeView.filters.length > 0 ||
             Boolean(activeView.advancedFilters?.rules.length) ||
             activeView.sorts.length > 0) && (
-            <div className="px-2.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
-              <FilterSortPillBar
-                base={inlineBaseConfig}
-                view={activeView}
-                visible={!filterBarHidden}
-                openRequest={filterBarRequest}
-                onChangeView={patchActiveView}
-                onHideBar={() => setFilterBarHidden(false)}
-                onCollapseBar={() => setFilterBarHidden(true)}
-              />
+            <div className="kalem-tween-y" data-open={!filterBarHidden}>
+              <div className="px-2.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+                <FilterSortPillBar
+                  base={inlineBaseConfig}
+                  view={activeView}
+                  visible={!filterBarHidden}
+                  openRequest={filterBarRequest}
+                  onChangeView={patchActiveView}
+                  onHideBar={() => setFilterBarHidden(false)}
+                  onCollapseBar={() => setFilterBarHidden(true)}
+                />
+              </div>
             </div>
           )}
 
